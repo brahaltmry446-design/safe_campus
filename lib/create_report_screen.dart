@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../widgets/camera_capture_box.dart';
+import 'location_service.dart';
 
 class CreateReportScreen extends StatefulWidget {
   final String categoryName;
@@ -19,14 +24,28 @@ class CreateReportScreen extends StatefulWidget {
 }
 
 class _CreateReportScreenState extends State<CreateReportScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _titleController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _locationDetailsController = TextEditingController();
-  final _phoneController = TextEditingController();
+  static const FontWeight boldFontWeight = FontWeight.bold;
+  static const Color _primaryGreen = Color(0xFF1A5D3A);
+  static const Color _backgroundLight = Color(0xFFF4F7F5);
+  static const Color _textDark = Color(0xFF1A2E22);
+  static const Color _textMuted = Color(0xFF6B7C72);
+  static const Color _borderColor = Color(0xFFE5ECE8);
+
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _locationDetailsController = TextEditingController();
+  final TextEditingController _phoneController = TextEditingController();
+
+  final LocationService _locationService = LocationService();
+
+  double? _latitude;
+  double? _longitude;
+  bool _isFetchingLocation = false;
+
   String? _selectedBuilding;
   String _severity = 'medium';
-  bool _hasAttachment = false;
+  File? _reportImage;
   bool _isSubmitting = false;
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
@@ -40,84 +59,151 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     super.dispose();
   }
 
+  Future<void> _fetchCurrentLocation() async {
+    setState(() => _isFetchingLocation = true);
+
+    try {
+      final position = await _locationService.getCurrentLocation();
+      if (!mounted) return;
+
+      setState(() {
+        _latitude = position.latitude;
+        _longitude = position.longitude;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      final errorMessage = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMessage)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isFetchingLocation = false);
+      }
+    }
+  }
+
   void _submitReport() {
-    if (_formKey.currentState!.validate()) {
-      setState(() => _isSubmitting = true);
+    if (!_formKey.currentState!.validate()) return;
 
-      Future.delayed(const Duration(seconds: 1), () {
-        if (!mounted) return;
-        setState(() => _isSubmitting = false);
+    setState(() => _isSubmitting = true);
 
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => Directionality(
-            textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
-            child: AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFDCFCE7),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.check_circle_rounded, color: Color(0xFF15803D), size: 48),
+    // هنا أصبحت كل البيانات جاهزة للإرسال:
+    // _titleController.text, _selectedBuilding, _locationDetailsController.text,
+    // _latitude, _longitude, _severity, _descriptionController.text,
+    // _phoneController.text, و _reportImage (ملف الصورة إن وُجد)
+
+    Future.delayed(const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Directionality(
+          textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+          child: AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFDCFCE7),
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(height: 16),
+                  child: const Icon(
+                    Icons.check_circle_rounded,
+                    color: Color(0xFF15803D),
+                    size: 48,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  t('تم إرسال البلاغ بنجاح!', 'Report Submitted Successfully!'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: boldFontWeight,
+                    color: _textDark,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  t(
+                    'شكراً لمساهمتك في الحفاظ على سلامة الحرم الجامعي. سيتم مراجعة بلاغك من قبل فريق الصيانة.',
+                    'Thank you for keeping the campus safe. Our maintenance team will review your report shortly.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13, color: _textMuted),
+                ),
+                if (_reportImage != null) ...[
+                  const SizedBox(height: 10),
                   Text(
-                    t('تم إرسال البلاغ بنجاح!', 'Report Submitted Successfully!'),
+                    t('تم إرفاق صورة مع البلاغ.', 'A photo has been attached to the report.'),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    t(
-                      'شكراً لمساهمتك في الحفاظ على سلامة الحرم الجامعي. سيتم مراجعة بلاغك من قبل فريق الصيانة.',
-                      'Thank you for keeping the campus safe. Our maintenance team will review your report shortly.',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).popUntil((route) => route.isFirst);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1A5D3A),
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: Text(t('العودة للرئيسية', 'Back to Home'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF15803D),
                     ),
                   ),
                 ],
-              ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 46,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(ctx).popUntil((route) => route.isFirst);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: Text(
+                      t('العودة للرئيسية', 'Back to Home'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      });
-    }
+        ),
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final List<String> buildings = widget.isArabic
-        ? ['كلية تكنولوجيا المعلومات', 'كلية الهندسة', 'كلية العلوم', 'المكتبة الرئيسية', 'عمادة شؤون الطلبة', 'الساحات الخارجية']
-        : ['IT Faculty', 'Engineering Faculty', 'Science Faculty', 'Main Library', 'Student Affairs', 'Outdoor Areas'];
+        ? [
+      'كلية تكنولوجيا المعلومات',
+      'كلية الهندسة',
+      'كلية العلوم',
+      'المكتبة الرئيسية',
+      'عمادة شؤون الطلبة',
+      'الساحات الخارجية',
+    ]
+        : [
+      'IT Faculty',
+      'Engineering Faculty',
+      'Science Faculty',
+      'Main Library',
+      'Student Affairs',
+      'Outdoor Areas',
+    ];
 
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7F5),
+        backgroundColor: _backgroundLight,
         appBar: AppBar(
-          backgroundColor: const Color(0xFF1A5D3A),
+          backgroundColor: _primaryGreen,
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
@@ -137,66 +223,49 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE5ECE8)),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: widget.categoryColor.withOpacity(0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(widget.categoryIcon, color: widget.categoryColor, size: 24),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              t('نوع الخطر المختار', 'Selected Hazard Category'),
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
-                            ),
-                            Text(
-                              widget.categoryName,
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+                  _buildCategoryHeader(),
                   const SizedBox(height: 18),
                   Text(t('عنوان البلاغ', 'Report Title'), style: _labelStyle()),
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _titleController,
-                    decoration: _inputDecoration(t('مثال: سلك كهرباء مكشوف في الممر', 'e.g., Exposed wire in hallway')),
-                    validator: (val) => (val == null || val.trim().isEmpty) ? t('يرجى إدخال عنوان البلاغ', 'Please enter a title') : null,
+                    decoration: _inputDecoration(
+                      t('مثال: سلك كهرباء مكشوف في الممر', 'e.g., Exposed wire in hallway'),
+                    ),
+                    validator: (val) => (val == null || val.trim().isEmpty)
+                        ? t('يرجى إدخال عنوان البلاغ', 'Please enter a title')
+                        : null,
                   ),
                   const SizedBox(height: 16),
                   Text(t('المبنى / الكلية', 'Building / Faculty'), style: _labelStyle()),
                   const SizedBox(height: 6),
                   DropdownButtonFormField<String>(
-                    initialValue: _selectedBuilding,
+                    value: _selectedBuilding,
                     decoration: _inputDecoration(t('اختر المبنى', 'Select building')),
-                    items: buildings.map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+                    items: buildings
+                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                        .toList(),
                     onChanged: (val) => setState(() => _selectedBuilding = val),
-                    validator: (val) => val == null ? t('يرجى اختيار المبنى', 'Please select a building') : null,
+                    validator: (val) =>
+                    val == null ? t('يرجى اختيار المبنى', 'Please select a building') : null,
                   ),
                   const SizedBox(height: 16),
-                  Text(t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'), style: _labelStyle()),
+                  Text(
+                    t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
+                    style: _labelStyle(),
+                  ),
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _locationDetailsController,
-                    decoration: _inputDecoration(t('مثال: الطابق الثاني - بجانب مختبر 4', 'e.g., 2nd Floor - near Lab 4')),
-                    validator: (val) => (val == null || val.trim().isEmpty) ? t('يرجى تحديد الموقع بدقة', 'Please specify location') : null,
+                    decoration: _inputDecoration(
+                      t('مثال: الطابق الثاني - بجانب مختبر 4', 'e.g., 2nd Floor - near Lab 4'),
+                    ),
+                    validator: (val) => (val == null || val.trim().isEmpty)
+                        ? t('يرجى تحديد الموقع بدقة', 'Please specify location')
+                        : null,
                   ),
+                  const SizedBox(height: 12),
+                  _buildLocationPickerCard(),
                   const SizedBox(height: 16),
                   Text(t('درجة الخطورة', 'Severity Level'), style: _labelStyle()),
                   const SizedBox(height: 8),
@@ -215,11 +284,18 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   TextFormField(
                     controller: _descriptionController,
                     maxLines: 3,
-                    decoration: _inputDecoration(t('اشرح تفاصيل الخطر بشكل واضح...', 'Describe the hazard clearly...')),
-                    validator: (val) => (val == null || val.trim().isEmpty) ? t('يرجى كتابة وصف مختصر', 'Please add a description') : null,
+                    decoration: _inputDecoration(
+                      t('اشرح تفاصيل الخطر بشكل واضح...', 'Describe the hazard clearly...'),
+                    ),
+                    validator: (val) => (val == null || val.trim().isEmpty)
+                        ? t('يرجى كتابة وصف مختصر', 'Please add a description')
+                        : null,
                   ),
                   const SizedBox(height: 16),
-                  Text(t('رقم الهاتف للتواصل (اختياري)', 'Contact Phone (Optional)'), style: _labelStyle()),
+                  Text(
+                    t('رقم الهاتف للتواصل (اختياري)', 'Contact Phone (Optional)'),
+                    style: _labelStyle(),
+                  ),
                   const SizedBox(height: 6),
                   TextFormField(
                     controller: _phoneController,
@@ -227,35 +303,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     decoration: _inputDecoration(t('مثال: 079XXXXXXX', 'e.g., 079XXXXXXX')),
                   ),
                   const SizedBox(height: 16),
-                  InkWell(
-                    onTap: () => setState(() => _hasAttachment = !_hasAttachment),
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: _hasAttachment ? const Color(0xFFE3ECE6) : Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: _hasAttachment ? const Color(0xFF1A5D3A) : const Color(0xFFCBD5CE),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            _hasAttachment ? Icons.check_circle_rounded : Icons.camera_alt_outlined,
-                            color: const Color(0xFF1A5D3A),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _hasAttachment
-                                ? t('تم إرفاق صورة للخطر (اضغط للإلغاء)', 'Photo Attached (Tap to remove)')
-                                : t('إرفاق صورة للخطر (اختياري)', 'Attach a Photo (Optional)'),
-                            style: const TextStyle(color: Color(0xFF1A5D3A), fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
+                  Text(
+                    t('إرفاق صورة للخطر (اختياري)', 'Attach a Hazard Photo (Optional)'),
+                    style: _labelStyle(),
+                  ),
+                  const SizedBox(height: 8),
+                  CameraCaptureBox(
+                    onImagePicked: (file) {
+                      setState(() => _reportImage = file);
+                    },
                   ),
                   const SizedBox(height: 24),
                   SizedBox(
@@ -263,7 +319,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     child: ElevatedButton(
                       onPressed: _isSubmitting ? null : _submitReport,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF1A5D3A),
+                        backgroundColor: _primaryGreen,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
@@ -288,7 +344,97 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
-  TextStyle _labelStyle() => const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22));
+  Widget _buildCategoryHeader() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: widget.categoryColor.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(widget.categoryIcon, color: widget.categoryColor, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t('نوع الخطر المختار', 'Selected Hazard Category'),
+                style: const TextStyle(fontSize: 12, color: _textMuted),
+              ),
+              Text(
+                widget.categoryName,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textDark),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLocationPickerCard() {
+    final bool hasCoordinates = _latitude != null && _longitude != null;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: hasCoordinates ? _primaryGreen : _borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
+            onPressed: _isFetchingLocation ? null : _fetchCurrentLocation,
+            icon: _isFetchingLocation
+                ? const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: _primaryGreen),
+            )
+                : const Icon(Icons.my_location_rounded, color: _primaryGreen),
+            label: Text(
+              _isFetchingLocation
+                  ? t('جاري تحديد الموقع...', 'Fetching location...')
+                  : t('تحديد موقعي الحالي (GPS)', 'Use Current Location (GPS)'),
+              style: const TextStyle(color: _primaryGreen, fontWeight: FontWeight.bold),
+            ),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              side: const BorderSide(color: _primaryGreen),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+          if (hasCoordinates) ...[
+            const SizedBox(height: 8),
+            Text(
+              t(
+                'الإحداثيات الملتقطة: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+                'Captured Coordinates: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
+              ),
+              style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w600),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  TextStyle _labelStyle() => const TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.bold,
+    color: _textDark,
+  );
 
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
@@ -299,15 +445,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE5ECE8)),
+        borderSide: const BorderSide(color: _borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE5ECE8)),
+        borderSide: const BorderSide(color: _borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFF1A5D3A), width: 1.5),
+        borderSide: const BorderSide(color: _primaryGreen, width: 1.5),
       ),
     );
   }
@@ -320,9 +466,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected ? color.withOpacity(0.15) : Colors.white,
+            color: isSelected ? color.withValues(alpha: 0.15) : Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: isSelected ? color : const Color(0xFFE5ECE8), width: isSelected ? 1.8 : 1),
+            border: Border.all(
+              color: isSelected ? color : _borderColor,
+              width: isSelected ? 1.8 : 1,
+            ),
           ),
           child: Text(
             label,
@@ -330,7 +479,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
-              color: isSelected ? color : const Color(0xFF6B7C72),
+              color: isSelected ? color : _textMuted,
             ),
           ),
         ),
