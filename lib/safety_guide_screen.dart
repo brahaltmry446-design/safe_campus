@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'widgets/emergency_alert_box.dart';
+
 class SafetyGuideScreen extends StatelessWidget {
   final bool isArabic;
 
@@ -23,17 +25,29 @@ class SafetyGuideScreen extends StatelessWidget {
                   color: Color(0xFFFEE2E2),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.phone_in_talk_rounded, color: Color(0xFFDC2626), size: 42),
+                child: const Icon(
+                  Icons.phone_in_talk_rounded,
+                  color: Color(0xFFDC2626),
+                  size: 42,
+                ),
               ),
               const SizedBox(height: 16),
               Text(
                 t('جاري الاتصال الطارئ...', 'Calling Emergency...'),
-                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
               ),
               const SizedBox(height: 6),
               Text(
                 '$title ($number)',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFFDC2626)),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFFDC2626),
+                ),
               ),
               const SizedBox(height: 18),
               SizedBox(
@@ -46,7 +60,10 @@ class SafetyGuideScreen extends StatelessWidget {
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: Text(t('إنهاء المكالمة', 'End Call'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    t('إنهاء المكالمة', 'End Call'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
             ],
@@ -81,7 +98,15 @@ class SafetyGuideScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 1. بطاقة الاتصال السريع للطوارئ
+                // 1. بطاقة التنبيه الطارئ الفوري المربوطة بالموقع
+                EmergencyAlertCard(
+                  isArabic: isArabic,
+                  attachLocation: true,
+                ),
+
+                const SizedBox(height: 18),
+
+                // 2. بطاقة الاتصال السريع للطوارئ
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -102,7 +127,11 @@ class SafetyGuideScreen extends StatelessWidget {
                           Expanded(
                             child: Text(
                               t('أرقام الطوارئ السريعة', 'Quick Emergency Contacts'),
-                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
@@ -113,7 +142,10 @@ class SafetyGuideScreen extends StatelessWidget {
                           'في الحالات الخطرة والمستعجلة، تواصل فوراً مع الجهات المختصة:',
                           'In critical emergencies, contact the relevant authorities immediately:',
                         ),
-                        style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 13),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 13,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       _buildEmergencyContactTile(
@@ -142,10 +174,14 @@ class SafetyGuideScreen extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // 2. عنوان الإرشادات الوقائية
+                // 3. عنوان الإرشادات الوقائية
                 Text(
                   t('إرشادات التصرف في الحالات الطارئة', 'Emergency Response Guidelines'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22),
+                  ),
                 ),
                 const SizedBox(height: 12),
 
@@ -241,8 +277,22 @@ class SafetyGuideScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                  Text(number, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF6B7C72))),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF1A2E22),
+                    ),
+                  ),
+                  Text(
+                    number,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF6B7C72),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -276,14 +326,18 @@ class SafetyGuideScreen extends StatelessWidget {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: iconColor.withOpacity(0.12),
+            color: iconColor.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
           child: Icon(icon, color: iconColor, size: 22),
         ),
         title: Text(
           title,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF1A2E22),
+          ),
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         children: steps
@@ -293,10 +347,21 @@ class SafetyGuideScreen extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.check_circle_outline_rounded, size: 18, color: Color(0xFF1A5D3A)),
+                const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: Color(0xFF1A5D3A),
+                ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(step, style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52), height: 1.4)),
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF4A5D52),
+                      height: 1.4,
+                    ),
+                  ),
                 ),
               ],
             ),

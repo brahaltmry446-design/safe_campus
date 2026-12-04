@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../widgets/camera_capture_box.dart';
 import 'location_service.dart';
@@ -26,10 +27,11 @@ class CreateReportScreen extends StatefulWidget {
 class _CreateReportScreenState extends State<CreateReportScreen> {
   static const FontWeight boldFontWeight = FontWeight.bold;
   static const Color _primaryGreen = Color(0xFF1A5D3A);
+  static const Color _softGreenTint = Color(0xFFEAF3ED);
   static const Color _backgroundLight = Color(0xFFF4F7F5);
   static const Color _textDark = Color(0xFF1A2E22);
   static const Color _textMuted = Color(0xFF6B7C72);
-  static const Color _borderColor = Color(0xFFE5ECE8);
+  static const Color _borderColor = Color(0xFFE2E9E4);
 
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _titleController = TextEditingController();
@@ -41,6 +43,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   double? _latitude;
   double? _longitude;
+  Position? _currentPosition;
   bool _isFetchingLocation = false;
 
   String? _selectedBuilding;
@@ -67,6 +70,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       if (!mounted) return;
 
       setState(() {
+        _currentPosition = position;
         _latitude = position.latitude;
         _longitude = position.longitude;
       });
@@ -88,11 +92,6 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
-
-    // هنا أصبحت كل البيانات جاهزة للإرسال:
-    // _titleController.text, _selectedBuilding, _locationDetailsController.text,
-    // _latitude, _longitude, _severity, _descriptionController.text,
-    // _phoneController.text, و _reportImage (ملف الصورة إن وُجد)
 
     Future.delayed(const Duration(seconds: 1), () {
       if (!mounted) return;
@@ -217,120 +216,133 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20.0),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
             child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildCategoryHeader(),
-                  const SizedBox(height: 18),
-                  Text(t('عنوان البلاغ', 'Report Title'), style: _labelStyle()),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _titleController,
-                    decoration: _inputDecoration(
-                      t('مثال: سلك كهرباء مكشوف في الممر', 'e.g., Exposed wire in hallway'),
-                    ),
-                    validator: (val) => (val == null || val.trim().isEmpty)
-                        ? t('يرجى إدخال عنوان البلاغ', 'Please enter a title')
-                        : null,
-                  ),
                   const SizedBox(height: 16),
-                  Text(t('المبنى / الكلية', 'Building / Faculty'), style: _labelStyle()),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    value: _selectedBuilding,
-                    decoration: _inputDecoration(t('اختر المبنى', 'Select building')),
-                    items: buildings
-                        .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                        .toList(),
-                    onChanged: (val) => setState(() => _selectedBuilding = val),
-                    validator: (val) =>
-                    val == null ? t('يرجى اختيار المبنى', 'Please select a building') : null,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
-                    style: _labelStyle(),
-                  ),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _locationDetailsController,
-                    decoration: _inputDecoration(
-                      t('مثال: الطابق الثاني - بجانب مختبر 4', 'e.g., 2nd Floor - near Lab 4'),
-                    ),
-                    validator: (val) => (val == null || val.trim().isEmpty)
-                        ? t('يرجى تحديد الموقع بدقة', 'Please specify location')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildLocationPickerCard(),
-                  const SizedBox(height: 16),
-                  Text(t('درجة الخطورة', 'Severity Level'), style: _labelStyle()),
-                  const SizedBox(height: 8),
-                  Row(
+                  _buildSectionCard(
+                    title: t('بيانات الموقع والبلاغ', 'Location & Report Details'),
                     children: [
-                      _buildSeverityChip('low', t('منخفضة', 'Low'), const Color(0xFF15803D)),
-                      const SizedBox(width: 8),
-                      _buildSeverityChip('medium', t('متوسطة', 'Medium'), const Color(0xFFD97706)),
-                      const SizedBox(width: 8),
-                      _buildSeverityChip('high', t('عالية', 'High'), const Color(0xFFDC2626)),
+                      Text(t('عنوان البلاغ', 'Report Title'), style: _labelStyle()),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _titleController,
+                        decoration: _inputDecoration(),
+                        validator: (val) => (val == null || val.trim().isEmpty)
+                            ? t('يرجى إدخال عنوان البلاغ', 'Please enter a title')
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(t('المبنى / الكلية', 'Building / Faculty'), style: _labelStyle()),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        value: _selectedBuilding,
+                        decoration: _inputDecoration(),
+                        items: buildings
+                            .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                            .toList(),
+                        onChanged: (val) => setState(() => _selectedBuilding = val),
+                        validator: (val) =>
+                        val == null ? t('يرجى اختيار المبنى', 'Please select a building') : null,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
+                        style: _labelStyle(),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _locationDetailsController,
+                        decoration: _inputDecoration(),
+                        validator: (val) => (val == null || val.trim().isEmpty)
+                            ? t('يرجى تحديد الموقع بدقة', 'Please specify location')
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      _buildLocationPickerCard(),
+                      const SizedBox(height: 12),
+                      MiniLocationMapCard(
+                        position: _currentPosition,
+                        isArabic: widget.isArabic,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text(t('وصف المشكلة', 'Description'), style: _labelStyle()),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _descriptionController,
-                    maxLines: 3,
-                    decoration: _inputDecoration(
-                      t('اشرح تفاصيل الخطر بشكل واضح...', 'Describe the hazard clearly...'),
-                    ),
-                    validator: (val) => (val == null || val.trim().isEmpty)
-                        ? t('يرجى كتابة وصف مختصر', 'Please add a description')
-                        : null,
+                  _buildSectionCard(
+                    title: t('التفاصيل والخطورة', 'Severity & Description'),
+                    children: [
+                      Text(t('درجة الخطورة', 'Severity Level'), style: _labelStyle()),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          _buildSeverityChip('low', t('منخفضة', 'Low'), const Color(0xFF15803D)),
+                          const SizedBox(width: 8),
+                          _buildSeverityChip('medium', t('متوسطة', 'Medium'), const Color(0xFFD97706)),
+                          const SizedBox(width: 8),
+                          _buildSeverityChip('high', t('عالية', 'High'), const Color(0xFFDC2626)),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(t('وصف المشكلة', 'Description'), style: _labelStyle()),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _descriptionController,
+                        maxLines: 3,
+                        decoration: _inputDecoration(),
+                        validator: (val) => (val == null || val.trim().isEmpty)
+                            ? t('يرجى كتابة وصف مختصر', 'Please add a description')
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        t('رقم الهاتف للتواصل (اختياري)', 'Contact Phone (Optional)'),
+                        style: _labelStyle(),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        decoration: _inputDecoration(),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    t('رقم الهاتف للتواصل (اختياري)', 'Contact Phone (Optional)'),
-                    style: _labelStyle(),
+                  _buildSectionCard(
+                    title: t('إرفاق صورة (اختياري)', 'Photo Attachment (Optional)'),
+                    children: [
+                      CameraCaptureBox(
+                        onImagePicked: (file) {
+                          setState(() => _reportImage = file);
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    controller: _phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: _inputDecoration(t('مثال: 079XXXXXXX', 'e.g., 079XXXXXXX')),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    t('إرفاق صورة للخطر (اختياري)', 'Attach a Hazard Photo (Optional)'),
-                    style: _labelStyle(),
-                  ),
-                  const SizedBox(height: 8),
-                  CameraCaptureBox(
-                    onImagePicked: (file) {
-                      setState(() => _reportImage = file);
-                    },
-                  ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 22),
                   SizedBox(
                     height: 52,
-                    child: ElevatedButton(
+                    child: ElevatedButton.icon(
                       onPressed: _isSubmitting ? null : _submitReport,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primaryGreen,
                         foregroundColor: Colors.white,
+                        elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
-                      child: _isSubmitting
+                      icon: _isSubmitting
                           ? const SizedBox(
-                        height: 22,
-                        width: 22,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
                       )
-                          : Text(
-                        t('إرسال البلاغ', 'Submit Report'),
+                          : const Icon(Icons.send_rounded, size: 19),
+                      label: Text(
+                        _isSubmitting
+                            ? t('جاري الإرسال...', 'Submitting...')
+                            : t('إرسال البلاغ', 'Submit Report'),
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -344,12 +356,41 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     );
   }
 
+  Widget _buildSectionCard({
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+              color: _primaryGreen,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
   Widget _buildCategoryHeader() {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _borderColor),
       ),
       child: Row(
@@ -363,18 +404,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             child: Icon(widget.categoryIcon, color: widget.categoryColor, size: 24),
           ),
           const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t('نوع الخطر المختار', 'Selected Hazard Category'),
-                style: const TextStyle(fontSize: 12, color: _textMuted),
-              ),
-              Text(
-                widget.categoryName,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textDark),
-              ),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t('نوع الخطر المختار', 'Selected Hazard Category'),
+                  style: const TextStyle(fontSize: 12, color: _textMuted),
+                ),
+                Text(
+                  widget.categoryName,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textDark),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -387,7 +430,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: hasCoordinates ? _softGreenTint : _backgroundLight,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: hasCoordinates ? _primaryGreen : _borderColor),
       ),
@@ -406,10 +449,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             label: Text(
               _isFetchingLocation
                   ? t('جاري تحديد الموقع...', 'Fetching location...')
+                  : hasCoordinates
+                  ? t('تحديث الموقع الحالي (GPS)', 'Update Current Location (GPS)')
                   : t('تحديد موقعي الحالي (GPS)', 'Use Current Location (GPS)'),
               style: const TextStyle(color: _primaryGreen, fontWeight: FontWeight.bold),
             ),
             style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
               side: const BorderSide(color: _primaryGreen),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -431,18 +477,16 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   TextStyle _labelStyle() => const TextStyle(
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: FontWeight.bold,
     color: _textDark,
   );
 
-  InputDecoration _inputDecoration(String hint) {
+  InputDecoration _inputDecoration() {
     return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
       filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      fillColor: _backgroundLight,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: _borderColor),
@@ -464,9 +508,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       child: GestureDetector(
         onTap: () => setState(() => _severity = value),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
-            color: isSelected ? color.withValues(alpha: 0.15) : Colors.white,
+            color: isSelected ? color.withValues(alpha: 0.14) : _backgroundLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? color : _borderColor,
