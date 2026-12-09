@@ -720,6 +720,42 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                         ],
                       ),
 
+                      const SizedBox(height: 16),
+
+                      // قسم المواد والقطع المستهلكة المعتمدة المرفوعة من فريق الصيانة
+                      Text(t('المواد والقطع المستهلكة الموثقة (فريق الصيانة)', 'Documented Consumed Materials (Maintenance)'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF4F7F5),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE5ECE8)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(t('• مقبس كهربائي جداري', '• Wall Socket'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                                Text(t('الكمية: 1', 'Qty: 1'), style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(t('• مفتاح قاطع فرعي', '• Circuit Breaker Switch'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                                Text(t('الكمية: 1', 'Qty: 1'), style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text('${t('سبب وملاحظة الاستخدام:', 'Reason for use:')} تم استبدال المقبس التالف والقاطع المحترق واختبار التشغيل بنجاح', style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72))),
+                          ],
+                        ),
+                      ),
+
                       const SizedBox(height: 20),
                       const Divider(height: 1, color: Color(0xFFE5ECE8)),
                       const SizedBox(height: 14),

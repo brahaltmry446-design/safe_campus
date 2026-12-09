@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'main.dart';
+import 'maintenance_parts_screen.dart';
 
 class StaffReport {
   final String id;
@@ -277,6 +278,74 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                 ),
               ),
 
+              // زر القطع المستهلكة وسجل المواد
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => MaintenancePartsMainScreen(
+                                  userName: widget.userName,
+                                  isArabic: _isAr,
+                                  initialTabIndex: 0,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.build_circle_outlined, size: 18),
+                          label: Text(
+                            t('تسجيل القطع المستهلكة', 'Register Parts'),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1A5D3A),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => MaintenancePartsMainScreen(
+                                  userName: widget.userName,
+                                  isArabic: _isAr,
+                                  initialTabIndex: 2,
+                                ),
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                          label: Text(
+                            t('سجل المواد والمراجعة', 'Materials Log'),
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF1A5D3A),
+                            side: const BorderSide(color: Color(0xFF1A5D3A), width: 1.2),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
               // أزرار الفلترة
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -358,19 +427,51 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                             ),
                           ],
                           const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 40,
-                            child: OutlinedButton.icon(
-                              onPressed: () => _openUpdateStatusSheet(item),
-                              icon: const Icon(Icons.edit_note_rounded, size: 18),
-                              label: Text(t('تحديث الحالة وإضافة ملاحظة', 'Update Status & Note')),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF1A5D3A),
-                                side: const BorderSide(color: Color(0xFF1A5D3A)),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _openUpdateStatusSheet(item),
+                                    icon: const Icon(Icons.edit_note_rounded, size: 16),
+                                    label: Text(t('تحديث الحالة', 'Update Status'), style: const TextStyle(fontSize: 11.5)),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF1A5D3A),
+                                      side: const BorderSide(color: Color(0xFF1A5D3A)),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => MaintenancePartsMainScreen(
+                                            userName: widget.userName,
+                                            isArabic: _isAr,
+                                            initialTabIndex: 0,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.build_rounded, size: 16),
+                                    label: Text(t('القطع المستهلكة', 'Consumed Parts'), style: const TextStyle(fontSize: 11.5)),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1A5D3A),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
