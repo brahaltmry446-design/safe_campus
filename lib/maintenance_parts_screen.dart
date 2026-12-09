@@ -472,8 +472,10 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-                                  child: Text('${item.quantity}'),
+                                  child: Text(
+                                    '${item.quantity}',
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                  ),
                                 ),
                                 IconButton(
                                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
