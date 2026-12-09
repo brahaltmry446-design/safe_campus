@@ -12,6 +12,9 @@ class SupervisorReport {
   final String severity; // 'low', 'medium', 'high'
   String status; // 'pending', 'in_progress', 'resolved'
   String? assignedWorker; // الفني المسؤول عن البلاغ
+  List<String>? consumedParts; // القطع المستهلكة المرفوعة من الصيانة
+  String? maintenanceNote; // سبب وملاحظات الاستخدام
+  String? afterRepairPhoto; // صورة بعد الإصلاح
 
   SupervisorReport({
     required this.id,
@@ -23,6 +26,9 @@ class SupervisorReport {
     required this.severity,
     required this.status,
     this.assignedWorker,
+    this.consumedParts,
+    this.maintenanceNote,
+    this.afterRepairPhoto,
   });
 }
 
@@ -81,6 +87,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       severity: 'medium',
       status: 'in_progress',
       assignedWorker: 'محمد عياد (صيانة عامة)',
+      consumedParts: ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+      maintenanceNote: 'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
+      afterRepairPhoto: 'https://picsum.photos/300/200?random=20',
     ),
     SupervisorReport(
       id: '#SC-1035',
@@ -371,6 +380,47 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                               ],
                             ),
                           ),
+                          if (item.consumedParts != null && item.consumedParts!.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF4F7F5),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFE5ECE8)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.build_circle_outlined, size: 16, color: Color(0xFF1A5D3A)),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        t('القطع المستهلكة الموثقة من الفني:', 'Consumed Parts from Worker:'),
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ...item.consumedParts!.map((part) => Padding(
+                                    padding: const EdgeInsets.only(right: 22, top: 2),
+                                    child: Text(
+                                      '• $part',
+                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF15803D), fontWeight: FontWeight.bold),
+                                    ),
+                                  )),
+                                  if (item.maintenanceNote != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                                      style: const TextStyle(fontSize: 11, color: Color(0xFF6B7C72)),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           Row(
                             children: [
