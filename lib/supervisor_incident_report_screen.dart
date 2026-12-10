@@ -14,6 +14,9 @@ class IncidentReportData {
   String approvingSupervisor;
   String reportDate;
   String status; // 'approved' (معتمد) or 'draft' (مسودة)
+  List<String> consumedPartsList; // القطع المستهلكة المرفوعة من الصيانة
+  String maintenanceReasonNotes; // سبب الاستخدام وملاحظات الفني
+  String repairPhotoUrl; // صورة بعد الإصلاح
 
   IncidentReportData({
     required this.id,
@@ -28,6 +31,9 @@ class IncidentReportData {
     required this.approvingSupervisor,
     required this.reportDate,
     required this.status,
+    this.consumedPartsList = const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+    this.maintenanceReasonNotes = 'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
+    this.repairPhotoUrl = 'https://picsum.photos/300/200?random=20',
   });
 }
 
@@ -348,6 +354,43 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
                     Text('${t('الموقع:', 'Location:')} ${widget.reportData.location}', style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
                     Text('${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}', style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52))),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // قسم القطع والمواد المستهلكة المرفوعة من فريق الصيانة
+              Text(
+                t('القطع والمواد المستهلكة (المرفوعة من فريق الصيانة)', 'Consumed Parts & Materials (From Maintenance)'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE5ECE8)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ...widget.reportData.consumedPartsList.map((part) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4.0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_outline, size: 16, color: Color(0xFF15803D)),
+                          const SizedBox(width: 6),
+                          Text(part, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                        ],
+                      ),
+                    )),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${t('ملاحظات وسيناريو الاستخدام من الصيانة:', 'Maintenance notes:')} ${widget.reportData.maintenanceReasonNotes}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
+                    ),
                   ],
                 ),
               ),
@@ -722,8 +765,11 @@ class PreviewIncidentReportScreen extends StatelessWidget {
 
                       const SizedBox(height: 16),
 
-                      // قسم المواد والقطع المستهلكة المعتمدة المرفوعة من فريق الصيانة
-                      Text(t('المواد والقطع المستهلكة الموثقة (فريق الصيانة)', 'Documented Consumed Materials (Maintenance)'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                      // قسم القطع والمواد المستهلكة الموثقة المرفوعة للمشرف
+                      Text(
+                        t('القطع والمواد المستهلكة الموثقة (فريق الصيانة)', 'Documented Consumed Materials (Maintenance)'),
+                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                      ),
                       const SizedBox(height: 6),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -735,23 +781,28 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(t('• مقبس كهربائي جداري', '• Wall Socket'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                                Text(t('الكمية: 1', 'Qty: 1'), style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.bold)),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(t('• مفتاح قاطع فرعي', '• Circuit Breaker Switch'), style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                                Text(t('الكمية: 1', 'Qty: 1'), style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.bold)),
-                              ],
-                            ),
+                            ...reportData.consumedPartsList.map((part) => Padding(
+                              padding: const EdgeInsets.only(bottom: 4.0),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text('• $part', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFDCFCE7),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(t('مطابق', 'Matched'), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
+                                  ),
+                                ],
+                              ),
+                            )),
                             const SizedBox(height: 6),
-                            Text('${t('سبب وملاحظة الاستخدام:', 'Reason for use:')} تم استبدال المقبس التالف والقاطع المحترق واختبار التشغيل بنجاح', style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72))),
+                            Text(
+                              '${t('سبب وملاحظة الاستخدام:', 'Reason for use:')} ${reportData.maintenanceReasonNotes}',
+                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72)),
+                            ),
                           ],
                         ),
                       ),

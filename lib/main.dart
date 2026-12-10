@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
-import 'staff_dashboard_screen.dart';
 import 'supervisor_dashboard_screen.dart';
+import 'maintenance_parts_screen.dart';
 
 void main() {
   runApp(const SafeCampusPrototypeApp());
@@ -120,10 +120,10 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
             );
           } else if (_selectedRole == 1) {
             // بوابـة فريـق الصيـانة
-            return StaffDashboardScreen(
+            return MaintenancePartsMainScreen(
               userName: enteredName,
-              userRole: 'worker',
               isArabic: _isAr,
+              initialTabIndex: 0,
             );
           } else {
             // بوابـة مشـرف السـلامة
