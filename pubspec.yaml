@@ -42,6 +42,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_launcher_icons: ^0.14.3
+  flutter_native_splash: ^2.4.4
   flutter_lints: ^6.0.0
 
 flutter_launcher_icons:
@@ -50,7 +51,12 @@ flutter_launcher_icons:
   image_path: "assets/images/project_logo.jpeg"
   adaptive_icon_background: "#E9F7EE"
   adaptive_icon_foreground:  "assets/images/project_logo.jpeg"
-
+  flutter_native_splash:
+    color: "#0E171D"
+    image: "assets/images/project_logo.jpeg"
+    android_12:
+      color: "#0E171D"
+      image: "assets/images/project_logo.jpeg"
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 

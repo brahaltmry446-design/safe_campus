@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'home_screen.dart';
@@ -40,9 +41,156 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
         scaffoldBackgroundColor: const Color(0xFFF4F7F5),
         fontFamily: 'Arial',
       ),
-      home: EnhancedLoginScreen(
+      home: SplashScreen(
         isArabic: _isArabic,
         onToggleLanguage: _toggleLanguage,
+      ),
+    );
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  final bool isArabic;
+  final VoidCallback onToggleLanguage;
+
+  const SplashScreen({
+    super.key,
+    required this.isArabic,
+    required this.onToggleLanguage,
+  });
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  static const Color _bgDark = Color(0xFF0E171D);
+  static const Color _goldAccent = Color(0xFFD4AF37);
+
+  late final AnimationController _controller;
+  late final Animation<double> _fadeAnim;
+  late final Animation<double> _scaleAnim;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 700),
+    );
+
+    _fadeAnim = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+    );
+
+    _scaleAnim = Tween<double>(begin: 0.88, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+
+    _controller.forward();
+
+    _timer = Timer(const Duration(milliseconds: 2000), () {
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 450),
+          pageBuilder: (_, __, ___) => EnhancedLoginScreen(
+            isArabic: widget.isArabic,
+            onToggleLanguage: widget.onToggleLanguage,
+          ),
+          transitionsBuilder: (_, animation, __, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool isAr = widget.isArabic;
+
+    return Scaffold(
+      backgroundColor: _bgDark,
+      body: Center(
+        child: FadeTransition(
+          opacity: _fadeAnim,
+          child: ScaleTransition(
+            scale: _scaleAnim,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 112,
+                  height: 112,
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3EFE6),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: _goldAccent, width: 2.5),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF287D50).withValues(alpha: 0.35),
+                        blurRadius: 24,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.asset(
+                      'assets/images/project_logo.jpeg',
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  isAr ? 'Safe Campus' : 'Safe Campus',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isAr
+                      ? 'نظام السلامة وإدارة المخاطر الجامعية'
+                      : 'Campus Safety & Hazard Management',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.78),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    valueColor: AlwaysStoppedAnimation<Color>(_goldAccent),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
