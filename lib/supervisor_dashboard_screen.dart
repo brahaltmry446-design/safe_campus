@@ -12,6 +12,9 @@ class SupervisorReport {
   final String severity; // 'low', 'medium', 'high'
   String status; // 'pending', 'in_progress', 'resolved'
   String? assignedWorker; // الفني المسؤول عن البلاغ
+  List<String>? consumedParts; // القطع المستهلكة المرفوعة من الصيانة
+  String? maintenanceNote; // سبب وملاحظات الاستخدام
+  String? afterRepairPhoto; // صورة بعد الإصلاح
 
   SupervisorReport({
     required this.id,
@@ -23,6 +26,9 @@ class SupervisorReport {
     required this.severity,
     required this.status,
     this.assignedWorker,
+    this.consumedParts,
+    this.maintenanceNote,
+    this.afterRepairPhoto,
   });
 }
 
@@ -81,6 +87,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       severity: 'medium',
       status: 'in_progress',
       assignedWorker: 'محمد عياد (صيانة عامة)',
+      consumedParts: ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+      maintenanceNote: 'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
+      afterRepairPhoto: 'https://picsum.photos/300/200?random=20',
     ),
     SupervisorReport(
       id: '#SC-1035',
@@ -157,6 +166,64 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               },
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1A5D3A), foregroundColor: Colors.white),
               child: Text(t('إسناد وتحديث', 'Assign & Update')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _confirmRepairDialog(SupervisorReport report) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(t('تأكيد إتمام عملية الإصلاح', 'Confirm Repair Completion'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${t('البلاغ:', 'Report:')} ${_isAr ? report.titleAr : report.titleEn} (${report.id})',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${t('الفني المكلف:', 'Assigned Tech:')} ${report.assignedWorker ?? t('غير محدد', 'None')}',
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7C72)),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                t(
+                  'هل تم التأكد من جودة الإصلاح ومطابقة القطع المستهلكة المرفوعة من الصيانة؟',
+                  'Confirm repair quality and match consumed parts submitted by maintenance?',
+                ),
+                style: const TextStyle(fontSize: 12.5, color: Color(0xFF4A5D52)),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(t('إلغاء', 'Cancel'), style: const TextStyle(color: Color(0xFF6B7C72))),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  report.status = 'resolved';
+                });
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(t('تم تأكيد إتمام الإصلاح بنجاح! يمكنك الآن إنشاء نموذج التقرير الشامل.', 'Repair confirmed! You can now create full incident report.')),
+                    backgroundColor: const Color(0xFF1A5D3A),
+                  ),
+                );
+              },
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1A5D3A), foregroundColor: Colors.white),
+              child: Text(t('تأكيد واعتماد الإصلاح', 'Confirm & Audit Repair')),
             ),
           ],
         ),
@@ -371,6 +438,47 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                               ],
                             ),
                           ),
+                          if (item.consumedParts != null && item.consumedParts!.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF4F7F5),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFE5ECE8)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.build_circle_outlined, size: 16, color: Color(0xFF1A5D3A)),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        t('القطع المستهلكة الموثقة من الفني:', 'Consumed Parts from Worker:'),
+                                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  ...item.consumedParts!.map((part) => Padding(
+                                    padding: const EdgeInsets.only(right: 22, top: 2),
+                                    child: Text(
+                                      '• $part',
+                                      style: const TextStyle(fontSize: 11.5, color: Color(0xFF15803D), fontWeight: FontWeight.bold),
+                                    ),
+                                  )),
+                                  if (item.maintenanceNote != null) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                                      style: const TextStyle(fontSize: 11, color: Color(0xFF6B7C72)),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           Row(
                             children: [
@@ -390,32 +498,49 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 38,
-                                  child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => SupervisorIncidentReportMainScreen(
-                                            userName: widget.userName,
-                                            isArabic: _isAr,
-                                            initialTabIndex: 0,
+                              if (item.assignedWorker != null && item.status != 'resolved')
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 38,
+                                    child: ElevatedButton.icon(
+                                      onPressed: () => _confirmRepairDialog(item),
+                                      icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+                                      label: Text(t('تأكيد الإصلاح', 'Confirm Repair'), style: const TextStyle(fontSize: 11.5)),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF15803D),
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 38,
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (context) => SupervisorIncidentReportMainScreen(
+                                              userName: widget.userName,
+                                              isArabic: _isAr,
+                                              initialTabIndex: 0,
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    },
-                                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
-                                    label: Text(t('تصدير التقرير', 'Export PDF'), style: const TextStyle(fontSize: 11.5)),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF1A5D3A),
-                                      side: const BorderSide(color: Color(0xFF1A5D3A)),
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                        );
+                                      },
+                                      icon: const Icon(Icons.picture_as_pdf_rounded, size: 15),
+                                      label: Text(t('تقرير شامل PDF', 'Full PDF Report'), style: const TextStyle(fontSize: 11.5)),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: const Color(0xFF1A5D3A),
+                                        side: const BorderSide(color: Color(0xFF1A5D3A)),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         ],
