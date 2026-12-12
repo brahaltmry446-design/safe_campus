@@ -47,9 +47,9 @@ dev_dependencies:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/salamtak_icon.png"
+  image_path: "assets/images/project_logo.jpeg"
   adaptive_icon_background: "#E9F7EE"
-  adaptive_icon_foreground: "assets/images/salamtak_icon.png"
+  adaptive_icon_foreground:  "assets/images/project_logo.jpeg"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
