@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'home_screen.dart';
 import 'staff_dashboard_screen.dart';
 import 'supervisor_dashboard_screen.dart';
+import 'services/api_service.dart';
 
 void main() {
   runApp(const SafeCampusPrototypeApp());
@@ -226,6 +227,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
   late bool _isAr;
   int _selectedRole = 0; // 0: طالب, 1: صيانة, 2: مشرف
 
@@ -252,17 +254,24 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
 
   String t(String ar, String en) => _isAr ? ar : en;
 
-  void _handleLogin() {
+  String _roleApiValue() {
+    if (_selectedRole == 0) return 'student';
+    if (_selectedRole == 1) return 'technician';
+    return 'supervisor';
+  }
+
+  Future<void> _handleLogin() async {
     final String enteredName = _nameController.text.trim();
     final String enteredId = _idController.text.trim();
+    final String enteredPassword = _passwordController.text;
 
-    if (enteredName.isEmpty || enteredId.isEmpty) {
+    if (enteredId.isEmpty || enteredPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             t(
-              'الرجاء إدخال الاسم والرقم الجامعي / الوظيفي',
-              'Please enter your Name and ID',
+              'الرجاء إدخال الرقم الجامعي / الوظيفي وكلمة المرور',
+              'Please enter your ID and password',
             ),
           ),
           backgroundColor: Colors.redAccent,
@@ -271,31 +280,78 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
       return;
     }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) {
-          if (_selectedRole == 0) {
-            return StudentHomeScreen(
-              userName: enteredName,
-              userRole: 'student',
-              isArabic: _isAr,
-            );
-          } else if (_selectedRole == 1) {
-            return StaffDashboardScreen(
-              userName: enteredName,
-              userRole: 'worker',
-              isArabic: _isAr,
-            );
-          } else {
-            return SupervisorDashboardScreen(
-              userName: enteredName,
-              isArabic: _isAr,
-            );
-          }
-        },
-      ),
-    );
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final response = await ApiService.login(
+        identifier: enteredId,
+        password: enteredPassword,
+        role: _roleApiValue(),
+      );
+
+      if (!mounted) return;
+
+      final Map<String, dynamic>? user =
+      response is Map && response['user'] is Map
+          ? Map<String, dynamic>.from(response['user'] as Map)
+          : null;
+
+      final String resolvedName = enteredName.isNotEmpty
+          ? enteredName
+          : (user?['fullName']?.toString() ?? enteredId);
+
+      final String resolvedRole =
+      (response is Map && response['role'] != null)
+          ? response['role'].toString().toLowerCase()
+          : _roleApiValue();
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) {
+            if (resolvedRole == 'student') {
+              return StudentHomeScreen(
+                userName: resolvedName,
+                userRole: 'student',
+                isArabic: _isAr,
+              );
+            } else if (resolvedRole == 'technician' || resolvedRole == 'worker') {
+              return StaffDashboardScreen(
+                userName: resolvedName,
+                userRole: 'worker',
+                isArabic: _isAr,
+              );
+            } else {
+              return SupervisorDashboardScreen(
+                userName: resolvedName,
+                isArabic: _isAr,
+              );
+            }
+          },
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final String errorText = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            errorText.isNotEmpty
+                ? errorText
+                : t('فشل تسجيل الدخول', 'Login failed'),
+          ),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -362,7 +418,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           ),
         ),
         InkWell(
-          onTap: _switchLang,
+          onTap: _isLoading ? null : _switchLang,
           borderRadius: BorderRadius.circular(20),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -463,7 +519,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            t('الاسم الكامل', 'Full Name'),
+            t('الاسم الكامل (اختياري)', 'Full Name (Optional)'),
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
@@ -473,6 +529,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           const SizedBox(height: 6),
           TextField(
             controller: _nameController,
+            enabled: !_isLoading,
             decoration: _inputDecoration(
               hintText: t('أدخل اسمك الكامل', 'Enter your full name'),
               prefixIcon: Icons.person_outline,
@@ -490,7 +547,8 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           const SizedBox(height: 6),
           TextField(
             controller: _idController,
-            keyboardType: TextInputType.number,
+            enabled: !_isLoading,
+            keyboardType: TextInputType.text,
             decoration: _inputDecoration(
               hintText: _selectedRole == 0 ? '3230100000' : '10452',
               prefixIcon: Icons.badge_outlined,
@@ -508,6 +566,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           const SizedBox(height: 6),
           TextField(
             controller: _passwordController,
+            enabled: !_isLoading,
             obscureText: _obscurePassword,
             decoration: _inputDecoration(
               hintText: '••••••••',
@@ -520,7 +579,8 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
                   color: _textMuted,
                   size: 20,
                 ),
-                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                onPressed: () =>
+                    setState(() => _obscurePassword = !_obscurePassword),
               ),
             ),
           ),
@@ -528,17 +588,30 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           SizedBox(
             height: 50,
             child: ElevatedButton.icon(
-              onPressed: _handleLogin,
-              icon: const Icon(Icons.login_rounded),
+              onPressed: _isLoading ? null : _handleLogin,
+              icon: _isLoading
+                  ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+                  : const Icon(Icons.login_rounded),
               label: Text(
-                t('تسجيل الدخول', 'Login'),
+                _isLoading
+                    ? t('جاري التحقق...', 'Signing in...')
+                    : t('تسجيل الدخول', 'Login'),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primaryGreen,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
             ),
           ),
@@ -575,7 +648,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
     final bool isSelected = _selectedRole == index;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _selectedRole = index),
+        onTap: _isLoading ? null : () => setState(() => _selectedRole = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 10),
