@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'main.dart';
+import 'services/session.dart';
 import 'supervisor_incident_report_screen.dart';
-import '../services/api_service.dart';
+import 'services/api_service.dart';
 
 class SupervisorWorkerOption {
   final String employeeId;
@@ -79,9 +79,9 @@ class SupervisorReport {
         .toString()
         .toLowerCase();
     var normalizedStatus = 'pending';
-    if (rawStatus.contains('progress') || rawStatus == 'in_progress') {
+    if (rawStatus == 'assigned' || rawStatus.contains('progress') || rawStatus == 'in_progress') {
       normalizedStatus = 'in_progress';
-    } else if (rawStatus.contains('resolv') ||
+    } else if (rawStatus == 'closed' || rawStatus.contains('resolv') ||
         rawStatus == 'completed' ||
         rawStatus == 'resolved') {
       normalizedStatus = 'resolved';
@@ -219,28 +219,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   bool _isLoggingOut = false;
   String? _backendNotice;
 
-  final List<SupervisorWorkerOption> _workersList = [
-    const SupervisorWorkerOption(
-      employeeId: '1001',
-      labelAr: 'أحمد خالد (كهرباء - 1001)',
-      labelEn: 'Ahmad Khaled (Electrical - 1001)',
-    ),
-    const SupervisorWorkerOption(
-      employeeId: '1002',
-      labelAr: 'محمد عياد (صيانة عامة - 1002)',
-      labelEn: 'Mohammad Ayad (General - 1002)',
-    ),
-    const SupervisorWorkerOption(
-      employeeId: '1003',
-      labelAr: 'عمر حسن (تكييف وتبريد - 1003)',
-      labelEn: 'Omar Hassan (HVAC - 1003)',
-    ),
-    const SupervisorWorkerOption(
-      employeeId: '1004',
-      labelAr: 'إبراهيم طارق (أمن والسلامة - 1004)',
-      labelEn: 'Ibrahim Tariq (Safety - 1004)',
-    ),
-  ];
+  final List<SupervisorWorkerOption> _workersList = [];
 
   final List<SupervisorReport> _reports = [];
 
@@ -256,7 +235,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   String get _effectiveSupervisorId =>
       (widget.supervisorId != null && widget.supervisorId!.trim().isNotEmpty)
           ? widget.supervisorId!.trim()
-          : '1015';
+          : api.user!.id;
 
   static List<dynamic> _extractReportList(dynamic res) {
     if (res is List) return res;
@@ -277,7 +256,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
     try {
       await Future.wait([
-        _loadWorkersFromTasksApi(),
+        if(!ApiService.usesCatalog) _loadWorkersFromTasksApi(),
         _loadReportsFromApi(),
       ]);
     } finally {
@@ -336,7 +315,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
   Future<void> _loadReportsFromApi() async {
     try {
-      final dynamic res = await ApiService.getReports();
+      final dynamic res = await ApiService.getDashboardReports();
       final List rawList = _extractReportList(res);
       if (!mounted) return;
 
@@ -389,6 +368,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       if (!mounted) return;
       final errMsg = e.toString().replaceFirst('Exception: ', '');
       setState(() {
+        _reports.clear();
         _isUsingFallback = true;
         _isLoading = false;
         _backendNotice = t(
@@ -431,8 +411,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                   style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
                 ),
                 const SizedBox(height: 14),
+                if (_workersList.isNotEmpty)
                 DropdownButtonFormField<String>(
-                  value: selectedEmployeeId,
+                  initialValue: _workersList.any((w)=>w.employeeId==selectedEmployeeId)?selectedEmployeeId:null,
                   hint: Text(t('اختر الفني المناسب', 'Select worker')),
                   isExpanded: true,
                   items: _workersList.map((worker) {
@@ -456,6 +437,11 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 ),
                 const SizedBox(height: 10),
                 TextField(
+                  decoration: InputDecoration(labelText:t('أو اكتب رقم الفني الوظيفي','Or enter technician ID')),
+                  onChanged:(text)=>setDialogState(()=>selectedEmployeeId=text.trim().isEmpty?null:text.trim()),
+                ),
+                if(!ApiService.usesCatalog)
+                TextField(
                   controller: notesController,
                   decoration: InputDecoration(
                     labelText:
@@ -478,6 +464,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     : () async {
                   final chosen = _workersList.firstWhere(
                         (w) => w.employeeId == selectedEmployeeId,
+                        orElse:()=>SupervisorWorkerOption(employeeId:selectedEmployeeId!,labelAr:selectedEmployeeId!,labelEn:selectedEmployeeId!),
                   );
                   try {
                     if (!_isUsingFallback) {
@@ -636,19 +623,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         return;
       }
 
-      await ApiService.logout();
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute(
-          builder: (context) => EnhancedLoginScreen(
-            isArabic: _isAr,
-            onToggleLanguage: () {
-              if (mounted) setState(() => _isAr = !_isAr);
-            },
-          ),
-        ),
-            (route) => false,
-      );
+      await signOut();
     } finally {
       if (mounted) {
         setState(() => _isLoggingOut = false);

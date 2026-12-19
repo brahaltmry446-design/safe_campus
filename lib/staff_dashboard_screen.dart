@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'main.dart';
+import 'services/session.dart';
 import 'maintenance_parts_screen.dart';
-import '../services/api_service.dart';
+import 'services/api_service.dart';
 
 class StaffReport {
   final String id;
@@ -89,7 +89,7 @@ class StaffReport {
       normalizedStatus = 'awaiting_inspection';
     } else if (rawStatus.contains('progress') ||
         rawStatus == 'in_progress' ||
-        reportStatus == 'assigned') {
+        (reportStatus == 'assigned' && !ApiService.usesCatalog)) {
       normalizedStatus = 'in_progress';
     }
 
@@ -165,13 +165,11 @@ class StaffReport {
     }
 
     final photosRaw = reportObj['imageUrls'] ?? reportObj['photos'];
-    var hazardImg =
-        'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=400&h=250&fit=crop';
+    String? hazardImg;
     if (photosRaw is List && photosRaw.isNotEmpty && photosRaw.first != null) {
       final firstPhoto = photosRaw.first;
       hazardImg = firstPhoto is Map
-          ? (firstPhoto['ImageURL'] ?? firstPhoto['url'] ?? hazardImg)
-          .toString()
+          ? (firstPhoto['ImageURL'] ?? firstPhoto['url'])?.toString()
           : firstPhoto.toString();
     }
 
@@ -250,20 +248,6 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
   String? _backendNotice;
   bool _isUsingFallback = false;
 
-  static final List<StaffReport> _fallbackReports = [
-    StaffReport(
-      id: '#SC-1042',
-      titleAr: 'سلك كهرباء مكشوف في الممر',
-      titleEn: 'Exposed electrical wire in hallway',
-      locationAr: 'كلية تكنولوجيا المعلومات - الطابق 2 - الغرفة 204',
-      locationEn: 'IT Faculty - 2nd Floor - Room 204',
-      reporterName: 'براءة التعمري',
-      severity: 'high',
-      status: 'pending',
-      isAccepted: false,
-    ),
-  ];
-
   List<StaffReport> _reports = [];
 
   @override
@@ -286,22 +270,8 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
         employeeId: widget.employeeId,
       );
 
-      final List rawList = res is List
-          ? res
-          : (res is Map && res['tasks'] is List
-          ? res['tasks'] as List
-          : (res is Map && res['data'] is List
-          ? res['data'] as List
-          : const []));
-
       if (!mounted) return;
-
-      final parsed = <StaffReport>[];
-      for (final item in rawList) {
-        if (item is Map) {
-          parsed.add(StaffReport.fromApiJson(item));
-        }
-      }
+      final parsed = res.map(StaffReport.fromApiJson).toList();
 
       setState(() {
         _reports = parsed;
@@ -318,12 +288,12 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
       if (!mounted) return;
       final errMsg = e.toString().replaceFirst('Exception: ', '');
       setState(() {
-        _reports = List<StaffReport>.from(_fallbackReports);
+        _reports = [];
         _isUsingFallback = true;
         _isLoading = false;
         _backendNotice = t(
-          'تعذر جلب المهام من الخادم ($errMsg) — عرض بيانات معاينة محلية.',
-          'Failed to load tasks ($errMsg) — showing local preview.',
+          'تعذر جلب المهام من الخادم ($errMsg).',
+          'Failed to load tasks ($errMsg).',
         );
       });
     }
@@ -354,22 +324,13 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
         ),
       ),
     ).then((_) {
-      if (!_isUsingFallback) {
+      if (mounted && !_isUsingFallback) {
         _loadMaintenanceTasksFromApi();
       }
     });
   }
 
-  void _logout() {
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            EnhancedLoginScreen(isArabic: _isAr, onToggleLanguage: () {}),
-      ),
-          (route) => false,
-    );
-  }
+  Future<void> _logout() => signOut();
 
   @override
   Widget build(BuildContext context) {
@@ -863,7 +824,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
   late TextEditingController _noteController;
   late List<ConsumedPartItem> _consumedParts;
   late bool _noPartsConsumed;
-  bool _hasPhotoAttached = false;
+
   bool _isSubmitting = false;
 
   bool get _isCompletedOrSubmitted =>
@@ -882,7 +843,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
         .map((p) => ConsumedPartItem(name: p.name, quantity: p.quantity))
         .toList();
     _noPartsConsumed = widget.report.noPartsConsumed;
-    _hasPhotoAttached = widget.report.afterRepairPhoto != null;
+
   }
 
   @override
@@ -1050,9 +1011,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     }
     }
 
-    final photoUrls = _hasPhotoAttached
-    ? const ['https://picsum.photos/300/200?random=20']
-        : const <String>[];
+    // لا نرسل رابط صورة تجريبية إلى قاعدة البيانات.
+    const photoUrls = <String>[];
     final noteText =
     _noteController.text.trim().isEmpty ? null : _noteController.text.trim();
     final isCompleting = _currentStatus == 'resolved';
@@ -1095,8 +1055,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     widget.report.maintenanceNote = noteText;
     widget.report.noPartsConsumed = _noPartsConsumed;
     widget.report.consumedParts = _noPartsConsumed ? [] : _consumedParts;
-    widget.report.afterRepairPhoto =
-    photoUrls.isNotEmpty ? photoUrls.first : null;
+
     });
     widget.onReportUpdated();
 
@@ -1234,10 +1193,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         borderRadius: BorderRadius.circular(14),
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child: Image.network(
-                            widget.report.afterRepairPhoto ??
-                                widget.report.hazardPhoto ??
-                                'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=600&h=340&fit=crop',
+                          child: (widget.report.afterRepairPhoto ?? widget.report.hazardPhoto ?? '').isEmpty
+                          ? Center(child:Text(t('لا توجد صورة مرفقة','No photo attached')))
+                          : Image.network(widget.report.afterRepairPhoto ?? widget.report.hazardPhoto!,
                             fit: BoxFit.cover,
                             errorBuilder: (_, __, ___) => Container(
                               color: const Color(0xFFE5ECE8),
@@ -1543,49 +1501,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ],
                         const SizedBox(height: 14),
-                        InkWell(
-                          onTap: () => setState(
-                                  () => _hasPhotoAttached = !_hasPhotoAttached),
-                          child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF4F7F5),
-                              borderRadius: BorderRadius.circular(12),
-                              border:
-                              Border.all(color: const Color(0xFFE5ECE8)),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _hasPhotoAttached
-                                      ? Icons.check_circle_rounded
-                                      : Icons.camera_alt_outlined,
-                                  color: const Color(0xFF1A5D3A),
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _hasPhotoAttached
-                                        ? t(
-                                      'تم إرفاق صورة بعد الإصلاح',
-                                      'Photo after repair attached',
-                                    )
-                                        : t(
-                                      'إرفاق صورة بعد الإصلاح',
-                                      'Attach photo after repair',
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1A5D3A),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        Text(t('رفع صورة الإصلاح غير متاح حالياً.','Repair photo upload is not available yet.')),
                         const SizedBox(height: 20),
                         SizedBox(
                           height: 50,

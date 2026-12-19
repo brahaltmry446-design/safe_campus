@@ -36,9 +36,9 @@ class ReportItem {
         .toString()
         .toLowerCase();
     String status = 'pending';
-    if (rawStatus.contains('progress') || rawStatus.contains('work')) {
+    if (rawStatus == 'assigned' || rawStatus.contains('progress') || rawStatus.contains('work')) {
       status = 'in_progress';
-    } else if (rawStatus.contains('resolv') ||
+    } else if (rawStatus == 'closed' || rawStatus.contains('resolv') ||
         rawStatus.contains('done') ||
         rawStatus.contains('complet')) {
       status = 'resolved';
@@ -172,22 +172,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     try {
       final response = await ApiService.getReports(
         studentId: widget.studentId,
-        status: _apiStatusForFilter(_selectedFilter),
+        status: ApiService.usesCatalog ? null : _apiStatusForFilter(_selectedFilter),
       );
 
-      final List<dynamic> rawList;
-      if (response is List) {
-        rawList = response;
-      } else if (response is Map && response['reports'] is List) {
-        rawList = response['reports'] as List<dynamic>;
-      } else {
-        rawList = const [];
-      }
-
-      final items = rawList
-          .whereType()
-          .map((e) => ReportItem.fromJson(Map<String, dynamic>.from(e)))
-          .toList();
+      final items = response.map(ReportItem.fromJson).toList();
 
       if (!mounted) return;
       setState(() {

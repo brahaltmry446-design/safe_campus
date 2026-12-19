@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../main.dart';
-import '../services/api_service.dart';
+import 'services/session.dart';
+import 'services/api_service.dart';
 import 'hazard_categories_screen.dart';
 import 'my_reports_screen.dart';
 import 'safety_guide_screen.dart';
@@ -73,26 +73,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     setState(() => _isLoadingStats = true);
 
     try {
-      final res = await ApiService.getReports();
-      List rawList = const [];
-
-      if (res is List) {
-        rawList = res;
-      } else if (res is Map) {
-        if (res['reports'] is List) {
-          rawList = res['reports'];
-        } else if (res['data'] is List) {
-          rawList = res['data'];
-        }
-      }
-
-      final parsed = [];
-      for (final item in rawList) {
-        if (item is Map) {
-          parsed.add(Map.from(item));
-        }
-      }
-
+      final parsed = await ApiService.getReports();
       if (!mounted) return;
       setState(() {
         _reports = parsed;
@@ -112,7 +93,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
         .toString()
         .toLowerCase();
 
-    if (raw.contains('resolv') || raw.contains('complet') || raw.contains('حل')) {
+    if (raw == 'closed' || raw == 'rejected' || raw.contains('resolv') || raw.contains('complet') || raw.contains('حل')) {
       return 'resolved';
     }
     if (raw.contains('progress') || raw.contains('assign') || raw.contains('معالج')) {
@@ -282,16 +263,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => EnhancedLoginScreen(
-                      isArabic: _isAr,
-                      onToggleLanguage: () {},
-                    ),
-                  ),
-                      (route) => false,
-                );
+                signOut();
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.redAccent,

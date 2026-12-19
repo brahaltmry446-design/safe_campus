@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart';
+import 'services/api_service.dart';
+import 'services/session.dart';
 
 // نموذج بيانات تقرير الحادث المكتمل
 class IncidentReportData {
@@ -34,10 +35,10 @@ class IncidentReportData {
     required this.approvingSupervisor,
     required this.reportDate,
     required this.status,
-    this.consumedPartsList = const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+    this.consumedPartsList = const <String>[],
     this.maintenanceReasonNotes =
-    'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
-    this.repairPhotoUrl = 'https://picsum.photos/300/200?random=20',
+    '',
+    this.repairPhotoUrl = '',
   });
 
   factory IncidentReportData.fromApiJson(
@@ -84,7 +85,7 @@ class IncidentReportData {
           'بلاغ سلامة')
           .toString(),
       location: locText.isEmpty ? 'الموقع الجامعي' : locText,
-      closingDate: (json['closingDate'] ?? json['updatedAt'] ?? '2026/12/19')
+      closingDate: (json['closingDate'] ?? json['updatedAt'] ?? '—')
           .toString(),
       rootCause: (json['rootCause'] ?? '').toString(),
       summaryActions: (json['summaryActions'] ?? '').toString(),
@@ -95,18 +96,18 @@ class IncidentReportData {
       approvingSupervisor:
       (json['approvingSupervisor'] ?? fallbackSupervisor).toString(),
       reportDate:
-      (json['reportDate'] ?? json['createdAt'] ?? '2026/12/19').toString(),
+      (json['reportDate'] ?? json['createdAt'] ?? '—').toString(),
       status: normalizedStatus,
       consumedPartsList: parts.isEmpty
-          ? const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)']
+          ? const <String>[]
           : parts,
       maintenanceReasonNotes: (json['maintenanceReasonNotes'] ??
           json['maintenanceNotes'] ??
-          'تم استبدال القطع التالفة واختبار التشغيل بنجاح')
+          '')
           .toString(),
       repairPhotoUrl: (json['repairPhotoUrl'] ??
           json['afterRepairPhoto'] ??
-          'https://picsum.photos/300/200?random=20')
+          '')
           .toString(),
     );
   }
@@ -134,91 +135,17 @@ class IncidentReportData {
 }
 
 class _IncidentReportsApiBridge {
-  static List<dynamic> _extractList(dynamic res) {
-    if (res is List) return res;
-    if (res is Map) {
-      for (final key in ['reports', 'data', 'items', 'incidentReports']) {
-        final val = res[key];
-        if (val is List) return val;
-      }
-    }
-    return const [];
+  static Future<List<IncidentReportData>> fetchArchive(String supervisorId, String fallbackSupervisor) async {
+    final rows=await ApiService.getIncidentReports(supervisorId:supervisorId);
+    return rows.map((e)=>IncidentReportData.fromApiJson(e,fallbackSupervisor:fallbackSupervisor)).toList();
   }
 
-  static Future<List<IncidentReportData>> fetchArchive(
-      String supervisorId,
-      String fallbackSupervisor,
-      ) async {
-    try {
-      final dynamic res =
-      await ApiService.getIncidentReports(supervisorId: supervisorId);
-      final rawList = _extractList(res);
-      if (rawList.isNotEmpty) {
-        return rawList
-            .whereType()
-            .map((e) => IncidentReportData.fromApiJson(
-          Map<String, dynamic>.from(e),
-          fallbackSupervisor: fallbackSupervisor,
-        ))
-            .toList();
-      }
-    } catch (_) {
-      // fallback إلى getReports إذا لم يكن endpoint التقارير مفعلاً بعد
-    }
-
-    try {
-      final dynamic res = await ApiService.getReports();
-      final rawList = _extractList(res);
-      return rawList
-          .whereType()
-          .map((e) => IncidentReportData.fromApiJson(
-        Map<String, dynamic>.from(e),
-        fallbackSupervisor: fallbackSupervisor,
-      ))
-          .toList();
-    } catch (_) {
-      return const [];
-    }
+  static Future<void> saveReport(IncidentReportData data,String supervisorId) async {
+    await ApiService.saveIncidentReport(payload:data.toApiJson(supervisorId));
   }
 
-  static Future<void> saveReport(
-      IncidentReportData data,
-      String supervisorId,
-      ) async {
-    final cleanId =
-    data.backendId.isNotEmpty ? data.backendId : data.id.replaceFirst('#', '');
-    try {
-      await ApiService.saveIncidentReport(payload: data.toApiJson(supervisorId));
-      return;
-    } catch (_) {
-      // fallback لتحديث حالة البلاغ إن لم يكن مسار الحفظ مفعلاً بعد
-    }
-
-    try {
-      await ApiService.updateReportStatus(
-        reportId: cleanId,
-        status: data.status == 'approved' ? 'Resolved' : 'In_Progress',
-      );
-    } catch (_) {}
-  }
-
-  static Future<void> approveReport(
-      IncidentReportData data,
-      String supervisorId,
-      ) async {
-    final cleanId =
-    data.backendId.isNotEmpty ? data.backendId : data.id.replaceFirst('#', '');
-    try {
-      await ApiService.approveIncidentReport(
-        reportId: cleanId,
-        supervisorId: supervisorId,
-      );
-    } catch (_) {
-      await ApiService.updateReportStatus(
-        reportId: cleanId,
-        status: 'Resolved',
-      );
-    }
+  static Future<void> approveReport(IncidentReportData data,String supervisorId) async {
+    await ApiService.approveIncidentReport(reportId:data.backendId,supervisorId:supervisorId);
   }
 }
 
@@ -252,60 +179,13 @@ class _SupervisorIncidentReportMainScreenState
   late bool _isAr;
   bool _isLoadingArchive = false;
 
-  // القائمة البرمجية المؤقتة للتقارير لغايات العرض/الـ fallback
-  final List<IncidentReportData> _reportsArchive = [
-    IncidentReportData(
-      id: '#1024',
-      backendId: '1024',
-      hazardType: 'تسرب مياه غزير',
-      location: 'مبنى A - الغرفة 105',
-      closingDate: '2026/11/20',
-      rootCause: 'تآكل في الأنابيب الرئيسية خلف الجدار',
-      summaryActions:
-      'إغلاق المحبس الرئيسي، استدعاء فريق الصيانة، استبدال الأنبوب التالف، وتجفيف المكان',
-      impactAssessment: 'تلف بسيط في الطلاء السفلي للجدار، لا توجد أضرار بشرية',
-      preventiveRecommendations: 'جدولة فحص دوري لأنابيب المياه في المبنى',
-      assignedWorker: 'أحمد محمود',
-      approvingSupervisor: 'عبد الرحمن أبو زيد',
-      reportDate: '2026/11/21',
-      status: 'approved',
-    ),
-    IncidentReportData(
-      id: '#1025',
-      backendId: '1025',
-      hazardType: 'انقطاع المفتاح الرئيسي للكهرباء',
-      location: 'مبنى B - مختبر الحاسوب 2',
-      closingDate: '2026/11/21',
-      rootCause: 'حمولة زائدة على القاطع التلقائي',
-      summaryActions: 'فصل الأجهزة غير الضرورية واستبدال القاطع الحراري',
-      impactAssessment: 'توقف المختبر لمدة نصف ساعة دون أي خسائر في الأجهزة',
-      preventiveRecommendations: 'إعادة توزيع الأحمال الكهربائية على اللوحات الفرعية',
-      assignedWorker: 'محمد عياد',
-      approvingSupervisor: 'عبد الرحمن أبو زيد',
-      reportDate: '2026/11/21',
-      status: 'draft',
-    ),
-    IncidentReportData(
-      id: '#1026',
-      backendId: '1026',
-      hazardType: 'تلف في قفل مخرج الطوارئ',
-      location: 'مبنى C - الجناح الغربي',
-      closingDate: '2026/11/21',
-      rootCause: 'صدأ وتآكل في المزلاج السفلية',
-      summaryActions: 'تشحيم القفل واستبدال المقبض المتآكل بمقبض طوارئ قياسي',
-      impactAssessment: 'تأخر بسيط في فتح الباب أثناء الفحص الدوري',
-      preventiveRecommendations: 'فحص مخارج الطوارئ شهرياً ودهان المفصلات بالمانع للصدأ',
-      assignedWorker: 'إبراهيم طارق',
-      approvingSupervisor: 'عبد الرحمن أبو زيد',
-      reportDate: '2026/11/21',
-      status: 'draft',
-    ),
-  ];
+  final List<IncidentReportData> _reportsArchive = [];
+  bool _archiveError=false;
 
   String get _effectiveSupervisorId =>
       (widget.supervisorId != null && widget.supervisorId!.trim().isNotEmpty)
           ? widget.supervisorId!.trim()
-          : '1015';
+          : api.user!.id;
 
   @override
   void initState() {
@@ -326,24 +206,24 @@ class _SupervisorIncidentReportMainScreenState
         backendId: (d.backendReportId ?? '').toString(),
         hazardType: (_isAr ? d.titleAr : d.titleEn).toString(),
         location: (_isAr ? d.locationAr : d.locationEn).toString(),
-        closingDate: '2026/12/19',
+        closingDate: '—',
         rootCause: (d.maintenanceNote ?? '').toString(),
         summaryActions: '',
         impactAssessment: '',
         preventiveRecommendations: '',
         assignedWorker: (d.assignedWorker ?? 'غير محدد').toString(),
         approvingSupervisor: widget.userName,
-        reportDate: '2026/12/19',
-        status: d.status == 'resolved' ? 'approved' : 'draft',
+        reportDate: '—',
+        status: 'draft',
         consumedPartsList: (d.consumedParts is List<String> &&
             (d.consumedParts as List<String>).isNotEmpty)
             ? List<String>.from(d.consumedParts as List<String>)
-            : const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+            : const <String>[],
         maintenanceReasonNotes: (d.maintenanceNote ??
-            'تم استبدال القطع التالفة واختبار التشغيل بنجاح')
+            '')
             .toString(),
         repairPhotoUrl: (d.afterRepairPhoto ??
-            'https://picsum.photos/300/200?random=20')
+            '')
             .toString(),
       );
       _reportsArchive.insert(0, mapped);
@@ -351,20 +231,22 @@ class _SupervisorIncidentReportMainScreenState
   }
 
   Future<void> _loadArchiveFromApi() async {
-    setState(() => _isLoadingArchive = true);
-    final remote = await _IncidentReportsApiBridge.fetchArchive(
-      _effectiveSupervisorId,
-      widget.userName,
-    );
-    if (!mounted) return;
-    setState(() {
-      if (remote.isNotEmpty) {
-        _reportsArchive
-          ..clear()
-          ..addAll(remote);
+    setState(() { _isLoadingArchive=true; _archiveError=false; });
+    try {
+      final remote=await _IncidentReportsApiBridge.fetchArchive(_effectiveSupervisorId,widget.userName);
+      if(!mounted)return;
+      final selected = _reportsArchive.firstOrNull;
+      if(selected!=null) {
+        final i=remote.indexWhere((r)=>r.backendId==selected.backendId);
+        final first=i<0 ? selected : remote.removeAt(i);
+        remote.insert(0,first);
       }
-      _isLoadingArchive = false;
-    });
+      _reportsArchive..clear()..addAll(remote);
+    } catch (_) {
+      _archiveError=true;
+    } finally {
+      if(mounted)setState(()=>_isLoadingArchive=false);
+    }
   }
 
   Future<void> _approveAndPersist(IncidentReportData report) async {
@@ -399,6 +281,13 @@ class _SupervisorIncidentReportMainScreenState
 
   @override
   Widget build(BuildContext context) {
+    if(_isLoadingArchive || _reportsArchive.isEmpty || _archiveError){
+      return Scaffold(appBar: AppBar(title:Text(t('تقارير الحوادث','Incident reports'))),
+        body:Center(child:_isLoadingArchive ? const CircularProgressIndicator()
+         :TextButton(onPressed:_loadArchiveFromApi,child:Text(_archiveError
+           ? t('تعذّر تحميل التقارير. إعادة المحاولة','Unable to load reports. Retry')
+           : t('لا توجد بلاغات. تحديث','No reports. Refresh')))));
+    }
     final activeReport = _reportsArchive.first;
 
     return Directionality(
@@ -763,7 +652,11 @@ class _CreateIncidentReportScreenState
                       ? null
                       : () async {
                     setState(() => _isSaving = true);
-                    final updated = widget.reportData;
+                    final updated = IncidentReportData.fromApiJson({
+                      ...widget.reportData.toApiJson(api.user!.id),
+                      'location':{'BuildingName':widget.reportData.location},
+                      'ReportID':widget.reportData.backendId,
+                    });
                     updated.rootCause = _rootCauseController.text.trim();
                     updated.summaryActions =
                         _summaryActionsController.text.trim();
@@ -771,8 +664,13 @@ class _CreateIncidentReportScreenState
                         _impactController.text.trim();
                     updated.preventiveRecommendations =
                         _recommendationsController.text.trim();
-                    await widget.onReportSaved(updated);
-                    if (mounted) setState(() => _isSaving = false);
+                    try{
+                      await widget.onReportSaved(updated);
+                    }catch(e){
+                      if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t('تعذر حفظ التقرير: $e','Save failed: $e'))));
+                    }finally{
+                      if(mounted) setState(()=>_isSaving=false);
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),

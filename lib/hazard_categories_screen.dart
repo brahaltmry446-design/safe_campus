@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'create_report_screen.dart';
+import 'services/api_service.dart';
 
 // كلاس بسيط لتمثيل بيانات كل فئة خطر بوضوح دون تعقيد
 class HazardCategory {
+  final int? id;
   final String titleAr;
   final String titleEn;
   final IconData icon;
   final Color color;
 
   const HazardCategory({
+    this.id,
     required this.titleAr,
     required this.titleEn,
     required this.icon,
@@ -28,7 +31,7 @@ class HazardCategoriesScreen extends StatefulWidget {
 class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
   int? _selectedIndex;
 
-  final List<HazardCategory> _categories = const [
+  static const List<HazardCategory> _defaults = [
     HazardCategory(
       titleAr: 'كهرباء',
       titleEn: 'Electrical',
@@ -79,6 +82,39 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
     ),
   ];
 
+  List<HazardCategory> _categories = _defaults;
+  bool _loading = false;
+  String? _warning;
+
+  @override
+  void initState() {
+    super.initState();
+    if (ApiService.usesCatalog) _loadCatalog();
+  }
+
+  Future<void> _loadCatalog() async {
+    setState(() { _loading=true; _warning=null; _categories=[]; _selectedIndex=null; });
+    try {
+      final data = await ApiService.getCategories();
+      if (!mounted) return;
+      final items=<HazardCategory>[];
+      for(final row in data) {
+        final name=row['CategoryName']?.toString().trim()??'';
+        final id=int.tryParse(row['CategoryID'].toString());
+        if(id==null || name.isEmpty) continue;
+        final style=_defaults.where((c)=>c.titleAr==name||c.titleEn.toLowerCase()==name.toLowerCase()).firstOrNull;
+        items.add(HazardCategory(id:id,titleAr:style?.titleAr??name,titleEn:style?.titleEn??name,
+         icon:style?.icon??Icons.warning_amber_rounded,color:style?.color??const Color(0xFF1A5D3A)));
+      }
+      _categories=items;
+      if(items.isEmpty) _warning=t('ما في فئات مسجلة على الخادم.','No categories configured on the server.');
+    } catch (_) {
+      _warning=t('تعذّر تحميل فئات المخاطر.','Could not load categories.');
+    } finally {
+      if(mounted) setState(()=>_loading=false);
+    }
+  }
+
   String t(String ar, String en) => widget.isArabic ? ar : en;
 
   @override
@@ -116,6 +152,8 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
+                if (_loading) const LinearProgressIndicator(),
+                if (_warning!=null) TextButton(onPressed:_loadCatalog,child:Text('$_warning ${t("إعادة المحاولة","Retry")}')),
                 Expanded(
                   child: GridView.builder(
                     itemCount: _categories.length,
@@ -123,7 +161,7 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                       crossAxisCount: 2,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 14,
-                      childAspectRatio: 1.15,
+                      mainAxisExtent: 142,
                     ),
                     itemBuilder: (context, index) {
                       final item = _categories[index];
@@ -162,7 +200,7 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                title,
+                                title, maxLines:2, overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
@@ -189,6 +227,7 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                 MaterialPageRoute(
                 builder: (context) => CreateReportScreen(
                 categoryName: widget.isArabic ? selectedItem.titleAr : selectedItem.titleEn,
+                categoryId:selectedItem.id,
                 categoryIcon: selectedItem.icon,
                 categoryColor: selectedItem.color,
                 isArabic: widget.isArabic,

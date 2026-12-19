@@ -39,7 +39,8 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
   String t(String ar, String en) => widget.isArabic ? ar : en;
 
   Future<void> _confirmAndTriggerAlert() async {
-    if (_isSending) return;
+    final send = widget.onSendEmergency;
+    if (_isSending || send == null) return;
 
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -113,15 +114,7 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
         }
       }
 
-      if (widget.onSendEmergency != null) {
-        await widget.onSendEmergency!(
-          _selectedType,
-          latitude: lat,
-          longitude: lng,
-        );
-      } else {
-        await Future.delayed(const Duration(milliseconds: 800));
-      }
+      await send(_selectedType, latitude: lat, longitude: lng);
 
       if (!mounted) return;
 
@@ -268,7 +261,7 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
           SizedBox(
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: _isSending ? null : _confirmAndTriggerAlert,
+              onPressed: _isSending || widget.onSendEmergency == null ? null : _confirmAndTriggerAlert,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _dangerRed,
                 foregroundColor: Colors.white,

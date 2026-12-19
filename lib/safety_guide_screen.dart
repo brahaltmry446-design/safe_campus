@@ -33,7 +33,7 @@ class SafetyGuideScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                t('جاري الاتصال الطارئ...', 'Calling Emergency...'),
+                t('عرض تجريبي، لم يتم الاتصال', 'Demo only. No call was placed.'),
                 style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
@@ -61,7 +61,7 @@ class SafetyGuideScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
-                    t('إنهاء المكالمة', 'End Call'),
+                    t('إغلاق', 'Close'),
                     style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),

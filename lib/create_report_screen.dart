@@ -12,6 +12,7 @@ class CreateReportScreen extends StatefulWidget {
   final IconData categoryIcon;
   final Color categoryColor;
   final bool isArabic;
+  final int? categoryId;
   final String? studentId;
 
   const CreateReportScreen({
@@ -21,6 +22,7 @@ class CreateReportScreen extends StatefulWidget {
     required this.categoryColor,
     this.isArabic = true,
     this.studentId,
+    this.categoryId,
   });
 
   @override
@@ -50,6 +52,34 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   bool _isFetchingLocation = false;
 
   String? _selectedBuilding;
+  int? _locationId;
+  List<Map<String,dynamic>> _locations = [];
+  bool _loadingLocations = false;
+  String? _locationError;
+
+  @override
+  void initState() {
+    super.initState();
+    if(ApiService.usesCatalog) _loadLocations();
+  }
+
+  Future<void> _loadLocations() async {
+    setState(() { _loadingLocations=true; _locationError=null; _locationId=null; });
+    try {
+      final rows=await ApiService.getLocations();
+      if(!mounted) return;
+      _locations=rows.where((r)=>int.tryParse(r['LocationID'].toString())!=null).toList();
+      if(_locations.isEmpty) _locationError=t('لا توجد مواقع مسجلة. اطلب من المشرف إضافة موقع.','Ask a supervisor to add a location.');
+    } catch (_) {
+      _locationError=t('تعذر جلب المواقع من الخادم.','Locations unavailable.');
+    } finally {
+      if(mounted)setState(()=>_loadingLocations=false);
+    }
+  }
+
+  String _label(Map<String,dynamic> r) => [r['BuildingName'],r['FloorLevel'],r['RoomOrDetails']]
+    .where((v)=>v!=null && v.toString().trim().isNotEmpty).join(' · ');
+
   String _severity = 'medium';
   File? _reportImage;
   bool _isSubmitting = false;
@@ -104,7 +134,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _submitReport() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isSubmitting || _loadingLocations || !_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
 
@@ -118,13 +148,17 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       final title = _titleController.text.trim();
       final description = _descriptionController.text.trim();
       final phone = _phoneController.text.trim();
-      final fullDescription = phone.isNotEmpty
+      final baseDescription = phone.isNotEmpty
           ? '$title - $description (هاتف: $phone)'
           : '$title - $description';
 
+      final fullDescription = ApiService.usesCatalog && locationText.isNotEmpty
+          ? '$baseDescription (تفاصيل الموقع: $locationText)' : baseDescription;
       await ApiService.createReport(
+        locationId: _locationId,
+        categoryId: widget.categoryId,
         studentId: widget.studentId,
-        buildingName: _selectedBuilding!,
+        buildingName: _selectedBuilding ?? '',
         floorLevel: floorLevel.isEmpty ? 'غير محدد' : floorLevel,
         roomOrDetails: roomOrDetails.isEmpty ? 'موقع عام' : roomOrDetails,
         categoryName: widget.categoryName,
@@ -294,10 +328,25 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             : null,
                       ),
                       const SizedBox(height: 14),
+                      if (ApiService.usesCatalog) ...[
+                        Text(t('الموقع المسجل (المبنى، الطابق، القاعة)','Campus location'),style:_labelStyle()),
+                        const SizedBox(height:6),
+                        if (_loadingLocations) const LinearProgressIndicator(),
+                        if (_locationError!=null) TextButton(onPressed:_loadLocations,child:Text('$_locationError ${t("إعادة المحاولة","Retry")}')),
+                        DropdownButtonFormField<int>(
+                          isExpanded:true,
+                          decoration:_inputDecoration(),
+                          items:[for(final r in _locations) DropdownMenuItem<int>(
+                            value:int.parse(r['LocationID'].toString()),
+                            child:Text(_label(r),maxLines:2,overflow:TextOverflow.ellipsis))],
+                          onChanged:_isSubmitting ? null : (v)=>setState(()=>_locationId=v),
+                          validator:(v)=>v==null ? t('اختر الموقع من القائمة','Select a location') : null,
+                        ),
+                      ] else ...[
                       Text(t('المبنى / الكلية', 'Building / Faculty'), style: _labelStyle()),
                       const SizedBox(height: 6),
                       DropdownButtonFormField<String>(
-                        value: _selectedBuilding,
+                        initialValue: _selectedBuilding,
                         decoration: _inputDecoration(),
                         items: buildings
                             .map((b) => DropdownMenuItem(value: b, child: Text(b)))
@@ -307,16 +356,17 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             ? t('يرجى اختيار المبنى', 'Please select a building')
                             : null,
                       ),
+                      ],
                       const SizedBox(height: 14),
                       Text(
-                        t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
+                        ApiService.usesCatalog ? t('تفاصيل موقع إضافية (اختياري)','Additional details (optional)') : t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
                         style: _labelStyle(),
                       ),
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _locationDetailsController,
                         decoration: _inputDecoration(),
-                        validator: (val) => (val == null || val.trim().isEmpty)
+                        validator: (val) => !ApiService.usesCatalog && (val == null || val.trim().isEmpty)
                             ? t('يرجى تحديد الموقع بدقة', 'Please specify location')
                             : null,
                       ),

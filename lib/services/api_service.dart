@@ -1,125 +1,93 @@
-import 'dart:convert';
-import 'dart:io';
-import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'campus_client.dart';
+import 'session.dart';
 
+// تبقى واجهة الشاشات موحّدة. المسارات والحقول تختلف بين نسختَي الخادم.
 class ApiService {
-  static const String _definedApiUrl = String.fromEnvironment('API_BASE_URL');
+  static String get baseUrl => api.baseUrl;
+  static bool get usesCatalog => !api.legacy;
+  static Future<Json> checkHealth() => api.checkHealth();
 
-  /// يُضبط بعد تسجيل الدخول الناجح لإرساله تلقائياً في الترويسات
-  static String? authToken;
-
-  static String get baseUrl {
-    if (_definedApiUrl.isNotEmpty) {
-      return _definedApiUrl;
-    }
-    if (kIsWeb) {
-      return 'http://localhost:5000/api';
-    }
-    if (Platform.isAndroid) {
-      return 'http://10.0.2.2:5000/api';
-    }
-    if (Platform.isIOS) {
-      return 'http://localhost:5000/api';
-    }
-    return 'http://localhost:5000/api';
-  }
-
-  static void setAuthToken(String? token) {
-    authToken = (token != null && token.trim().isNotEmpty) ? token.trim() : null;
-  }
-
-  static void clearSession() {
-    authToken = null;
-  }
-
-  static Map<String, String> _headers({String? role}) {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-    };
-    if (role != null && role.isNotEmpty) {
-      headers['x-user-role'] = role;
-    }
-    if (authToken != null && authToken!.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $authToken';
-    }
-    return headers;
-  }
-
-  static Future checkHealth() async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/health'),
-      headers: _headers(),
-    );
-    return _handleResponse(response);
-  }
-
-  static Future login({
+  static Future<Json> login({
     required String identifier,
     required String password,
-    String? role,
+    required String role,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/auth/login'),
-      headers: _headers(role: role),
-      body: jsonEncode({
-        'identifier': identifier,
-        'password': password,
-        'role': role,
-      }),
+    final user = await api.login(
+      identifier: identifier,
+      password: password,
+      role: role,
     );
-    final body = _handleResponse(response);
-    if (body is Map) {
-      final token = body['token'] ??
-          body['accessToken'] ??
-          (body['data'] is Map ? (body['data'] as Map)['token'] : null);
-      if (token != null && token.toString().isNotEmpty) {
-        setAuthToken(token.toString());
-      }
-    }
-    return body;
+    return {
+      'role': user.role.name,
+      'user': {'id': user.id, 'fullName': user.name, 'name': user.name},
+    };
   }
 
-  static Future logout() async {
-    try {
-      if (authToken != null && authToken!.isNotEmpty) {
-        await http.post(
-          Uri.parse('$baseUrl/auth/logout'),
-          headers: _headers(),
-        );
-      }
-    } catch (_) {
-      // تجاهل أخطاء الشبكة عند إنهاء الجلسة محلياً
-    } finally {
-      clearSession();
-    }
+  static Future<void> logout() => signOut();
+
+  static String _clean(String id) {
+    final raw = id.trim().replaceFirst(RegExp(r'^#'), '');
+    if (raw.isEmpty || raw == '.' || raw == '..')
+      throw const ApiException('Invalid ID');
+    return Uri.encodeComponent(raw);
   }
 
-  static Future getReports({
+  static void _ensureSame(CampusUser? owner) {
+    if (owner == null || !identical(owner, api.user))
+      throw const ApiException('Session changed');
+  }
+
+  static Json _report(Json r) => {
+    ...r,
+    'location':
+        r['location'] ??
+        {
+          for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
+            f: r[f],
+        },
+    'category': r['category'] ?? {'CategoryName': r['CategoryName']},
+  };
+
+  static Future<List<Json>> getReports({
     String? studentId,
     String? status,
     bool? isEmergency,
   }) async {
-    final queryParams = <String, String>{};
-    if (studentId != null && studentId.isNotEmpty) {
-      queryParams['studentId'] = studentId;
+    final u = api.user;
+    if (api.legacy) {
+      final id = u?.role == CampusRole.student ? u!.id : studentId;
+      final rows = await api.fetchRows(
+        '/reports',
+        query: {
+          if (id != null && id.isNotEmpty) 'studentId': id,
+          if (status != null && status.isNotEmpty) 'status': status,
+          if (isEmergency != null) 'isEmergency': isEmergency.toString(),
+        },
+      );
+      return rows
+          .where((r) {
+            final owner = r['studentId'] ?? r['StudentID'];
+            return u?.role != CampusRole.student ||
+                owner == null ||
+                owner.toString() == u?.id;
+          })
+          .map(_report)
+          .toList();
     }
-    if (status != null && status.isNotEmpty) {
-      queryParams['status'] = status;
-    }
-    if (isEmergency != null) {
-      queryParams['isEmergency'] = isEmergency.toString();
-    }
-
-    final uri = Uri.parse('$baseUrl/reports').replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
+    final reports = await api.getReports(
+      status: status,
+      isEmergency: isEmergency,
     );
-    final response = await http.get(uri, headers: _headers());
-    return _handleResponse(response);
+    return reports.map(_report).toList();
   }
 
-  static Future createReport({
+  static Future<List<Json>> getCategories() => api.getCategories();
+  static Future<List<Json>> getLocations() => api.getLocations();
+
+  static Future<Object?> createReport({
     String? studentId,
+    int? locationId,
+    int? categoryId,
     required String buildingName,
     required String floorLevel,
     required String roomOrDetails,
@@ -127,15 +95,31 @@ class ApiService {
     required String problemDescription,
     String riskLevel = 'Medium',
     bool isEmergency = false,
-    double latitude = 0.0,
-    double longitude = 0.0,
+    double latitude = 0,
+    double longitude = 0,
     List<String> imageUrls = const [],
-  }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/reports'),
-      headers: _headers(role: 'student'),
-      body: jsonEncode({
-        'studentId': studentId,
+  }) {
+    if (api.user?.role != CampusRole.student)
+      throw const ApiException('Student sign-in required');
+    if (!api.legacy) {
+      if (locationId == null || categoryId == null)
+        throw const ApiException('اختر موقعًا وفئة من بيانات الجامعة.');
+      return api.createReport(
+        locationId: locationId,
+        categoryId: categoryId,
+        description: problemDescription,
+        riskLevel: riskLevel,
+        isEmergency: isEmergency,
+        latitude: latitude,
+        longitude: longitude,
+        photoUrls: imageUrls,
+      );
+    }
+    return api.request(
+      'POST',
+      '/reports',
+      body: {
+        'studentId': api.user!.id,
         'buildingName': buildingName,
         'floorLevel': floorLevel,
         'roomOrDetails': roomOrDetails,
@@ -146,102 +130,149 @@ class ApiService {
         'latitude': latitude,
         'longitude': longitude,
         'imageUrls': imageUrls,
-      }),
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future updateReportStatus({
+  static Future<Object?> updateReportStatus({
     required String reportId,
     required String status,
-  }) async {
-    final cleanId = Uri.encodeComponent(reportId.replaceFirst('#', ''));
-    final response = await http.patch(
-      Uri.parse('$baseUrl/reports/$cleanId/status'),
-      headers: _headers(role: 'supervisor'),
-      body: jsonEncode({'status': status}),
+  }) {
+    if (!api.legacy)
+      return api.updateReportStatus(
+        reportId: reportId.replaceFirst('#', ''),
+        status: status,
+      );
+    return api.request(
+      'PATCH',
+      '/reports/${_clean(reportId)}/status',
+      body: {'status': status},
     );
-    return _handleResponse(response);
   }
 
-  static Future getMaintenanceTasks({
+  static Future<List<Json>> getMaintenanceTasks({
     String? employeeId,
     String? supervisorId,
     String? status,
   }) async {
-    final queryParams = <String, String>{};
-    if (employeeId != null && employeeId.isNotEmpty) {
-      queryParams['employeeId'] = employeeId;
+    final owner = api.user;
+    if (api.legacy) {
+      final employee = owner?.role == CampusRole.technician
+          ? owner!.id
+          : employeeId;
+      return api.fetchRows(
+        '/maintenance/tasks',
+        query: {
+          if (employee != null && employee.isNotEmpty) 'employeeId': employee,
+          if (supervisorId != null && supervisorId.isNotEmpty)
+            'supervisorId': supervisorId,
+          if (status != null && status.isNotEmpty) 'status': status,
+        },
+      );
     }
-    if (supervisorId != null && supervisorId.isNotEmpty) {
-      queryParams['supervisorId'] = supervisorId;
+    final tasks = await api.getMaintenanceTasks();
+    _ensureSame(owner);
+    final withParts = tasks
+        .where((t) => t['NoPartsUsed'] != true && t['TaskStatus'] != 'Assigned')
+        .toList();
+    for (var i = 0; i < withParts.length; i += 4) {
+      _ensureSame(owner);
+      await Future.wait(
+        withParts.skip(i).take(4).map((task) async {
+          final id = _clean(task['TaskID'].toString());
+          task['consumedParts'] = await api.fetchRows('/tasks/$id/parts');
+        }),
+      );
     }
-    if (status != null && status.isNotEmpty) {
-      queryParams['status'] = status;
+    _ensureSame(owner);
+    final details = <String, Json>{};
+    if (tasks.isNotEmpty && owner?.role == CampusRole.technician) {
+      for (final r in await api.getReports()) {
+        details[r['ReportID'].toString()] = _report(r);
+      }
     }
-
-    final uri = Uri.parse('$baseUrl/maintenance/tasks').replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
-    );
-    final response = await http.get(uri, headers: _headers());
-    return _handleResponse(response);
+    return [
+      for (final t in tasks)
+        if ((employeeId == null || employeeId == t['EmployeeID']?.toString()) &&
+            (supervisorId == null ||
+                supervisorId == t['SupervisorID']?.toString()) &&
+            (status == null || status == t['TaskStatus']))
+          {...t, 'report': details[t['ReportID'].toString()] ?? _report(t)},
+    ];
   }
 
-  /// يجلب بيانات المهام المتضمنة للفنيين لاستخراج قائمة الفنيين الفعليين من قاعدة البيانات
-  static Future getMaintenanceWorkers() async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/maintenance/tasks'),
-      headers: _headers(role: 'supervisor'),
-    );
-    return _handleResponse(response);
+  static Future<List<Json>> getDashboardReports() async {
+    if (api.legacy) return getReports();
+    final lists = await Future.wait([getReports(), getMaintenanceTasks()]);
+    final byReport = <String, List<Json>>{};
+    for (final task in lists.last) {
+      (byReport[task['ReportID'].toString()] ??= []).add(task);
+    }
+    return [
+      for (final row in lists.first)
+        {
+          ...row,
+          'maintenanceTasks': byReport[row['ReportID'].toString()] ?? <Json>[],
+        },
+    ];
   }
 
-  static Future assignMaintenanceTask({
+  static Future<List<Json>> getMaintenanceWorkers() => getMaintenanceTasks();
+
+  static Future<Object?> assignMaintenanceTask({
     required String reportId,
     required String employeeId,
     required String supervisorId,
     required String deadlineIso,
     String? maintenanceNotes,
-  }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/maintenance/tasks'),
-      headers: _headers(role: 'supervisor'),
-      body: jsonEncode({
+  }) {
+    if (!api.legacy) {
+      return api.assignMaintenanceTask(
+        reportId: reportId.replaceFirst('#', ''),
+        employeeId: employeeId,
+        deadlineIso: deadlineIso,
+      );
+    }
+    return api.request(
+      'POST',
+      '/maintenance/tasks',
+      body: {
         'reportId': reportId,
         'employeeId': employeeId,
-        'supervisorId': supervisorId,
+        'supervisorId': api.user!.id,
         'deadline': deadlineIso,
         'maintenanceNotes': maintenanceNotes,
-      }),
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future acceptMaintenanceTask({
+  static Future<Object?> acceptMaintenanceTask({
     required String taskId,
     String? employeeId,
     String? maintenanceNotes,
-  }) async {
-    final Map<String, dynamic> payload = {
-      'taskStatus': 'In Progress',
-    };
-    if (employeeId != null && employeeId.isNotEmpty) {
-      payload['employeeId'] = employeeId;
-    }
-    if (maintenanceNotes != null && maintenanceNotes.isNotEmpty) {
-      payload['maintenanceNotes'] = maintenanceNotes;
-    }
-
-    final cleanTaskId = Uri.encodeComponent(taskId.replaceFirst('#', ''));
-    final response = await http.patch(
-      Uri.parse('$baseUrl/maintenance/tasks/$cleanTaskId/complete'),
-      headers: _headers(role: 'technician'),
-      body: jsonEncode(payload),
+  }) {
+    final id = _clean(taskId);
+    if (!api.legacy)
+      return api.request(
+        'PATCH',
+        '/tasks/$id',
+        body: {
+          'status': 'In Progress',
+          if (maintenanceNotes != null) 'notes': maintenanceNotes,
+        },
+      );
+    return api.request(
+      'PATCH',
+      '/maintenance/tasks/$id/complete',
+      body: {
+        'taskStatus': 'In Progress',
+        'employeeId': api.user!.id,
+        if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future completeMaintenanceTask({
+  static Future<Object?> completeMaintenanceTask({
     required String taskId,
     required String status,
     String? maintenanceNotes,
@@ -249,125 +280,204 @@ class ApiService {
     List<dynamic> consumedParts = const [],
     List<String> photoUrls = const [],
   }) async {
-    final cleanTaskId = Uri.encodeComponent(taskId.replaceFirst('#', ''));
-    final response = await http.patch(
-      Uri.parse('$baseUrl/maintenance/tasks/$cleanTaskId/complete'),
-      headers: _headers(role: 'technician'),
-      body: jsonEncode({
-        'taskStatus': status,
+    final id = _clean(taskId);
+    if (api.legacy) {
+      return api.request(
+        'PATCH',
+        '/maintenance/tasks/$id/complete',
+        body: {
+          'taskStatus': status,
+          'noPartsUsed': noPartsConsumed,
+          'maintenanceNotes': maintenanceNotes,
+          'consumedParts': noPartsConsumed ? [] : consumedParts,
+          'photoUrls': photoUrls,
+        },
+      );
+    }
+    final owner = api.user;
+    // عند إعادة المحاولة نضيف القطع الناقصة فقط، ولا نحذف أي سطر موجود على الخادم.
+    final desired = <String, int>{};
+    if (!noPartsConsumed) {
+      for (final part in consumedParts) {
+        final name = part['partName']?.toString().trim() ?? '';
+        final count = int.tryParse(part['quantity'].toString()) ?? 0;
+        if (name.isEmpty || count < 1 || count > 100000)
+          throw const ApiException('تحقق من اسم القطعة والكمية');
+        desired[name] = (desired[name] ?? 0) + count;
+      }
+    }
+    if (desired.isNotEmpty || noPartsConsumed) {
+      final existing = await api.fetchRows('/tasks/$id/parts');
+      for (final row in existing) {
+        final name = row['PartName'].toString();
+        final qty = int.parse(row['Quantity'].toString());
+        if (noPartsConsumed ||
+            (desired.containsKey(name) && desired[name]! < qty)) {
+          throw const ApiException(
+            'توجد قطع مسجلة على الخادم. راجع الكميات قبل الحفظ.',
+          );
+        }
+        if (desired.containsKey(name)) desired[name] = desired[name]! - qty;
+      }
+      for (final item in desired.entries.where((p) => p.value > 0)) {
+        _ensureSame(owner);
+        await api.request(
+          'POST',
+          '/tasks/$id/parts',
+          body: {'name': item.key, 'quantity': item.value},
+        );
+      }
+    }
+    _ensureSame(owner);
+    return api.request(
+      'PATCH',
+      '/tasks/$id',
+      body: {
+        'status': status,
+        if (maintenanceNotes != null) 'notes': maintenanceNotes,
         'noPartsUsed': noPartsConsumed,
-        'maintenanceNotes': maintenanceNotes,
-        'consumedParts': noPartsConsumed ? [] : consumedParts,
-        'photoUrls': photoUrls,
-      }),
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future inspectMaintenanceTask({
+  static Future<Object?> inspectMaintenanceTask({
     required String taskId,
     required String supervisorId,
-    required String finalDecision, // 'Approved' أو 'Rejected'
+    required String finalDecision,
     bool isSiteSafe = true,
     bool isFullyRepaired = true,
     bool noRemainingHazards = true,
     bool photosMatch = true,
     bool partsVerified = true,
     String? rejectionNotes,
-  }) async {
-    final cleanTaskId = Uri.encodeComponent(taskId.replaceFirst('#', ''));
-    final response = await http.post(
-      Uri.parse('$baseUrl/maintenance/tasks/$cleanTaskId/inspect'),
-      headers: _headers(role: 'supervisor'),
-      body: jsonEncode({
-        'supervisorId': supervisorId,
+  }) {
+    final id = _clean(taskId);
+    return api.request(
+      'POST',
+      api.legacy ? '/maintenance/tasks/$id/inspect' : '/tasks/$id/inspection',
+      body: {
+        if (api.legacy) 'supervisorId': api.user!.id,
         'isSiteSafe': isSiteSafe,
         'isFullyRepaired': isFullyRepaired,
         'noRemainingHazards': noRemainingHazards,
         'photosMatch': photosMatch,
         'partsVerified': partsVerified,
-        'finalDecision': finalDecision,
-        'rejectionNotes': rejectionNotes,
-      }),
+        (api.legacy ? 'finalDecision' : 'decision'): finalDecision,
+        if (rejectionNotes != null) 'rejectionNotes': rejectionNotes,
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future getIncidentReports({
+  static Future<List<Json>> getIncidentReports({
     String? supervisorId,
     String? status,
   }) async {
-    final queryParams = <String, String>{};
-    if (supervisorId != null && supervisorId.isNotEmpty) {
-      queryParams['supervisorId'] = supervisorId;
+    if (api.legacy)
+      return api.fetchRows(
+        '/operations/incidents',
+        query: {
+          if (supervisorId != null) 'supervisorId': supervisorId,
+          if (status != null) 'status': status,
+        },
+      );
+    final owner = api.user;
+    final reports = await getReports();
+    // لا يوفّر الإصدار الثاني مسار GET /incidents. نجلب التفاصيل على دفعات صغيرة.
+    final result = <Json>[];
+    for (var i = 0; i < reports.length; i += 4) {
+      _ensureSame(owner);
+      final batch = await Future.wait(
+        reports.skip(i).take(4).map((r) async {
+          final detail = await api.getReport(r['ReportID'].toString());
+          final list = detail['incidentReports'] as List;
+          final task = (detail['tasks'] as List).firstOrNull;
+          final incident = list.firstOrNull;
+          return <String, dynamic>{
+            ...r,
+            'status': incident?['ReportStatus'] ?? 'Draft',
+            'rootCause': incident?['RootCause'],
+            'summaryActions': incident?['ActionsTaken'],
+            'impactAssessment': incident?['ImpactAssessment'],
+            'preventiveRecommendations': incident?['PreventiveRecommendations'],
+            'reportDate': r['SubmissionDate'],
+            'closingDate': incident?['ApprovedAt'] ?? '—',
+            'maintenanceNotes': task?['MaintenanceNotes'] ?? '',
+            'assignedWorker': task?['EmployeeID'],
+            'consumedParts': [
+              for (final p in (task?['parts'] ?? []))
+                "${p['PartName']} (${p['Quantity']})",
+            ],
+          };
+        }),
+      );
+      result.addAll(
+        batch.where((r) => status == null || r['status'] == status),
+      );
     }
-    if (status != null && status.isNotEmpty) {
-      queryParams['status'] = status;
-    }
-
-    final uri = Uri.parse('$baseUrl/operations/incidents').replace(
-      queryParameters: queryParams.isEmpty ? null : queryParams,
-    );
-    final response = await http.get(uri, headers: _headers(role: 'supervisor'));
-    return _handleResponse(response);
+    return result;
   }
 
-  static Future saveIncidentReport({
-    required Map<String, dynamic> payload,
-  }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/operations/incidents'),
-      headers: _headers(role: 'supervisor'),
-      body: jsonEncode(payload),
+  static Future<Object?> saveIncidentReport({required Json payload}) async {
+    if (api.legacy)
+      return api.request(
+        'POST',
+        '/operations/incidents',
+        body: {...payload, 'supervisorId': api.user!.id},
+      );
+    final owner = api.user;
+    final reportId = payload['reportId'].toString();
+    final data = await api.getReport(reportId);
+    final row = (data['incidentReports'] as List).firstOrNull;
+    if (row?['ReportStatus'] == 'Approved')
+      throw const ApiException('التقرير معتمد مسبقاً');
+    _ensureSame(owner);
+    return api.request(
+      row == null ? 'POST' : 'PATCH',
+      row == null ? '/incidents' : '/incidents/${row["IncidentReportID"]}',
+      body: {
+        'reportId': reportId,
+        'rootCause': payload['rootCause'] ?? '',
+        'actionsTaken': payload['summaryActions'] ?? '',
+        'impactAssessment': payload['impactAssessment'] ?? '',
+        'preventiveRecommendations': payload['preventiveRecommendations'] ?? '',
+      },
     );
-    return _handleResponse(response);
   }
 
-  static Future approveIncidentReport({
+  static Future<Object?> approveIncidentReport({
     required String reportId,
     required String supervisorId,
   }) async {
-    final cleanId = Uri.encodeComponent(reportId.replaceFirst('#', ''));
-    final response = await http.patch(
-      Uri.parse('$baseUrl/operations/incidents/$cleanId/approve'),
-      headers: _headers(role: 'supervisor'),
-      body: jsonEncode({'supervisorId': supervisorId}),
+    if (api.legacy)
+      return api.request(
+        'PATCH',
+        '/operations/incidents/${_clean(reportId)}/approve',
+        body: {'supervisorId': api.user!.id},
+      );
+    final owner = api.user;
+    final data = await api.getReport(reportId);
+    final row = (data['incidentReports'] as List).firstOrNull;
+    if (row == null) throw const ApiException('احفظ تقرير الحادث قبل الاعتماد');
+    _ensureSame(owner);
+    return api.request(
+      'PATCH',
+      '/incidents/${row["IncidentReportID"]}',
+      body: {'status': 'Approved'},
     );
-    return _handleResponse(response);
   }
 
-  static Future getNotifications({
+  static Future<List<Json>> getNotifications({
     required String receiverId,
     bool unreadOnly = false,
-  }) async {
-    final uri = Uri.parse('$baseUrl/notifications').replace(
-      queryParameters: {
-        'receiverId': receiverId,
-        'unreadOnly': unreadOnly.toString(),
-      },
-    );
-    final response = await http.get(uri, headers: _headers());
-    return _handleResponse(response);
-  }
-
-  static dynamic _handleResponse(http.Response response) {
-    dynamic body;
-    if (response.body.isNotEmpty) {
-      try {
-        body = jsonDecode(response.body);
-      } catch (_) {
-        body = response.body;
-      }
-    }
-
-    if (response.statusCode >= 200 && response.statusCode < 300) {
-      return body;
-    }
-
-    throw Exception(
-      body is Map && body['message'] != null
-          ? body['message'].toString()
-          : 'Request failed with status ${response.statusCode}',
-    );
+  }) {
+    if (api.legacy)
+      return api.fetchRows(
+        '/notifications',
+        query: {
+          'receiverId': api.user!.id,
+          'unreadOnly': unreadOnly.toString(),
+        },
+      );
+    return api.getNotifications(unreadOnly: unreadOnly);
   }
 }
