@@ -1,78 +1,123 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
+const { z } = require('zod');
+const { rateLimit } = require('express-rate-limit');
 
-// 1. تسجيل دخول موحد لجميع الأدوار (student / supervisor / technician)
-router.post('/login', async (req, res) => {
+const { comparePassword } = require('../utils/password');
+const { generateToken } = require('../utils/jwt');
+
+// Login rate limiter
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  message: {
+    message: 'Too many login attempts. Try again later.',
+  },
+});
+
+// Login input validation
+const loginSchema = z.object({
+  identifier: z.string().trim().min(1).max(100),
+  password: z.string().min(1).refine(
+    (value) => Buffer.byteLength(value, 'utf8') <= 72,
+    { message: 'Invalid password length' }
+  ),
+  role: z.enum([
+    'student',
+    'supervisor',
+    'technician',
+  ]).optional(),
+});
+
+// Successful login response
+function loginSuccess(res, role, user) {
+  const token = generateToken({
+    id: user.id,
+    role,
+  });
+
+  return res.status(200).json({
+    message: 'Login successful',
+    role,
+    token,
+    user,
+  });
+}
+
+// Unified login
+router.post('/login', loginLimiter, async (req, res) => {
   try {
-    const { identifier, password, role } = req.body;
+    const validation = loginSchema.safeParse(req.body);
 
-    if (!identifier || !password) {
+    if (!validation.success) {
       return res.status(400).json({
-        message: 'Identifier and password are required',
+        message: 'Invalid login information',
       });
     }
 
-    // إذا تم تحديد الدور مسبقاً من التطبيق نبحث فيه مباشرة، وإلا نبحث في الأدوار الثلاثة
+    const { identifier, password, role } = validation.data;
+
+    // Find student
     if (!role || role === 'student') {
       const student = await prisma.sTUDENT.findUnique({
-        where: { StudentID: String(identifier) },
+          where: { StudentID: identifier },
+          omit: { Password: false },
       });
 
-      if (student && student.Password === password) {
-        return res.status(200).json({
-          message: 'Login successful',
-          role: 'student',
-          user: {
-            id: student.StudentID,
-            fullName: student.FullName,
-            contactInfo: student.ContactInfo,
-            languagePreference: student.LanguagePreference,
-          },
+      if (
+        student &&
+        await comparePassword(password, student.Password)
+      ) {
+        return loginSuccess(res, 'student', {
+          id: student.StudentID,
+          fullName: student.FullName,
+          contactInfo: student.ContactInfo,
+          languagePreference: student.LanguagePreference,
         });
       }
     }
 
+    // Find supervisor
     if (!role || role === 'supervisor') {
-      const supervisor = await prisma.sUPERVISOR.findFirst({
-        where: {
-          OR: [
-            { Username: String(identifier) },
-            { SupervisorID: String(identifier) },
-          ],
-        },
+      const supervisor = await prisma.sUPERVISOR.findUnique({
+          where: { SupervisorID: identifier },
+          omit: { Password: false },
       });
 
-      if (supervisor && supervisor.Password === password) {
-        return res.status(200).json({
-          message: 'Login successful',
-          role: 'supervisor',
-          user: {
-            id: supervisor.SupervisorID,
-            username: supervisor.Username,
-            fullName: supervisor.FullName,
-          },
+      if (
+        supervisor &&
+        await comparePassword(password, supervisor.Password)
+      ) {
+        return loginSuccess(res, 'supervisor', {
+          id: supervisor.SupervisorID,
+          fullName: supervisor.FullName,
+          username: supervisor.Username,
         });
       }
     }
 
+    // Find technician
     if (!role || role === 'technician') {
       const technician = await prisma.tECHNICIAN.findUnique({
-        where: { EmployeeID: String(identifier) },
-        include: { team: true },
+          where: { EmployeeID: identifier },
+          omit: { Password: false },
+          include: { team: true },
       });
 
-      if (technician && technician.Password === password) {
-        return res.status(200).json({
-          message: 'Login successful',
-          role: 'technician',
-          user: {
-            id: technician.EmployeeID,
-            fullName: technician.FullName,
-            teamId: technician.TeamID,
-            teamName: technician.team?.TeamName || null,
-            completedTasksCount: technician.CompletedTasksCount,
-          },
+      if (
+        technician &&
+        await comparePassword(password, technician.Password)
+      ) {
+        return loginSuccess(res, 'technician', {
+          id: technician.EmployeeID,
+          fullName: technician.FullName,
+          teamId: technician.TeamID,
+          teamName: technician.team?.TeamName || null,
+          completedTasksCount: technician.CompletedTasksCount,
         });
       }
     }
@@ -80,61 +125,12 @@ router.post('/login', async (req, res) => {
     return res.status(401).json({
       message: 'Invalid credentials',
     });
+
   } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
+    console.error('Login failed:', error.name);
+
+    return res.status(500).json({
       message: 'Failed to process login',
-      error: error.message,
-    });
-  }
-});
-
-// 2. تسجيل حساب طالب جديد (اختياري لشاشة التسجيل)
-router.post('/register-student', async (req, res) => {
-  try {
-    const { studentId, fullName, password, contactInfo, languagePreference } = req.body;
-
-    if (!studentId || !fullName || !password || !contactInfo) {
-      return res.status(400).json({
-        message: 'studentId, fullName, password, and contactInfo are required',
-      });
-    }
-
-    const existing = await prisma.sTUDENT.findUnique({
-      where: { StudentID: String(studentId) },
-    });
-
-    if (existing) {
-      return res.status(409).json({
-        message: 'Student ID already exists',
-      });
-    }
-
-    const newStudent = await prisma.sTUDENT.create({
-      data: {
-        StudentID: String(studentId),
-        FullName: fullName,
-        Password: password,
-        ContactInfo: contactInfo,
-        LanguagePreference: languagePreference || 'Arabic',
-      },
-    });
-
-    res.status(201).json({
-      message: 'Student registered successfully',
-      role: 'student',
-      user: {
-        id: newStudent.StudentID,
-        fullName: newStudent.FullName,
-        contactInfo: newStudent.ContactInfo,
-        languagePreference: newStudent.LanguagePreference,
-      },
-    });
-  } catch (error) {
-    console.error('Register student error:', error);
-    res.status(500).json({
-      message: 'Failed to register student',
-      error: error.message,
     });
   }
 });

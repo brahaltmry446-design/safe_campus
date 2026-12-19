@@ -1,23 +1,22 @@
-// التحقق من أن المستخدم يملك دوراً مسموحاً به للمسار المطلوب
 function authorizeRoles(...allowedRoles) {
-  return (req, res, next) => {
-    const userRole = (req.headers['x-user-role'] || req.body?.role || '').toLowerCase();
+    return (req, res, next) => {
 
-    if (!userRole) {
-      return res.status(401).json({
-        message: 'Role is missing. Provide x-user-role header.',
-      });
-    }
+        if (!req.user || !req.user.role) {
+            return res.status(401).json({
+                message: 'Authentication required'
+            });
+        }
 
-    if (!allowedRoles.includes(userRole)) {
-      return res.status(403).json({
-        message: `Access denied for role: ${userRole}`,
-      });
-    }
+        if (!allowedRoles.includes(req.user.role)) {
+            return res.status(403).json({
+                message: 'Access denied'
+            });
+        }
 
-    req.userRole = userRole;
-    next();
-  };
+        req.userRole = req.user.role;
+
+        next();
+    };
 }
 
 module.exports = { authorizeRoles };

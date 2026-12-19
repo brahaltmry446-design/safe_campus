@@ -2,108 +2,291 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
 
-// 1. جلب إشعارات مستخدم معين (حسب ReceiverID أو الدور أو البلاغ)
-router.get('/', async (req, res) => {
-  try {
-    const { receiverId, receiverRole, reportId, unreadOnly } = req.query;
+const { authorizeRoles } = require('../middleware/roleMiddleware');
 
-    const where = {};
-    if (receiverId) where.ReceiverID = String(receiverId);
-    if (receiverRole) where.ReceiverRole = String(receiverRole);
-    if (reportId) where.ReportID = String(reportId);
-    if (unreadOnly === 'true') where.IsRead = false;
 
-    const notifications = await prisma.nOTIFICATION.findMany({
-      where,
-      include: {
-        report: {
-          include: {
-            location: true,
-            category: true,
-          },
-        },
-      },
-      orderBy: { CreatedAt: 'desc' },
-    });
+// ==========================================
+// 1. Get User Notifications
+// ==========================================
 
-    res.status(200).json(notifications);
-  } catch (error) {
-    console.error('Error fetching notifications:', error);
-    res.status(500).json({
-      message: 'Failed to fetch notifications',
-      error: error.message,
-    });
-  }
-});
+router.get(
+    '/',
+    authorizeRoles('student', 'technician', 'supervisor'),
+    async (req, res) => {
+        try {
+            const { reportId, unreadOnly } = req.query;
 
-// 2. إنشاء إشعار جديد مرتبط ببلاغ معين
-router.post('/', async (req, res) => {
-  try {
-    const {
-      reportId,
-      receiverId,
-      receiverRole,
-      notificationType,
-      title,
-      messageContent,
-    } = req.body;
+            const where = {
+                ReceiverID: req.user.id,
+                ReceiverRole: {
+                    equals: req.user.role,
+                    mode: 'insensitive',
+                },
+            };
 
-    if (!reportId || !receiverId || !receiverRole || !title || !messageContent) {
-      return res.status(400).json({
-        message: 'reportId, receiverId, receiverRole, title, and messageContent are required',
-      });
+            if (reportId) {
+                where.ReportID = String(reportId);
+            }
+
+            if (unreadOnly === 'true') {
+                where.IsRead = false;
+            }
+
+            const notifications =
+                await prisma.nOTIFICATION.findMany({
+                    where,
+
+                    include: {
+                        report: {
+                            select: {
+                                ReportID: true,
+                                CurrentStatus: true,
+                                location: true,
+                                category: true,
+                            },
+                        },
+                    },
+
+                    orderBy: {
+                        CreatedAt: 'desc',
+                    },
+                });
+
+            return res.status(200).json(notifications);
+
+        } catch (error) {
+            console.error(
+                'Error fetching notifications:',
+                error.name
+            );
+
+            return res.status(500).json({
+                message: 'Failed to fetch notifications',
+            });
+        }
     }
+);
 
-    const notification = await prisma.nOTIFICATION.create({
-      data: {
-        ReportID: String(reportId),
-        ReceiverID: String(receiverId),
-        ReceiverRole: String(receiverRole),
-        NotificationType: notificationType || 'StatusUpdate',
-        Title: String(title),
-        MessageContent: String(messageContent),
-        IsRead: false,
-      },
-    });
 
-    res.status(201).json({
-      message: 'Notification created successfully',
-      notification,
-    });
-  } catch (error) {
-    console.error('Error creating notification:', error);
-    res.status(500).json({
-      message: 'Failed to create notification',
-      error: error.message,
-    });
-  }
-});
+// ==========================================
+// 2. Create Notification
+// Supervisor Only
+// ==========================================
 
-// 3. تعليم إشعار كمقروء (IsRead = true)
-router.patch('/:id/read', async (req, res) => {
-  try {
-    const notificationId = Number(req.params.id);
+router.post(
+    '/',
+    authorizeRoles('supervisor'),
+    async (req, res) => {
+        try {
+            const {
+                reportId,
+                receiverId,
+                receiverRole,
+                notificationType,
+                title,
+                messageContent,
+            } = req.body;
 
-    if (Number.isNaN(notificationId)) {
-      return res.status(400).json({ message: 'Invalid notification ID' });
+            const requiredFields = [
+                reportId,
+                receiverId,
+                receiverRole,
+                title,
+                messageContent,
+            ];
+
+            if (
+                requiredFields.some(
+                    (value) =>
+                        typeof value !== 'string' ||
+                        !value.trim()
+                )
+            ) {
+                return res.status(400).json({
+                    message: 'Missing or invalid notification information',
+                });
+            }
+
+            const role = receiverRole.trim().toLowerCase();
+
+            if (
+                !['student', 'technician', 'supervisor']
+                    .includes(role)
+            ) {
+                return res.status(400).json({
+                    message: 'Invalid receiver role',
+                });
+            }
+
+            const report =
+                await prisma.hAZARD_REPORT.findUnique({
+                    where: {
+                        ReportID: reportId,
+                    },
+
+                    select: {
+                        ReportID: true,
+                    },
+                });
+
+            if (!report) {
+                return res.status(404).json({
+                    message: 'Report not found',
+                });
+            }
+
+            let receiver;
+
+            if (role === 'student') {
+                receiver = await prisma.sTUDENT.findUnique({
+                    where: {
+                        StudentID: receiverId,
+                    },
+                    select: {
+                        StudentID: true,
+                    },
+                });
+            }
+
+            if (role === 'technician') {
+                receiver = await prisma.tECHNICIAN.findUnique({
+                    where: {
+                        EmployeeID: receiverId,
+                    },
+                    select: {
+                        EmployeeID: true,
+                    },
+                });
+            }
+
+            if (role === 'supervisor') {
+                receiver = await prisma.sUPERVISOR.findUnique({
+                    where: {
+                        SupervisorID: receiverId,
+                    },
+                    select: {
+                        SupervisorID: true,
+                    },
+                });
+            }
+
+            if (!receiver) {
+                return res.status(404).json({
+                    message: 'Notification receiver not found',
+                });
+            }
+
+            if (
+                notificationType !== undefined &&
+                (
+                    typeof notificationType !== 'string' ||
+                    !notificationType.trim()
+                )
+            ) {
+                return res.status(400).json({
+                    message: 'Invalid notification type',
+                });
+            }
+
+            const notification =
+                await prisma.nOTIFICATION.create({
+                    data: {
+                        ReportID: reportId,
+
+                        ReceiverID: receiverId,
+
+                        ReceiverRole: role,
+
+                        NotificationType:
+                            notificationType || 'StatusUpdate',
+
+                        Title: title.trim(),
+
+                        MessageContent: messageContent.trim(),
+
+                        IsRead: false,
+                    },
+                });
+
+            return res.status(201).json({
+                message: 'Notification created successfully',
+                notification,
+            });
+
+        } catch (error) {
+            console.error(
+                'Error creating notification:',
+                error.name
+            );
+
+            return res.status(500).json({
+                message: 'Failed to create notification',
+            });
+        }
     }
+);
 
-    const updated = await prisma.nOTIFICATION.update({
-      where: { NotificationID: notificationId },
-      data: { IsRead: true },
-    });
 
-    res.status(200).json({
-      message: 'Notification marked as read',
-      notification: updated,
-    });
-  } catch (error) {
-    console.error('Error updating notification:', error);
-    res.status(500).json({
-      message: 'Failed to mark notification as read',
-      error: error.message,
-    });
-  }
-});
+// ==========================================
+// 3. Mark Notification as Read
+// ==========================================
+
+router.patch(
+    '/:id/read',
+    authorizeRoles('student', 'technician', 'supervisor'),
+    async (req, res) => {
+        try {
+            const notificationId = Number(req.params.id);
+
+            if (
+                !Number.isSafeInteger(notificationId) ||
+                notificationId <= 0 ||
+                notificationId > 2147483647
+            ) {
+                return res.status(400).json({
+                    message: 'Invalid notification ID',
+                });
+            }
+
+            const result =
+                await prisma.nOTIFICATION.updateMany({
+                    where: {
+                        NotificationID: notificationId,
+
+                        ReceiverID: req.user.id,
+
+                        ReceiverRole: {
+                            equals: req.user.role,
+                            mode: 'insensitive',
+                        },
+                    },
+
+                    data: {
+                        IsRead: true,
+                    },
+                });
+
+            if (result.count === 0) {
+                return res.status(404).json({
+                    message: 'Notification not found',
+                });
+            }
+
+            return res.status(200).json({
+                message: 'Notification marked as read',
+            });
+
+        } catch (error) {
+            console.error(
+                'Error updating notification:',
+                error.name
+            );
+
+            return res.status(500).json({
+                message: 'Failed to update notification',
+            });
+        }
+    }
+);
 
 module.exports = router;
