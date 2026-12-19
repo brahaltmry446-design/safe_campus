@@ -3,14 +3,16 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
-import '../widgets/camera_capture_box.dart';
 import 'location_service.dart';
+import 'services/api_service.dart';
+import 'widgets/camera_capture_box.dart';
 
 class CreateReportScreen extends StatefulWidget {
   final String categoryName;
   final IconData categoryIcon;
   final Color categoryColor;
   final bool isArabic;
+  final String? studentId;
 
   const CreateReportScreen({
     super.key,
@@ -18,6 +20,7 @@ class CreateReportScreen extends StatefulWidget {
     required this.categoryIcon,
     required this.categoryColor,
     this.isArabic = true,
+    this.studentId,
   });
 
   @override
@@ -88,12 +91,51 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     }
   }
 
-  void _submitReport() {
+  String _mapRiskLevel(String severity) {
+    switch (severity) {
+      case 'low':
+        return 'Low';
+      case 'high':
+        return 'High';
+      case 'medium':
+      default:
+        return 'Medium';
+    }
+  }
+
+  Future<void> _submitReport() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSubmitting = true);
 
-    Future.delayed(const Duration(seconds: 1), () {
+    try {
+      final locationText = _locationDetailsController.text.trim();
+      final parts = locationText.split('-');
+      final floorLevel = parts.isNotEmpty ? parts.first.trim() : locationText;
+      final roomOrDetails =
+      parts.length > 1 ? parts.sublist(1).join('-').trim() : locationText;
+
+      final title = _titleController.text.trim();
+      final description = _descriptionController.text.trim();
+      final phone = _phoneController.text.trim();
+      final fullDescription = phone.isNotEmpty
+          ? '$title - $description (هاتف: $phone)'
+          : '$title - $description';
+
+      await ApiService.createReport(
+        studentId: widget.studentId,
+        buildingName: _selectedBuilding!,
+        floorLevel: floorLevel.isEmpty ? 'غير محدد' : floorLevel,
+        roomOrDetails: roomOrDetails.isEmpty ? 'موقع عام' : roomOrDetails,
+        categoryName: widget.categoryName,
+        problemDescription: fullDescription,
+        riskLevel: _mapRiskLevel(_severity),
+        isEmergency: _severity == 'high',
+        latitude: _latitude ?? 0.0,
+        longitude: _longitude ?? 0.0,
+        imageUrls: const [],
+      );
+
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
@@ -132,8 +174,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 const SizedBox(height: 8),
                 Text(
                   t(
-                    'شكراً لمساهمتك في الحفاظ على سلامة الحرم الجامعي. سيتم مراجعة بلاغك من قبل فريق الصيانة.',
-                    'Thank you for keeping the campus safe. Our maintenance team will review your report shortly.',
+                    'تم حفظ بلاغك في قاعدة البيانات وسيتم مراجعته من قبل فريق الصيانة.',
+                    'Your report has been saved and will be reviewed by maintenance.',
                   ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: _textMuted),
@@ -141,7 +183,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 if (_reportImage != null) ...[
                   const SizedBox(height: 10),
                   Text(
-                    t('تم إرفاق صورة مع البلاغ.', 'A photo has been attached to the report.'),
+                    t(
+                      'ملاحظة: تم اختيار صورة محلياً (سيتم ربط رفع الصور لاحقاً).',
+                      'Note: A photo was selected locally (upload will be wired later).',
+                    ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 12,
@@ -174,7 +219,19 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ),
         ),
       );
-    });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      final errorMessage = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t('فشل إرسال البلاغ: $errorMessage', 'Failed to submit: $errorMessage'),
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -246,8 +303,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                             .map((b) => DropdownMenuItem(value: b, child: Text(b)))
                             .toList(),
                         onChanged: (val) => setState(() => _selectedBuilding = val),
-                        validator: (val) =>
-                        val == null ? t('يرجى اختيار المبنى', 'Please select a building') : null,
+                        validator: (val) => val == null
+                            ? t('يرجى اختيار المبنى', 'Please select a building')
+                            : null,
                       ),
                       const SizedBox(height: 14),
                       Text(
@@ -468,7 +526,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 'الإحداثيات الملتقطة: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
                 'Captured Coordinates: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
               ),
-              style: const TextStyle(fontSize: 12, color: Color(0xFF15803D), fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFF15803D),
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ],

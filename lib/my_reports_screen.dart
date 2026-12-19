@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
+
 class ReportItem {
   final String id;
   final String titleAr;
@@ -28,12 +30,106 @@ class ReportItem {
     required this.icon,
     required this.categoryColor,
   });
+
+  factory ReportItem.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['CurrentStatus'] ?? json['status'] ?? 'pending')
+        .toString()
+        .toLowerCase();
+    String status = 'pending';
+    if (rawStatus.contains('progress') || rawStatus.contains('work')) {
+      status = 'in_progress';
+    } else if (rawStatus.contains('resolv') ||
+        rawStatus.contains('done') ||
+        rawStatus.contains('complet')) {
+      status = 'resolved';
+    }
+
+    final rawRisk = (json['RiskLevel'] ?? json['severity'] ?? 'medium')
+        .toString()
+        .toLowerCase();
+    String severity = 'medium';
+    if (rawRisk.contains('low')) {
+      severity = 'low';
+    } else if (rawRisk.contains('high') || rawRisk.contains('critic')) {
+      severity = 'high';
+    }
+
+    final location = json['location'] is Map
+        ? Map<String, dynamic>.from(json['location'] as Map)
+        : <String, dynamic>{};
+    final building = (location['BuildingName'] ?? '').toString().trim();
+    final floor = (location['FloorLevel'] ?? '').toString().trim();
+    final room = (location['RoomOrDetails'] ?? '').toString().trim();
+    final locationParts = [building, floor, room].where((s) => s.isNotEmpty).toList();
+    final locationLabel =
+    locationParts.isEmpty ? 'غير محدد' : locationParts.join(' - ');
+
+    final category = json['category'] is Map
+        ? Map<String, dynamic>.from(json['category'] as Map)
+        : <String, dynamic>{};
+    final categoryName = (category['CategoryName'] ?? 'عام').toString();
+
+    final desc =
+    (json['ProblemDescription'] ?? json['title'] ?? 'بلاغ بدون عنوان').toString();
+    final rawDate = (json['SubmissionDate'] ?? json['createdAt'] ?? '').toString();
+    final date = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
+
+    final id = (json['ReportID'] ?? json['id'] ?? '').toString();
+
+    return ReportItem(
+      id: id.startsWith('#') ? id : '#$id',
+      titleAr: desc,
+      titleEn: desc,
+      categoryAr: categoryName,
+      categoryEn: categoryName,
+      locationAr: locationLabel,
+      locationEn: locationLabel,
+      date: date.isEmpty ? '-' : date,
+      status: status,
+      severity: severity,
+      icon: _iconForCategory(categoryName),
+      categoryColor: _colorForCategory(categoryName),
+    );
+  }
+
+  static IconData _iconForCategory(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('كهرب') || lower.contains('elect')) {
+      return Icons.bolt_rounded;
+    }
+    if (lower.contains('مختبر') || lower.contains('lab')) {
+      return Icons.science_rounded;
+    }
+    if (lower.contains('طوارئ') || lower.contains('exit')) {
+      return Icons.exit_to_app_rounded;
+    }
+    return Icons.warning_amber_rounded;
+  }
+
+  static Color _colorForCategory(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('كهرب') || lower.contains('elect')) {
+      return const Color(0xFFEAB308);
+    }
+    if (lower.contains('مختبر') || lower.contains('lab')) {
+      return const Color(0xFF2563EB);
+    }
+    if (lower.contains('طوارئ') || lower.contains('exit')) {
+      return const Color(0xFF991B1B);
+    }
+    return const Color(0xFFD97706);
+  }
 }
 
 class MyReportsScreen extends StatefulWidget {
   final bool isArabic;
+  final String? studentId;
 
-  const MyReportsScreen({super.key, this.isArabic = true});
+  const MyReportsScreen({
+    super.key,
+    this.isArabic = true,
+    this.studentId,
+  });
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -41,67 +137,71 @@ class MyReportsScreen extends StatefulWidget {
 
 class _MyReportsScreenState extends State<MyReportsScreen> {
   String _selectedFilter = 'all';
+  bool _isLoading = true;
+  String? _errorMessage;
+  List<ReportItem> _allReports = const [];
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
 
-  final List<ReportItem> _allReports = const [
-    ReportItem(
-      id: '#SC-1042',
-      titleAr: 'سلك كهرباء مكشوف في الممر',
-      titleEn: 'Exposed electrical wire in hallway',
-      categoryAr: 'كهرباء',
-      categoryEn: 'Electrical',
-      locationAr: 'كلية تكنولوجيا المعلومات - الطابق الثاني',
-      locationEn: 'IT Faculty - 2nd Floor',
-      date: '2026-11-14',
-      status: 'in_progress',
-      severity: 'high',
-      icon: Icons.bolt_rounded,
-      categoryColor: Color(0xFFEAB308),
-    ),
-    ReportItem(
-      id: '#SC-1039',
-      titleAr: 'تسرب مياه وأرضية زلقة عند المدخل',
-      titleEn: 'Water leak and slippery floor at entrance',
-      categoryAr: 'أرضية زلقة',
-      categoryEn: 'Slippery Floor',
-      locationAr: 'المكتبة الرئيسية - الطابق الأرضي',
-      locationEn: 'Main Library - Ground Floor',
-      date: '2026-11-12',
-      status: 'resolved',
-      severity: 'medium',
-      icon: Icons.warning_amber_rounded,
-      categoryColor: Color(0xFFD97706),
-    ),
-    ReportItem(
-      id: '#SC-1035',
-      titleAr: 'تلف في قفل باب مخرج الطوارئ',
-      titleEn: 'Damaged emergency exit door lock',
-      categoryAr: 'مخارج طوارئ',
-      categoryEn: 'Emergency Exits',
-      locationAr: 'كلية الهندسة - الجناح الغربي',
-      locationEn: 'Engineering Faculty - West Wing',
-      date: '2026-11-10',
-      status: 'pending',
-      severity: 'high',
-      icon: Icons.exit_to_app_rounded,
-      categoryColor: Color(0xFF991B1B),
-    ),
-    ReportItem(
-      id: '#SC-1028',
-      titleAr: 'تعطل جهاز التهوية في مختبر الكيمياء',
-      titleEn: 'Ventilation unit malfunction in Chemistry Lab',
-      categoryAr: 'مختبرات',
-      categoryEn: 'Laboratories',
-      locationAr: 'كلية العلوم - مختبر 3',
-      locationEn: 'Science Faculty - Lab 3',
-      date: '2026-11-05',
-      status: 'resolved',
-      severity: 'low',
-      icon: Icons.science_rounded,
-      categoryColor: Color(0xFF2563EB),
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _fetchReports();
+  }
+
+  String? _apiStatusForFilter(String filter) {
+    switch (filter) {
+      case 'pending':
+        return 'Pending';
+      case 'in_progress':
+        return 'In Progress';
+      case 'resolved':
+        return 'Resolved';
+      case 'all':
+      default:
+        return null;
+    }
+  }
+
+  Future<void> _fetchReports() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final response = await ApiService.getReports(
+        studentId: widget.studentId,
+        status: _apiStatusForFilter(_selectedFilter),
+      );
+
+      final List<dynamic> rawList;
+      if (response is List) {
+        rawList = response;
+      } else if (response is Map && response['reports'] is List) {
+        rawList = response['reports'] as List<dynamic>;
+      } else {
+        rawList = const [];
+      }
+
+      final items = rawList
+          .whereType()
+          .map((e) => ReportItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+
+      if (!mounted) return;
+      setState(() {
+        _allReports = items;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _isLoading = false;
+      });
+    }
+  }
 
   List<ReportItem> get _filteredReports {
     if (_selectedFilter == 'all') return _allReports;
@@ -152,7 +252,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 children: [
                   Text(
                     report.id,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF6B7C72)),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF6B7C72),
+                    ),
                   ),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -162,7 +266,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                     ),
                     child: Text(
                       statusStyle['label'],
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: statusStyle['text']),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: statusStyle['text'],
+                      ),
                     ),
                   ),
                 ],
@@ -170,14 +278,30 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               const SizedBox(height: 12),
               Text(
                 widget.isArabic ? report.titleAr : report.titleEn,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
               ),
               const SizedBox(height: 16),
-              _detailRow(Icons.category_outlined, t('الفئة', 'Category'), widget.isArabic ? report.categoryAr : report.categoryEn),
+              _detailRow(
+                Icons.category_outlined,
+                t('الفئة', 'Category'),
+                widget.isArabic ? report.categoryAr : report.categoryEn,
+              ),
               const SizedBox(height: 10),
-              _detailRow(Icons.location_on_outlined, t('الموقع', 'Location'), widget.isArabic ? report.locationAr : report.locationEn),
+              _detailRow(
+                Icons.location_on_outlined,
+                t('الموقع', 'Location'),
+                widget.isArabic ? report.locationAr : report.locationEn,
+              ),
               const SizedBox(height: 10),
-              _detailRow(Icons.calendar_today_outlined, t('تاريخ الإرسال', 'Submitted Date'), report.date),
+              _detailRow(
+                Icons.calendar_today_outlined,
+                t('تاريخ الإرسال', 'Submitted Date'),
+                report.date,
+              ),
               const SizedBox(height: 24),
               SizedBox(
                 height: 48,
@@ -188,7 +312,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: Text(t('إغلاق', 'Close'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text(
+                    t('إغلاق', 'Close'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
             ],
@@ -207,7 +334,11 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1A2E22)),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1A2E22),
+            ),
           ),
         ),
       ],
@@ -234,11 +365,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             t('بلاغاتي', 'My Reports'),
             style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
           ),
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              onPressed: _fetchReports,
+            ),
+          ],
         ),
         body: SafeArea(
           child: Column(
             children: [
-              // شريط الفلترة العلوي
               Container(
                 color: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
@@ -257,121 +393,191 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                   ),
                 ),
               ),
-
-              // قائمة البلاغات
               Expanded(
-                child: reports.isEmpty
+                child: _isLoading
+                    ? const Center(
+                  child: CircularProgressIndicator(color: Color(0xFF1A5D3A)),
+                )
+                    : _errorMessage != null
                     ? Center(
-                  child: Text(
-                    t('لا توجد بلاغات في هذا القسم', 'No reports in this category'),
-                    style: const TextStyle(color: Color(0xFF6B7C72), fontSize: 15),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          t(
+                            'تعذر تحميل البلاغات: $_errorMessage',
+                            'Failed to load reports: $_errorMessage',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xFF6B7C72)),
+                        ),
+                        const SizedBox(height: 12),
+                        ElevatedButton(
+                          onPressed: _fetchReports,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1A5D3A),
+                            foregroundColor: Colors.white,
+                          ),
+                          child: Text(t('إعادة المحاولة', 'Retry')),
+                        ),
+                      ],
+                    ),
                   ),
                 )
-                    : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: reports.length,
-                  itemBuilder: (context, index) {
-                    final item = reports[index];
-                    final statusStyle = _getStatusStyle(item.status);
-
-                    return GestureDetector(
-                      onTap: () => _showReportDetails(item),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFE5ECE8)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.02),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: item.categoryColor.withOpacity(0.12),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(item.icon, color: item.categoryColor, size: 22),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        widget.isArabic ? item.titleAr : item.titleEn,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF1A2E22),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        '${item.id} • ${widget.isArabic ? item.categoryAr : item.categoryEn}',
-                                        style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                  decoration: BoxDecoration(
-                                    color: statusStyle['bg'],
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    statusStyle['label'],
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                      color: statusStyle['text'],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 20, color: Color(0xFFF0F4F1)),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Row(
-                                    children: [
-                                      const Icon(Icons.location_on_outlined, size: 15, color: Color(0xFF6B7C72)),
-                                      const SizedBox(width: 4),
-                                      Expanded(
-                                        child: Text(
-                                          widget.isArabic ? item.locationAr : item.locationEn,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Text(
-                                  item.date,
-                                  style: const TextStyle(fontSize: 12, color: Color(0xFF9CA3AF)),
-                                ),
-                              ],
-                            ),
-                          ],
+                    : RefreshIndicator(
+                  onRefresh: _fetchReports,
+                  color: const Color(0xFF1A5D3A),
+                  child: reports.isEmpty
+                      ? ListView(
+                    children: [
+                      const SizedBox(height: 120),
+                      Center(
+                        child: Text(
+                          t(
+                            'لا توجد بلاغات في هذا القسم',
+                            'No reports in this category',
+                          ),
+                          style: const TextStyle(
+                            color: Color(0xFF6B7C72),
+                            fontSize: 15,
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ],
+                  )
+                      : ListView.builder(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: reports.length,
+                    itemBuilder: (context, index) {
+                      final item = reports[index];
+                      final statusStyle = _getStatusStyle(item.status);
+
+                      return GestureDetector(
+                        onTap: () => _showReportDetails(item),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFE5ECE8)),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.02),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: item.categoryColor
+                                          .withValues(alpha: 0.12),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      item.icon,
+                                      color: item.categoryColor,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          widget.isArabic
+                                              ? item.titleAr
+                                              : item.titleEn,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF1A2E22),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${item.id} • ${widget.isArabic ? item.categoryAr : item.categoryEn}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: Color(0xFF6B7C72),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: statusStyle['bg'],
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      statusStyle['label'],
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: statusStyle['text'],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const Divider(height: 20, color: Color(0xFFF0F4F1)),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.location_on_outlined,
+                                          size: 15,
+                                          color: Color(0xFF6B7C72),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            widget.isArabic
+                                                ? item.locationAr
+                                                : item.locationEn,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: Color(0xFF6B7C72),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    item.date,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF9CA3AF),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
             ],
@@ -384,7 +590,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
   Widget _buildFilterChip(String value, String label) {
     final bool isSelected = _selectedFilter == value;
     return GestureDetector(
-      onTap: () => setState(() => _selectedFilter = value),
+      onTap: () {
+        setState(() => _selectedFilter = value);
+        _fetchReports();
+      },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
