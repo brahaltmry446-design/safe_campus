@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../main.dart';
+import '../services/api_service.dart';
 import 'hazard_categories_screen.dart';
-import 'main.dart';
 import 'my_reports_screen.dart';
 import 'safety_guide_screen.dart';
 
@@ -39,6 +40,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnimation;
 
+  bool _isLoadingStats = false;
+  List _reports = [];
+
   @override
   void initState() {
     super.initState();
@@ -49,9 +53,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
 
-    _pulseAnimation = Tween<double>(begin: 0.96, end: 1.06).animate(
+    _pulseAnimation = Tween(begin: 0.96, end: 1.06).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+
+    _loadReportsStats();
   }
 
   @override
@@ -62,13 +68,94 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
 
   String t(String ar, String en) => _isAr ? ar : en;
 
-  void _openMyReports() {
-    Navigator.push(
+  Future<void> _loadReportsStats() async {
+    if (!mounted) return;
+    setState(() => _isLoadingStats = true);
+
+    try {
+      final res = await ApiService.getReports();
+      List rawList = const [];
+
+      if (res is List) {
+        rawList = res;
+      } else if (res is Map) {
+        if (res['reports'] is List) {
+          rawList = res['reports'];
+        } else if (res['data'] is List) {
+          rawList = res['data'];
+        }
+      }
+
+      final parsed = [];
+      for (final item in rawList) {
+        if (item is Map) {
+          parsed.add(Map.from(item));
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _reports = parsed;
+        _isLoadingStats = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingStats = false);
+    }
+  }
+
+  String _normalizeStatus(Map report) {
+    final raw = (report['CurrentStatus'] ??
+        report['currentStatus'] ??
+        report['status'] ??
+        'pending')
+        .toString()
+        .toLowerCase();
+
+    if (raw.contains('resolv') || raw.contains('complet') || raw.contains('حل')) {
+      return 'resolved';
+    }
+    if (raw.contains('progress') || raw.contains('assign') || raw.contains('معالج')) {
+      return 'in_progress';
+    }
+    return 'pending';
+  }
+
+  int get _totalCount => _reports.length;
+
+  int get _inProgressCount {
+    int count = 0;
+    for (final r in _reports) {
+      if (r is Map) {
+        final s = _normalizeStatus(r);
+        if (s == 'in_progress' || s == 'pending') {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  String _formatTwoDigits(int n) => n.toString().padLeft(2, '0');
+
+  Future<void> _openCreateReport() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => HazardCategoriesScreen(isArabic: _isAr),
+      ),
+    );
+    await _loadReportsStats();
+  }
+
+  Future<void> _openMyReports() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => MyReportsScreen(isArabic: _isAr),
       ),
     );
+    await _loadReportsStats();
   }
 
   void _openSafetyGuide() {
@@ -81,7 +168,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   }
 
   void _showEmergencySheet() {
-    showModalBottomSheet<void>(
+    showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
@@ -227,6 +314,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
         ? t('فريق الصيانة', 'Maintenance Team')
         : t('مشرف السلامة', 'Safety Supervisor');
 
+    final recentReports = _reports.take(3).toList();
+
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -249,172 +338,199 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           ),
           actions: [
             IconButton(
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              onPressed: _loadReportsStats,
+            ),
+            IconButton(
               icon: const Icon(Icons.logout_rounded, color: Colors.white),
               onPressed: _confirmLogout,
             ),
           ],
         ),
-        floatingActionButtonLocation:
-        _isAr ? FloatingActionButtonLocation.startFloat : FloatingActionButtonLocation.endFloat,
+        floatingActionButtonLocation: _isAr
+            ? FloatingActionButtonLocation.startFloat
+            : FloatingActionButtonLocation.endFloat,
         floatingActionButton: _buildEmergencyCornerButton(),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. بطاقة الترحيب
-                _buildWelcomeBanner(roleBadge),
+          child: RefreshIndicator(
+            onRefresh: _loadReportsStats,
+            color: _primaryGreen,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 96),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildWelcomeBanner(roleBadge),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: _openCreateReport,
+                      icon: const Icon(Icons.add_circle_outline, size: 22),
+                      label: Text(
+                        t('الإبلاغ عن خطر جديد', 'Report a New Hazard'),
+                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryGreen,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: _openMyReports,
+                          child: _buildStatCard(
+                            count: _isLoadingStats ? '...' : _formatTwoDigits(_totalCount),
+                            label: t('بلاغاتي', 'My Reports'),
+                            numberColor: _primaryGreen,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: _openMyReports,
+                          child: _buildStatCard(
+                            count: _isLoadingStats ? '...' : _formatTwoDigits(_inProgressCount),
+                            label: t('قيد المعالجة', 'In Progress'),
+                            numberColor: const Color(0xFFD97706),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    t('آخر التحديثات', 'Recent Updates'),
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.bold,
+                      color: _textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (recentReports.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _borderColor),
+                      ),
+                      child: Text(
+                        _isLoadingStats
+                            ? t('جاري تحميل التحديثات...', 'Loading updates...')
+                            : t('لا توجد بلاغات مسجلة حالياً.', 'No reports yet.'),
+                        style: const TextStyle(fontSize: 13, color: _textMuted),
+                      ),
+                    )
+                  else
+                    ...recentReports.map((report) {
+                      final Map reportMap = report is Map ? report : const {};
+                      final Map loc = reportMap['location'] is Map ? reportMap['location'] : const {};
+                      final Map cat = reportMap['category'] is Map ? reportMap['category'] : const {};
 
-                const SizedBox(height: 18),
+                      final title = (reportMap['ProblemDescription'] ??
+                          reportMap['problemDescription'] ??
+                          cat['CategoryName'] ??
+                          t('بلاغ سلامة', 'Hazard Report'))
+                          .toString();
 
-                // 2. الإجراء الأساسي
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => HazardCategoriesScreen(isArabic: _isAr),
+                      final locationParts = [
+                        loc['BuildingName'] ?? loc['buildingName'],
+                        loc['FloorLevel'] ?? loc['floorLevel'],
+                        loc['RoomOrDetails'] ?? loc['roomOrDetails'],
+                      ].where((e) => e != null && e.toString().trim().isNotEmpty).toList();
+                      final locationText = locationParts.join(' • ');
+
+                      final status = _normalizeStatus(reportMap);
+                      final isResolved = status == 'resolved';
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _buildUpdateCard(
+                          title: title,
+                          location: locationText.isEmpty
+                              ? t('الموقع الجامعي', 'Campus Location')
+                              : locationText,
+                          status: isResolved
+                              ? t('تم الإصلاح', 'Resolved')
+                              : t('قيد المعالجة', 'In Progress'),
+                          statusBgColor: isResolved
+                              ? const Color(0xFFDCFCE7)
+                              : const Color(0xFFFEF3C7),
+                          statusTextColor: isResolved
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFB45309),
+                          icon: isResolved
+                              ? Icons.check_circle_outline
+                              : Icons.report_problem_outlined,
+                          iconColor: isResolved
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFFD97706),
                         ),
                       );
-                    },
-                    icon: const Icon(Icons.add_circle_outline, size: 22),
-                    label: Text(
-                      t('الإبلاغ عن خطر جديد', 'Report a New Hazard'),
-                      style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryGreen,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    }),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: _openMyReports,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: _primaryGreen,
+                        side: const BorderSide(color: _primaryGreen, width: 1.2),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      child: Text(
+                        t('عرض كل بلاغاتي', 'View All My Reports'),
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
-                ),
-
-                const SizedBox(height: 18),
-
-                // 3. بطاقات الإحصائيات
-                Row(
-                  children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: _openMyReports,
-                        child: _buildStatCard(
-                          count: '04',
-                          label: t('بلاغاتي', 'My Reports'),
-                          numberColor: _primaryGreen,
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      onPressed: _openSafetyGuide,
+                      icon: const Icon(Icons.health_and_safety_outlined, size: 20),
+                      label: Text(
+                        t('الطوارئ وإرشادات السلامة', 'Emergency & Safety Guide'),
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFEF2F2),
+                        foregroundColor: _emergencyRed,
+                        elevation: 0,
+                        side: const BorderSide(color: Color(0xFFFECACA)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(
+                    child: TextButton.icon(
+                      onPressed: _confirmLogout,
+                      icon: const Icon(Icons.logout, color: Colors.redAccent, size: 19),
+                      label: Text(
+                        t('تسجيل الخروج من الحساب', 'Sign Out'),
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildStatCard(
-                        count: '02',
-                        label: t('قيد المعالجة', 'In Progress'),
-                        numberColor: const Color(0xFFD97706),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // 4. آخر التحديثات
-                Text(
-                  t('آخر التحديثات', 'Recent Updates'),
-                  style: const TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.bold,
-                    color: _textDark,
                   ),
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildUpdateCard(
-                  title: t('تسرب مياه', 'Water Leakage'),
-                  location: t('مبنى العلوم • الطابق 2', 'Science Bldg • Floor 2'),
-                  status: t('قيد المعالجة', 'In Progress'),
-                  statusBgColor: const Color(0xFFFEF3C7),
-                  statusTextColor: const Color(0xFFB45309),
-                  icon: Icons.water_drop_outlined,
-                  iconColor: const Color(0xFF0284C7),
-                ),
-
-                const SizedBox(height: 10),
-
-                _buildUpdateCard(
-                  title: t('مصباح معطل', 'Broken Light'),
-                  location: t('المكتبة الرئيسية', 'Main Library'),
-                  status: t('تم الإصلاح', 'Resolved'),
-                  statusBgColor: const Color(0xFFDCFCE7),
-                  statusTextColor: const Color(0xFF15803D),
-                  icon: Icons.lightbulb_outline,
-                  iconColor: const Color(0xFFEAB308),
-                ),
-
-                const SizedBox(height: 22),
-
-                // 5. أزرار المتابعة والسلامة
-                SizedBox(
-                  height: 48,
-                  child: OutlinedButton(
-                    onPressed: _openMyReports,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: _primaryGreen,
-                      side: const BorderSide(color: _primaryGreen, width: 1.2),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text(
-                      t('عرض كل بلاغاتي', 'View All My Reports'),
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    onPressed: _openSafetyGuide,
-                    icon: const Icon(Icons.health_and_safety_outlined, size: 20),
-                    label: Text(
-                      t('الطوارئ وإرشادات السلامة', 'Emergency & Safety Guide'),
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFEF2F2),
-                      foregroundColor: _emergencyRed,
-                      elevation: 0,
-                      side: const BorderSide(color: Color(0xFFFECACA)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-
-                // 6. تسجيل الخروج
-                Center(
-                  child: TextButton.icon(
-                    onPressed: _confirmLogout,
-                    icon: const Icon(Icons.logout, color: Colors.redAccent, size: 19),
-                    label: Text(
-                      t('تسجيل الخروج من الحساب', 'Sign Out'),
-                      style: const TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

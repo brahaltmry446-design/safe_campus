@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../services/api_service.dart';
 
 // نموذج بيانات تقرير الحادث المكتمل
 class IncidentReportData {
   String id;
+  String backendId;
   String hazardType;
   String location;
   String closingDate;
@@ -20,6 +22,7 @@ class IncidentReportData {
 
   IncidentReportData({
     required this.id,
+    this.backendId = '',
     required this.hazardType,
     required this.location,
     required this.closingDate,
@@ -32,41 +35,234 @@ class IncidentReportData {
     required this.reportDate,
     required this.status,
     this.consumedPartsList = const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
-    this.maintenanceReasonNotes = 'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
+    this.maintenanceReasonNotes =
+    'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
     this.repairPhotoUrl = 'https://picsum.photos/300/200?random=20',
   });
+
+  factory IncidentReportData.fromApiJson(
+      Map<String, dynamic> json, {
+        String fallbackSupervisor = 'مشرف السلامة العامة',
+      }) {
+    final loc = json['location'] is Map
+        ? Map<String, dynamic>.from(json['location'] as Map)
+        : <String, dynamic>{};
+    final cat = json['category'] is Map
+        ? Map<String, dynamic>.from(json['category'] as Map)
+        : <String, dynamic>{};
+
+    final rawId =
+    (json['ReportID'] ?? json['reportId'] ?? json['id'] ?? 'INC-0')
+        .toString();
+    final cleanId = rawId.replaceFirst('#', '');
+
+    final building =
+    (loc['BuildingName'] ?? loc['buildingName'] ?? '').toString();
+    final room =
+    (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
+    final locText = [building, room].where((e) => e.trim().isNotEmpty).join(' - ');
+
+    final rawStatus = (json['status'] ?? json['CurrentStatus'] ?? 'draft')
+        .toString()
+        .toLowerCase();
+    final normalizedStatus =
+    (rawStatus.contains('approv') || rawStatus.contains('resolv'))
+        ? 'approved'
+        : 'draft';
+
+    final partsRaw = json['consumedPartsList'] ?? json['consumedParts'];
+    final parts = partsRaw is List
+        ? partsRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+
+    return IncidentReportData(
+      id: '#$cleanId',
+      backendId: cleanId,
+      hazardType: (json['hazardType'] ??
+          cat['CategoryName'] ??
+          json['ProblemDescription'] ??
+          'بلاغ سلامة')
+          .toString(),
+      location: locText.isEmpty ? 'الموقع الجامعي' : locText,
+      closingDate: (json['closingDate'] ?? json['updatedAt'] ?? '2026/12/19')
+          .toString(),
+      rootCause: (json['rootCause'] ?? '').toString(),
+      summaryActions: (json['summaryActions'] ?? '').toString(),
+      impactAssessment: (json['impactAssessment'] ?? '').toString(),
+      preventiveRecommendations:
+      (json['preventiveRecommendations'] ?? '').toString(),
+      assignedWorker: (json['assignedWorker'] ?? 'غير محدد').toString(),
+      approvingSupervisor:
+      (json['approvingSupervisor'] ?? fallbackSupervisor).toString(),
+      reportDate:
+      (json['reportDate'] ?? json['createdAt'] ?? '2026/12/19').toString(),
+      status: normalizedStatus,
+      consumedPartsList: parts.isEmpty
+          ? const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)']
+          : parts,
+      maintenanceReasonNotes: (json['maintenanceReasonNotes'] ??
+          json['maintenanceNotes'] ??
+          'تم استبدال القطع التالفة واختبار التشغيل بنجاح')
+          .toString(),
+      repairPhotoUrl: (json['repairPhotoUrl'] ??
+          json['afterRepairPhoto'] ??
+          'https://picsum.photos/300/200?random=20')
+          .toString(),
+    );
+  }
+
+  Map<String, dynamic> toApiJson(String supervisorId) {
+    return {
+      'reportId': backendId.isNotEmpty ? backendId : id.replaceFirst('#', ''),
+      'supervisorId': supervisorId,
+      'hazardType': hazardType,
+      'location': location,
+      'closingDate': closingDate,
+      'rootCause': rootCause,
+      'summaryActions': summaryActions,
+      'impactAssessment': impactAssessment,
+      'preventiveRecommendations': preventiveRecommendations,
+      'assignedWorker': assignedWorker,
+      'approvingSupervisor': approvingSupervisor,
+      'reportDate': reportDate,
+      'status': status,
+      'consumedPartsList': consumedPartsList,
+      'maintenanceReasonNotes': maintenanceReasonNotes,
+      'repairPhotoUrl': repairPhotoUrl,
+    };
+  }
+}
+
+class _IncidentReportsApiBridge {
+  static List<dynamic> _extractList(dynamic res) {
+    if (res is List) return res;
+    if (res is Map) {
+      for (final key in ['reports', 'data', 'items', 'incidentReports']) {
+        final val = res[key];
+        if (val is List) return val;
+      }
+    }
+    return const [];
+  }
+
+  static Future<List<IncidentReportData>> fetchArchive(
+      String supervisorId,
+      String fallbackSupervisor,
+      ) async {
+    try {
+      final dynamic res =
+      await ApiService.getIncidentReports(supervisorId: supervisorId);
+      final rawList = _extractList(res);
+      if (rawList.isNotEmpty) {
+        return rawList
+            .whereType()
+            .map((e) => IncidentReportData.fromApiJson(
+          Map<String, dynamic>.from(e),
+          fallbackSupervisor: fallbackSupervisor,
+        ))
+            .toList();
+      }
+    } catch (_) {
+      // fallback إلى getReports إذا لم يكن endpoint التقارير مفعلاً بعد
+    }
+
+    try {
+      final dynamic res = await ApiService.getReports();
+      final rawList = _extractList(res);
+      return rawList
+          .whereType()
+          .map((e) => IncidentReportData.fromApiJson(
+        Map<String, dynamic>.from(e),
+        fallbackSupervisor: fallbackSupervisor,
+      ))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<void> saveReport(
+      IncidentReportData data,
+      String supervisorId,
+      ) async {
+    final cleanId =
+    data.backendId.isNotEmpty ? data.backendId : data.id.replaceFirst('#', '');
+    try {
+      await ApiService.saveIncidentReport(payload: data.toApiJson(supervisorId));
+      return;
+    } catch (_) {
+      // fallback لتحديث حالة البلاغ إن لم يكن مسار الحفظ مفعلاً بعد
+    }
+
+    try {
+      await ApiService.updateReportStatus(
+        reportId: cleanId,
+        status: data.status == 'approved' ? 'Resolved' : 'In_Progress',
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> approveReport(
+      IncidentReportData data,
+      String supervisorId,
+      ) async {
+    final cleanId =
+    data.backendId.isNotEmpty ? data.backendId : data.id.replaceFirst('#', '');
+    try {
+      await ApiService.approveIncidentReport(
+        reportId: cleanId,
+        supervisorId: supervisorId,
+      );
+    } catch (_) {
+      await ApiService.updateReportStatus(
+        reportId: cleanId,
+        status: 'Resolved',
+      );
+    }
+  }
 }
 
 // الشاشة الرئيسية للمشرف مع شريط التنقل السفلي (Bottom Navigation)
 class SupervisorIncidentReportMainScreen extends StatefulWidget {
   final String userName;
+  final String? supervisorId;
   final bool isArabic;
   final int initialTabIndex;
+  final dynamic initialReport;
+  final VoidCallback? onLogout;
 
   const SupervisorIncidentReportMainScreen({
     super.key,
     required this.userName,
+    this.supervisorId,
     this.isArabic = true,
     this.initialTabIndex = 0,
+    this.initialReport,
+    this.onLogout,
   });
 
   @override
-  State<SupervisorIncidentReportMainScreen> createState() => _SupervisorIncidentReportMainScreenState();
+  State<SupervisorIncidentReportMainScreen> createState() =>
+      _SupervisorIncidentReportMainScreenState();
 }
 
-class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentReportMainScreen> {
+class _SupervisorIncidentReportMainScreenState
+    extends State<SupervisorIncidentReportMainScreen> {
   late int _currentIndex;
   late bool _isAr;
+  bool _isLoadingArchive = false;
 
-  // القائمة البرمجية المؤقتة للتقارير لغايات العرض
+  // القائمة البرمجية المؤقتة للتقارير لغايات العرض/الـ fallback
   final List<IncidentReportData> _reportsArchive = [
     IncidentReportData(
       id: '#1024',
+      backendId: '1024',
       hazardType: 'تسرب مياه غزير',
       location: 'مبنى A - الغرفة 105',
       closingDate: '2026/11/20',
       rootCause: 'تآكل في الأنابيب الرئيسية خلف الجدار',
-      summaryActions: 'إغلاق المحبس الرئيسي، استدعاء فريق الصيانة، استبدال الأنبوب التالف، وتجفيف المكان',
+      summaryActions:
+      'إغلاق المحبس الرئيسي، استدعاء فريق الصيانة، استبدال الأنبوب التالف، وتجفيف المكان',
       impactAssessment: 'تلف بسيط في الطلاء السفلي للجدار، لا توجد أضرار بشرية',
       preventiveRecommendations: 'جدولة فحص دوري لأنابيب المياه في المبنى',
       assignedWorker: 'أحمد محمود',
@@ -76,6 +272,7 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
     ),
     IncidentReportData(
       id: '#1025',
+      backendId: '1025',
       hazardType: 'انقطاع المفتاح الرئيسي للكهرباء',
       location: 'مبنى B - مختبر الحاسوب 2',
       closingDate: '2026/11/21',
@@ -90,6 +287,7 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
     ),
     IncidentReportData(
       id: '#1026',
+      backendId: '1026',
       hazardType: 'تلف في قفل مخرج الطوارئ',
       location: 'مبنى C - الجناح الغربي',
       closingDate: '2026/11/21',
@@ -104,17 +302,105 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
     ),
   ];
 
+  String get _effectiveSupervisorId =>
+      (widget.supervisorId != null && widget.supervisorId!.trim().isNotEmpty)
+          ? widget.supervisorId!.trim()
+          : '1015';
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialTabIndex;
     _isAr = widget.isArabic;
+    _hydrateInitialReport();
+    _loadArchiveFromApi();
+  }
+
+  void _hydrateInitialReport() {
+    final init = widget.initialReport;
+    if (init == null) return;
+    try {
+      final dynamic d = init;
+      final mapped = IncidentReportData(
+        id: (d.id ?? '#RPT').toString(),
+        backendId: (d.backendReportId ?? '').toString(),
+        hazardType: (_isAr ? d.titleAr : d.titleEn).toString(),
+        location: (_isAr ? d.locationAr : d.locationEn).toString(),
+        closingDate: '2026/12/19',
+        rootCause: (d.maintenanceNote ?? '').toString(),
+        summaryActions: '',
+        impactAssessment: '',
+        preventiveRecommendations: '',
+        assignedWorker: (d.assignedWorker ?? 'غير محدد').toString(),
+        approvingSupervisor: widget.userName,
+        reportDate: '2026/12/19',
+        status: d.status == 'resolved' ? 'approved' : 'draft',
+        consumedPartsList: (d.consumedParts is List<String> &&
+            (d.consumedParts as List<String>).isNotEmpty)
+            ? List<String>.from(d.consumedParts as List<String>)
+            : const ['مقبس كهربائي جداري (1)', 'مفتاح قاطع فرعي (1)'],
+        maintenanceReasonNotes: (d.maintenanceNote ??
+            'تم استبدال القطع التالفة واختبار التشغيل بنجاح')
+            .toString(),
+        repairPhotoUrl: (d.afterRepairPhoto ??
+            'https://picsum.photos/300/200?random=20')
+            .toString(),
+      );
+      _reportsArchive.insert(0, mapped);
+    } catch (_) {}
+  }
+
+  Future<void> _loadArchiveFromApi() async {
+    setState(() => _isLoadingArchive = true);
+    final remote = await _IncidentReportsApiBridge.fetchArchive(
+      _effectiveSupervisorId,
+      widget.userName,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (remote.isNotEmpty) {
+        _reportsArchive
+          ..clear()
+          ..addAll(remote);
+      }
+      _isLoadingArchive = false;
+    });
+  }
+
+  Future<void> _approveAndPersist(IncidentReportData report) async {
+    try {
+      await _IncidentReportsApiBridge.approveReport(
+        report,
+        _effectiveSupervisorId,
+      );
+      if (!mounted) return;
+      setState(() => report.status = 'approved');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t(
+            'تم اعتماد التقرير وتحديث حالته في قاعدة البيانات',
+            'Report approved and synced with database',
+          )),
+          backgroundColor: const Color(0xFF1A5D3A),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(t('تعذر مزامنة الاعتماد: $e', 'Sync failed: $e')),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
   }
 
   String t(String ar, String en) => _isAr ? ar : en;
 
   @override
   Widget build(BuildContext context) {
+    final activeReport = _reportsArchive.first;
+
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -122,45 +408,43 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
         body: IndexedStack(
           index: _currentIndex,
           children: [
-            // الشاشة 1: إنشاء التقرير
             CreateIncidentReportScreen(
-              reportData: _reportsArchive.first,
+              reportData: activeReport,
               isArabic: _isAr,
-              onReportSaved: (updatedData) {
-                setState(() {
-                  _reportsArchive[0] = updatedData;
-                });
+              onReportSaved: (updatedData) async {
+                await _IncidentReportsApiBridge.saveReport(
+                  updatedData,
+                  _effectiveSupervisorId,
+                );
+                if (!mounted) return;
+                setState(() => _reportsArchive[0] = updatedData);
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (context) => PreviewIncidentReportScreen(
                       reportData: updatedData,
                       isArabic: _isAr,
-                      onApproved: () {
-                        setState(() {
-                          updatedData.status = 'approved';
-                          _currentIndex = 2; // الانتقال لأرشيف التقارير بعد الاعتماد
-                        });
+                      onApproved: () async {
+                        await _approveAndPersist(updatedData);
+                        if (mounted) setState(() => _currentIndex = 2);
                       },
                     ),
                   ),
                 );
               },
             ),
-            // الشاشة 2: معاينة التقرير النشط مباشرة
             PreviewIncidentReportScreen(
-              reportData: _reportsArchive.first,
+              reportData: activeReport,
               isArabic: _isAr,
-              onApproved: () {
-                setState(() {
-                  _reportsArchive.first.status = 'approved';
-                  _currentIndex = 2;
-                });
+              onApproved: () async {
+                await _approveAndPersist(activeReport);
+                if (mounted) setState(() => _currentIndex = 2);
               },
             ),
-            // الشاشة 3: أرشيف التقارير
             ReportsArchiveScreen(
               archive: _reportsArchive,
+              isLoading: _isLoadingArchive,
+              onRefresh: _loadArchiveFromApi,
               isArabic: _isAr,
               onViewReport: (report) {
                 Navigator.push(
@@ -169,17 +453,12 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
                     builder: (context) => PreviewIncidentReportScreen(
                       reportData: report,
                       isArabic: _isAr,
-                      onApproved: () {
-                        setState(() {
-                          report.status = 'approved';
-                        });
-                      },
+                      onApproved: () => _approveAndPersist(report),
                     ),
                   ),
                 );
               },
             ),
-            // الشاشة 4: الملف الشخصي للمشرف
             _buildProfileTab(),
           ],
         ),
@@ -188,7 +467,7 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
             color: Colors.white,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.06),
+                color: Colors.black.withValues(alpha: 0.06),
                 blurRadius: 10,
                 offset: const Offset(0, -3),
               ),
@@ -237,8 +516,19 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
       backgroundColor: const Color(0xFFF4F7F5),
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A5D3A),
-        title: Text(t('الملف الشخصي للمشرف', 'Supervisor Profile'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text(
+          t('الملف الشخصي للمشرف', 'Supervisor Profile'),
+          style:
+          const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
         centerTitle: true,
+        actions: [
+          if (widget.onLogout != null)
+            IconButton(
+              icon: const Icon(Icons.logout_rounded, color: Colors.white),
+              onPressed: widget.onLogout,
+            ),
+        ],
       ),
       body: Center(
         child: Column(
@@ -250,9 +540,19 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
               child: Icon(Icons.person, size: 50, color: Colors.white),
             ),
             const SizedBox(height: 14),
-            Text(widget.userName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+            Text(
+              widget.userName,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1A2E22),
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(t('مشرف السلامة العامة - USHRS', 'Safety Supervisor - USHRS'), style: const TextStyle(color: Color(0xFF6B7C72))),
+            Text(
+              t('مشرف السلامة العامة - USHRS', 'Safety Supervisor - USHRS'),
+              style: const TextStyle(color: Color(0xFF6B7C72)),
+            ),
           ],
         ),
       ),
@@ -260,13 +560,10 @@ class _SupervisorIncidentReportMainScreenState extends State<SupervisorIncidentR
   }
 }
 
-// --------------------------------------------------------------------------
-// الشاشة 1: إنشاء تقرير حادث (Create Incident Report Screen)
-// --------------------------------------------------------------------------
 class CreateIncidentReportScreen extends StatefulWidget {
   final IncidentReportData reportData;
   final bool isArabic;
-  final Function(IncidentReportData) onReportSaved;
+  final Future<void> Function(IncidentReportData) onReportSaved;
 
   const CreateIncidentReportScreen({
     super.key,
@@ -276,22 +573,29 @@ class CreateIncidentReportScreen extends StatefulWidget {
   });
 
   @override
-  State<CreateIncidentReportScreen> createState() => _CreateIncidentReportScreenState();
+  State<CreateIncidentReportScreen> createState() =>
+      _CreateIncidentReportScreenState();
 }
 
-class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen> {
+class _CreateIncidentReportScreenState
+    extends State<CreateIncidentReportScreen> {
   late TextEditingController _rootCauseController;
   late TextEditingController _summaryActionsController;
   late TextEditingController _impactController;
   late TextEditingController _recommendationsController;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    _rootCauseController = TextEditingController(text: widget.reportData.rootCause);
-    _summaryActionsController = TextEditingController(text: widget.reportData.summaryActions);
-    _impactController = TextEditingController(text: widget.reportData.impactAssessment);
-    _recommendationsController = TextEditingController(text: widget.reportData.preventiveRecommendations);
+    _rootCauseController =
+        TextEditingController(text: widget.reportData.rootCause);
+    _summaryActionsController =
+        TextEditingController(text: widget.reportData.summaryActions);
+    _impactController =
+        TextEditingController(text: widget.reportData.impactAssessment);
+    _recommendationsController = TextEditingController(
+        text: widget.reportData.preventiveRecommendations);
   }
 
   @override
@@ -314,12 +618,15 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: Colors.white, size: 20),
+          onPressed: () =>
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('إنشاء تقرير حادث', 'Create Incident Report'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ),
       body: SafeArea(
@@ -328,10 +635,12 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // 1. قسم بيانات البلاغ (تعبئة تلقائية)
               Text(
                 t('بيانات البلاغ (تعبئة تلقائية)', 'Report Data (Auto-filled)'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 10),
               Container(
@@ -346,24 +655,37 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
                   children: [
                     Text(
                       '${t('رقم البلاغ:', 'Report ID:')} ${widget.reportData.id}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                      style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1A2E22)),
                     ),
                     const SizedBox(height: 6),
-                    Text('${t('نوع الخطر:', 'Hazard Type:')} ${widget.reportData.hazardType}', style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52))),
+                    Text(
+                        '${t('نوع الخطر:', 'Hazard Type:')} ${widget.reportData.hazardType}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
-                    Text('${t('الموقع:', 'Location:')} ${widget.reportData.location}', style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52))),
+                    Text(
+                        '${t('الموقع:', 'Location:')} ${widget.reportData.location}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
-                    Text('${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}', style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52))),
+                    Text(
+                        '${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                   ],
                 ),
               ),
-
               const SizedBox(height: 16),
-
-              // قسم القطع والمواد المستهلكة المرفوعة من فريق الصيانة
               Text(
-                t('القطع والمواد المستهلكة (المرفوعة من فريق الصيانة)', 'Consumed Parts & Materials (From Maintenance)'),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                t('القطع والمواد المستهلكة (المرفوعة من فريق الصيانة)',
+                    'Consumed Parts & Materials (From Maintenance)'),
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 8),
               Container(
@@ -376,80 +698,95 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ...widget.reportData.consumedPartsList.map((part) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4.0),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.check_circle_outline, size: 16, color: Color(0xFF15803D)),
-                          const SizedBox(width: 6),
-                          Text(part, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                        ],
+                    ...widget.reportData.consumedPartsList.map(
+                          (part) => Padding(
+                        padding: const EdgeInsets.only(bottom: 4.0),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.check_circle_outline,
+                                size: 16, color: Color(0xFF15803D)),
+                            const SizedBox(width: 6),
+                            Text(part,
+                                style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A2E22))),
+                          ],
+                        ),
                       ),
-                    )),
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       '${t('ملاحظات وسيناريو الاستخدام من الصيانة:', 'Maintenance notes:')} ${widget.reportData.maintenanceReasonNotes}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
+                      style: const TextStyle(
+                          fontSize: 12, color: Color(0xFF6B7C72)),
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: 20),
-
-              // 2. قسم تفاصيل تقرير الحادث (الحقول التفصيلية)
               Text(
                 t('تفاصيل تقرير الحادث', 'Incident Report Details'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
-
               const SizedBox(height: 12),
-
               _buildFieldLabel(t('السبب الجذر للحادث', 'Root Cause of Incident')),
               const SizedBox(height: 6),
-              _buildMultilineInput(_rootCauseController, t('أدخل السبب الجذري...', 'Enter root cause...')),
-
+              _buildMultilineInput(_rootCauseController,
+                  t('أدخل السبب الجذري...', 'Enter root cause...')),
               const SizedBox(height: 14),
-
-              _buildFieldLabel(t('ملخص الإجراءات المتخذة', 'Summary of Actions Taken')),
+              _buildFieldLabel(
+                  t('ملخص الإجراءات المتخذة', 'Summary of Actions Taken')),
               const SizedBox(height: 6),
-              _buildMultilineInput(_summaryActionsController, t('أدخل الإجراءات المتخذة...', 'Enter actions taken...')),
-
+              _buildMultilineInput(_summaryActionsController,
+                  t('أدخل الإجراءات المتخذة...', 'Enter actions taken...')),
               const SizedBox(height: 14),
-
-              _buildFieldLabel(t('تقييم الأثر والضرر', 'Impact & Damage Assessment')),
+              _buildFieldLabel(
+                  t('تقييم الأثر والضرر', 'Impact & Damage Assessment')),
               const SizedBox(height: 6),
-              _buildMultilineInput(_impactController, t('أدخل تقييم الضرر والأثر...', 'Enter impact assessment...')),
-
+              _buildMultilineInput(_impactController,
+                  t('أدخل تقييم الضرر والأثر...', 'Enter impact assessment...')),
               const SizedBox(height: 14),
-
-              _buildFieldLabel(t('التوصيات الوقائية', 'Preventive Recommendations')),
+              _buildFieldLabel(
+                  t('التوصيات الوقائية', 'Preventive Recommendations')),
               const SizedBox(height: 6),
-              _buildMultilineInput(_recommendationsController, t('أدخل التوصيات لتفادي التكرار...', 'Enter recommendations...')),
-
+              _buildMultilineInput(_recommendationsController,
+                  t('أدخل التوصيات لتفادي التكرار...', 'Enter recommendations...')),
               const SizedBox(height: 24),
-
-              // زر الحفظ والمعاينة
               SizedBox(
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: () {
+                  onPressed: _isSaving
+                      ? null
+                      : () async {
+                    setState(() => _isSaving = true);
                     final updated = widget.reportData;
                     updated.rootCause = _rootCauseController.text.trim();
-                    updated.summaryActions = _summaryActionsController.text.trim();
-                    updated.impactAssessment = _impactController.text.trim();
-                    updated.preventiveRecommendations = _recommendationsController.text.trim();
-                    widget.onReportSaved(updated);
+                    updated.summaryActions =
+                        _summaryActionsController.text.trim();
+                    updated.impactAssessment =
+                        _impactController.text.trim();
+                    updated.preventiveRecommendations =
+                        _recommendationsController.text.trim();
+                    await widget.onReportSaved(updated);
+                    if (mounted) setState(() => _isSaving = false);
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
                     elevation: 1,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: Text(
+                  child: _isSaving
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : Text(
                     t('حفظ ومعاينة التقرير', 'Save & Preview Report'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -464,7 +801,10 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
   Widget _buildFieldLabel(String label) {
     return Text(
       label,
-      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+      style: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.bold,
+          color: Color(0xFF1A2E22)),
     );
   }
 
@@ -492,9 +832,6 @@ class _CreateIncidentReportScreenState extends State<CreateIncidentReportScreen>
   }
 }
 
-// --------------------------------------------------------------------------
-// الشاشة 2: معاينة التقرير الرسمي (Preview Incident Report Screen)
-// --------------------------------------------------------------------------
 class PreviewIncidentReportScreen extends StatelessWidget {
   final IncidentReportData reportData;
   final bool isArabic;
@@ -525,112 +862,43 @@ class PreviewIncidentReportScreen extends StatelessWidget {
             children: [
               Text(
                 t('تصدير التقرير الرسمي', 'Export Official Report'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                t('اختر الوسيلة المناسبة لإصدار وتصدير التقرير:', 'Select export option:'),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
+                style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 20),
-
-              // خيار PDF
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0xFFFEE2E2), borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.picture_as_pdf_rounded, color: Color(0xFFDC2626)),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(10)),
+                  child: const Icon(Icons.picture_as_pdf_rounded,
+                      color: Color(0xFFDC2626)),
                 ),
-                title: Text(t('تصدير كـ ملف PDF رقمي', 'Export as PDF File'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(t('تنزيل التقرير بصيغة PDF معتمدة', 'Download signed PDF document')),
+                title: Text(t('تصدير كـ ملف PDF رقمي', 'Export as PDF File'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 onTap: () {
                   Navigator.pop(ctx);
                   onApproved();
-                  _showSuccessDialog(context, t('تم تصدير ملف PDF بنجاح وحفظه في الجهاز', 'PDF exported and saved successfully'));
                 },
               ),
-
-              const Divider(height: 16),
-
-              // خيار طباعة ورقية
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0xFFE0E7FF), borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.print_rounded, color: Color(0xFF4338CA)),
+                  decoration: BoxDecoration(
+                      color: const Color(0xFFE0E7FF),
+                      borderRadius: BorderRadius.circular(10)),
+                  child:
+                  const Icon(Icons.print_rounded, color: Color(0xFF4338CA)),
                 ),
-                title: Text(t('طباعة ورقية مباشرة', 'Direct Print'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(t('إرسال التقرير لطابعة الجامعة الرسمية', 'Send report to university printer')),
+                title: Text(t('طباعة ورقية مباشرة', 'Direct Print'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
                 onTap: () {
                   Navigator.pop(ctx);
                   onApproved();
-                  _showSuccessDialog(context, t('جاري إرسال التقرير للطابعة الرسمية...', 'Sending report to official printer...'));
                 },
-              ),
-
-              const Divider(height: 16),
-
-              // خيار مشاركة البريد
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0xFFDCFCE7), borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.share_rounded, color: Color(0xFF15803D)),
-                ),
-                title: Text(t('مشاركة عبر البريد الإلكتروني', 'Share via Email'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(t('إرسال النسخة لإدارة السلامة العليا', 'Send copy to Higher Safety Management')),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  onApproved();
-                  _showSuccessDialog(context, t('تم مشاركة التقرير مع إدارة السلامة العامة', 'Report shared with Safety Management'));
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showSuccessDialog(BuildContext context, String message) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
-                child: const Icon(Icons.check_circle_rounded, color: Color(0xFF15803D), size: 46),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                t('تمت العملية بنجاح!', 'Operation Successful!'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A5D3A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: Text(t('حسناً', 'OK'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                ),
               ),
             ],
           ),
@@ -648,12 +916,15 @@ class PreviewIncidentReportScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: Colors.white, size: 20),
+          onPressed: () =>
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('معاينة التقرير', 'Preview Report'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ),
       body: SafeArea(
@@ -667,189 +938,48 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
                     border: Border.all(color: const Color(0xFFE5ECE8)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // ترويسة التقرير الرسمية
                       Center(
-                        child: Column(
-                          children: [
-                            Text(
-                              t('تقرير حادث رسمي - نظام USHRS', 'Official Incident Report - USHRS'),
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-                            ),
-                            const SizedBox(height: 8),
-                            const Divider(thickness: 1.2, color: Color(0xFFCBD5CE)),
-                          ],
+                        child: Text(
+                          t('تقرير حادث رسمي - نظام USHRS',
+                              'Official Incident Report - USHRS'),
+                          style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1A2E22)),
                         ),
                       ),
-
-                      const SizedBox(height: 12),
-
-                      // بيانات البلاغ الأساسية
-                      _docRow(t('رقم البلاغ:', 'Report ID:'), reportData.id, isBold: true),
+                      const Divider(height: 24),
+                      _docRow(t('رقم البلاغ:', 'Report ID:'), reportData.id,
+                          isBold: true),
                       const SizedBox(height: 6),
-                      _docRow(t('نوع الخطر:', 'Hazard Type:'), reportData.hazardType),
+                      _docRow(
+                          t('نوع الخطر:', 'Hazard Type:'), reportData.hazardType),
                       const SizedBox(height: 6),
                       _docRow(t('الموقع:', 'Location:'), reportData.location),
                       const SizedBox(height: 6),
-                      _docRow(t('تاريخ الإغلاق:', 'Closing Date:'), reportData.closingDate),
-
+                      _docRow(t('تاريخ الإغلاق:', 'Closing Date:'),
+                          reportData.closingDate),
                       const SizedBox(height: 16),
-                      const Divider(height: 1, color: Color(0xFFE5ECE8)),
-                      const SizedBox(height: 14),
-
-                      // السبب الجذري
-                      Text(t('السبب الجذري', 'Root Cause'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                      const SizedBox(height: 4),
-                      Text(reportData.rootCause, style: const TextStyle(fontSize: 13, color: Color(0xFF4A5D52), height: 1.4)),
-
+                      Text(t('السبب الجذري', 'Root Cause'),
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text(reportData.rootCause),
                       const SizedBox(height: 16),
-
-                      // قسم الوثائق المرئية (الصور)
-                      Text(t('الوثائق المرئية', 'Visual Documentation'), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                      const SizedBox(height: 10),
-
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text(t('قبل الإصلاح', 'Before Repair'), style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72))),
-                                const SizedBox(height: 6),
-                                Container(
-                                  height: 100,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE5ECE8),
-                                    borderRadius: BorderRadius.circular(10),
-                                    image: const DecorationImage(
-                                      image: NetworkImage('https://picsum.photos/300/200?random=10'),
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              children: [
-                                Text(t('بعد الإصلاح', 'After Repair'), style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72))),
-                                const SizedBox(height: 6),
-                                Container(
-                                  height: 100,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE5ECE8),
-                                    borderRadius: BorderRadius.circular(10),
-                                    image: const DecorationImage(
-                                      image: NetworkImage('https://picsum.photos/300/200?random=20'),
-                                      fit: BoxFit.cover,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // قسم القطع والمواد المستهلكة الموثقة المرفوعة للمشرف
                       Text(
-                        t('القطع والمواد المستهلكة الموثقة (فريق الصيانة)', 'Documented Consumed Materials (Maintenance)'),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                        t('القطع والمواد المستهلكة الموثقة',
+                            'Documented Consumed Materials'),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF4F7F5),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFE5ECE8)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ...reportData.consumedPartsList.map((part) => Padding(
-                              padding: const EdgeInsets.only(bottom: 4.0),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text('• $part', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFDCFCE7),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(t('مطابق', 'Matched'), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF15803D))),
-                                  ),
-                                ],
-                              ),
-                            )),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${t('سبب وملاحظة الاستخدام:', 'Reason for use:')} ${reportData.maintenanceReasonNotes}',
-                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72)),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-                      const Divider(height: 1, color: Color(0xFFE5ECE8)),
-                      const SizedBox(height: 14),
-
-                      // قسم الفني والمشرف والتوقيع
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(t('الفني المسؤول:', 'Assigned Tech:'), style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72))),
-                              Text(reportData.assignedWorker, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                              const SizedBox(height: 10),
-                              Text(t('المشرف المعتمد:', 'Approving Supervisor:'), style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72))),
-                              Text(reportData.approvingSupervisor, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                            ],
-                          ),
-                          Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFDCFCE7),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.check_rounded, color: Color(0xFF15803D), size: 24),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(t('توقيع اعتماد', 'Approved Signature'), style: const TextStyle(fontSize: 11, color: Color(0xFF6B7C72))),
-                              Text(reportData.approvingSupervisor, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF1A5D3A))),
-                            ],
-                          ),
-                        ],
-                      ),
+                      ...reportData.consumedPartsList.map((p) => Text('• $p')),
                     ],
                   ),
                 ),
               ),
             ),
-
-            // زر الاعتماد والتصدير
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: SizedBox(
@@ -860,12 +990,14 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 22),
                   label: Text(
                     t('اعتماد وتصدير PDF', 'Approve & Export PDF'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                 ),
               ),
@@ -879,7 +1011,8 @@ class PreviewIncidentReportScreen extends StatelessWidget {
   Widget _docRow(String label, String val, {bool isBold = false}) {
     return Row(
       children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72))),
+        Text(label,
+            style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72))),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -896,17 +1029,18 @@ class PreviewIncidentReportScreen extends StatelessWidget {
   }
 }
 
-// --------------------------------------------------------------------------
-// الشاشة 3: أرشيف التقارير (Reports Archive Screen)
-// --------------------------------------------------------------------------
 class ReportsArchiveScreen extends StatefulWidget {
   final List<IncidentReportData> archive;
+  final bool isLoading;
+  final Future<void> Function() onRefresh;
   final bool isArabic;
   final Function(IncidentReportData) onViewReport;
 
   const ReportsArchiveScreen({
     super.key,
     required this.archive,
+    required this.isLoading,
+    required this.onRefresh,
     required this.isArabic,
     required this.onViewReport,
   });
@@ -917,7 +1051,6 @@ class ReportsArchiveScreen extends StatefulWidget {
 
 class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
   final TextEditingController _searchController = TextEditingController();
-  final String _filterStatus = 'all';
 
   @override
   void dispose() {
@@ -927,27 +1060,17 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
 
-  List<IncidentReportData> get _filteredList {
-    List<IncidentReportData> list = widget.archive;
-    String q = _searchController.text.trim().toLowerCase();
-
-    if (q.isNotEmpty) {
-      list = list.where((r) =>
-      r.hazardType.toLowerCase().contains(q) ||
-          r.location.toLowerCase().contains(q) ||
-          r.id.toLowerCase().contains(q)).toList();
-    }
-
-    if (_filterStatus != 'all') {
-      list = list.where((r) => r.status == _filterStatus).toList();
-    }
-
-    return list;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final list = _filteredList;
+    final q = _searchController.text.trim().toLowerCase();
+    final list = q.isEmpty
+        ? widget.archive
+        : widget.archive
+        .where((r) =>
+    r.hazardType.toLowerCase().contains(q) ||
+        r.location.toLowerCase().contains(q) ||
+        r.id.toLowerCase().contains(q))
+        .toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
@@ -956,146 +1079,145 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: Colors.white, size: 20),
+          onPressed: () =>
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('أرشيف التقارير', 'Reports Archive'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+            onPressed: widget.onRefresh,
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            // حقل البحث
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: TextField(
                 controller: _searchController,
-                onChanged: (val) => setState(() {}),
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: t('البحث في التقارير...', 'Search reports...'),
-                  hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF9CA3AF)),
-                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF1A5D3A)),
+                  prefixIcon: const Icon(Icons.search_rounded,
+                      color: Color(0xFF1A5D3A)),
                   filled: true,
                   fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  enabledBorder: OutlineInputBorder(
+                  border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: const BorderSide(color: Color(0xFFE5ECE8)),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: const BorderSide(color: Color(0xFF1A5D3A), width: 1.5),
                   ),
                 ),
               ),
             ),
-
-            // قائمة التقارير بالأرشيف
             Expanded(
-              child: list.isEmpty
-                  ? Center(
-                child: Text(
-                  t('لا توجد تقارير في الأرشيف حالياً', 'No reports found in archive'),
-                  style: const TextStyle(color: Color(0xFF6B7C72), fontSize: 14),
+              child: RefreshIndicator(
+                onRefresh: widget.onRefresh,
+                color: const Color(0xFF1A5D3A),
+                child: widget.isLoading
+                    ? const Center(
+                    child: CircularProgressIndicator(
+                        color: Color(0xFF1A5D3A)))
+                    : list.isEmpty
+                    ? Center(
+                  child: Text(
+                    t('لا توجد تقارير في الأرشيف حالياً',
+                        'No reports found in archive'),
+                    style: const TextStyle(color: Color(0xFF6B7C72)),
+                  ),
+                )
+                    : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: list.length,
+                  itemBuilder: (context, index) {
+                    final item = list[index];
+                    final isApproved = item.status == 'approved';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: const Color(0xFFE5ECE8)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${item.hazardType} - ${item.location.split('-').first.trim()}',
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isApproved
+                                      ? const Color(0xFFDCFCE7)
+                                      : const Color(0xFFFEF3C7),
+                                  borderRadius:
+                                  BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  isApproved
+                                      ? t('معتمد', 'Approved')
+                                      : t('مسودة', 'Draft'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: isApproved
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${t('تاريخ التقرير:', 'Report Date:')} ${item.reportDate}',
+                            style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF6B7C72)),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 40,
+                            child: ElevatedButton(
+                              onPressed: () =>
+                                  widget.onViewReport(item),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                const Color(0xFFE3ECE6),
+                                foregroundColor:
+                                const Color(0xFF1A5D3A),
+                                elevation: 0,
+                              ),
+                              child:
+                              Text(t('عرض التقرير', 'View Report')),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-              )
-                  : ListView.builder(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: list.length,
-                itemBuilder: (context, index) {
-                  final item = list[index];
-                  final bool isApproved = item.status == 'approved';
-
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE5ECE8)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '${item.hazardType} - ${item.location.split('-').first.trim()}',
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: isApproved ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Text(
-                                isApproved ? t('معتمد', 'Approved') : t('مسودة', 'Draft'),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: isApproved ? const Color(0xFF15803D) : const Color(0xFFB45309),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${t('تاريخ التقرير:', 'Report Date:')} ${item.reportDate}',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF6B7C72)),
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: 40,
-                                child: ElevatedButton(
-                                  onPressed: () => widget.onViewReport(item),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFE3ECE6),
-                                    foregroundColor: const Color(0xFF1A5D3A),
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                  child: Text(
-                                    t('عرض التقرير', 'View Report'),
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              height: 40,
-                              width: 44,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF4F7F5),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: const Color(0xFFE5ECE8)),
-                              ),
-                              child: IconButton(
-                                icon: const Icon(Icons.send_rounded, size: 18, color: Color(0xFF1A5D3A)),
-                                onPressed: () => widget.onViewReport(item),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  );
-                },
               ),
             ),
           ],
