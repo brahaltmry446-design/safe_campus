@@ -1,14 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
-
 const { randomUUID } = require('crypto');
 const { Prisma } = require('@prisma/client');
+const { z } = require('zod');
 const { authorizeRoles } = require('../middleware/roleMiddleware');
 
-
 // ==========================================
-// Helper Functions
+// Helpers
 // ==========================================
 
 function routeError(status, message) {
@@ -32,19 +31,13 @@ function handleError(res, error, message) {
 
     console.error(message, error.name);
 
-    return res.status(500).json({
-        message,
-    });
+    return res.status(500).json({ message });
 }
 
 async function getTechnicianTeam(db, employeeId) {
     const technician = await db.tECHNICIAN.findUnique({
-        where: {
-            EmployeeID: employeeId,
-        },
-        select: {
-            TeamID: true,
-        },
+        where: { EmployeeID: employeeId },
+        select: { TeamID: true },
     });
 
     if (!technician) {
@@ -55,9 +48,7 @@ async function getTechnicianTeam(db, employeeId) {
 }
 
 async function verifyTaskAccess(db, user, task) {
-    if (user.role === 'supervisor') {
-        return;
-    }
+    if (user.role === 'supervisor') return;
 
     if (user.role !== 'technician') {
         throw routeError(403, 'Access denied');
@@ -66,7 +57,10 @@ async function verifyTaskAccess(db, user, task) {
     const teamId = await getTechnicianTeam(db, user.id);
 
     if (task.technician.TeamID !== teamId) {
-        throw routeError(403, 'Access denied to this maintenance task');
+        throw routeError(
+            403,
+            'Access denied to this maintenance task'
+        );
     }
 }
 
@@ -87,7 +81,6 @@ const taskInclude = {
             },
         },
     },
-
     technician: {
         select: {
             EmployeeID: true,
@@ -97,19 +90,151 @@ const taskInclude = {
             team: true,
         },
     },
-
     supervisor: {
         select: {
             SupervisorID: true,
             FullName: true,
         },
     },
-
     consumedParts: true,
     taskPhotos: true,
     inspections: true,
 };
 
+// ==========================================
+// Zod Validation
+// ==========================================
+
+const idSchema = z.string().trim().min(1).max(100);
+
+const notesSchema = z.string()
+    .trim()
+    .max(5000)
+    .optional();
+
+const taskIdParamsSchema = z.object({
+    taskId: idSchema,
+}).strict();
+
+const listTasksSchema = z.object({
+    employeeId: idSchema.optional(),
+    supervisorId: idSchema.optional(),
+    reportId: idSchema.optional(),
+    status: z.enum([
+        'Assigned',
+        'In Progress',
+        'Reassigned',
+        'Completed',
+        'Verified',
+    ]).optional(),
+}).strict();
+
+const assignTaskSchema = z.object({
+    reportId: idSchema,
+    employeeId: idSchema,
+    deadline: z.string()
+        .trim()
+        .min(1)
+        .max(100)
+        .refine(
+            value => !Number.isNaN(new Date(value).getTime()),
+            { message: 'Invalid deadline date format' }
+        ),
+    maintenanceNotes: notesSchema,
+}).strict();
+
+const quantitySchema = z.union([
+    z.number().int().positive().safe(),
+    z.string()
+        .regex(/^[1-9]\d*$/)
+        .transform(Number)
+        .pipe(z.number().int().positive().safe()),
+]);
+
+const consumedPartSchema = z.object({
+    partName: z.string().trim().min(1).max(200),
+    quantity: quantitySchema,
+}).strict();
+
+const completeTaskSchema = z.object({
+    taskStatus: z.enum([
+        'In Progress',
+        'Completed',
+    ]).optional(),
+
+    noPartsUsed: z.boolean().optional(),
+
+    maintenanceNotes: notesSchema,
+
+    consumedParts: z.array(
+        consumedPartSchema
+    ).max(100).optional(),
+
+    photoUrls: z.array(
+        z.string().trim().min(1).max(2048)
+    ).max(20).optional(),
+}).strict();
+
+const inspectTaskSchema = z.object({
+    isSiteSafe: z.boolean(),
+    isFullyRepaired: z.boolean(),
+    noRemainingHazards: z.boolean(),
+    photosMatch: z.boolean(),
+    partsVerified: z.boolean(),
+
+    finalDecision: z.enum([
+        'Approved',
+        'Rejected',
+    ]),
+
+    rejectionNotes: notesSchema,
+}).strict().superRefine((data, ctx) => {
+    const checks = [
+        data.isSiteSafe,
+        data.isFullyRepaired,
+        data.noRemainingHazards,
+        data.photosMatch,
+        data.partsVerified,
+    ];
+
+    if (
+        data.finalDecision === 'Approved' &&
+        !checks.every(Boolean)
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['finalDecision'],
+            message: 'All inspection checks must pass before approval',
+        });
+    }
+
+    if (
+        data.finalDecision === 'Rejected' &&
+        !data.rejectionNotes?.trim()
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['rejectionNotes'],
+            message: 'Rejection notes are required',
+        });
+    }
+});
+
+function parseInput(schema, value) {
+    const result = schema.safeParse(value);
+
+    if (result.success) {
+        return result.data;
+    }
+
+    throw routeError(
+        400,
+        'Invalid request data: ' +
+        result.error.issues.map(issue =>
+            `${issue.path.join('.') || 'request'}: ${issue.message}`
+        ).join('; ')
+    );
+}
 
 // ==========================================
 // 1. Get Maintenance Tasks
@@ -125,7 +250,7 @@ router.get(
                 supervisorId,
                 reportId,
                 status,
-            } = req.query;
+            } = parseInput(listTasksSchema, req.query);
 
             const where = {};
 
@@ -141,22 +266,22 @@ router.get(
             }
 
             if (employeeId) {
-                where.EmployeeID = String(employeeId);
+                where.EmployeeID = employeeId;
             }
 
             if (
                 supervisorId &&
                 req.user.role === 'supervisor'
             ) {
-                where.SupervisorID = String(supervisorId);
+                where.SupervisorID = supervisorId;
             }
 
             if (reportId) {
-                where.ReportID = String(reportId);
+                where.ReportID = reportId;
             }
 
             if (status) {
-                where.TaskStatus = String(status);
+                where.TaskStatus = status;
             }
 
             const tasks = await prisma.mAINTENANCE_TASK.findMany({
@@ -179,7 +304,6 @@ router.get(
     }
 );
 
-
 // ==========================================
 // 2. Assign Maintenance Task
 // Supervisor Only
@@ -195,26 +319,12 @@ router.post(
                 employeeId,
                 deadline,
                 maintenanceNotes,
-            } = req.body;
-
-            if (!reportId || !employeeId || !deadline) {
-                return res.status(400).json({
-                    message:
-                        'reportId, employeeId and deadline are required',
-                });
-            }
+            } = parseInput(assignTaskSchema, req.body);
 
             const parsedDeadline = new Date(deadline);
 
-            if (Number.isNaN(parsedDeadline.getTime())) {
-                return res.status(400).json({
-                    message: 'Invalid deadline date format',
-                });
-            }
-
             const result = await prisma.$transaction(
                 async (tx) => {
-
                     const supervisor =
                         await tx.sUPERVISOR.findUnique({
                             where: {
@@ -235,7 +345,7 @@ router.post(
                     const technician =
                         await tx.tECHNICIAN.findUnique({
                             where: {
-                                EmployeeID: String(employeeId),
+                                EmployeeID: employeeId,
                             },
                             select: {
                                 EmployeeID: true,
@@ -252,7 +362,7 @@ router.post(
                     const report =
                         await tx.hAZARD_REPORT.findUnique({
                             where: {
-                                ReportID: String(reportId),
+                                ReportID: reportId,
                             },
                         });
 
@@ -266,8 +376,7 @@ router.post(
                     const existingTask =
                         await tx.mAINTENANCE_TASK.findFirst({
                             where: {
-                                ReportID: String(reportId),
-
+                                ReportID: reportId,
                                 TaskStatus: {
                                     in: [
                                         'Assigned',
@@ -277,7 +386,6 @@ router.post(
                                     ],
                                 },
                             },
-
                             include: taskInclude,
                         });
 
@@ -299,33 +407,24 @@ router.post(
                         await tx.mAINTENANCE_TASK.create({
                             data: {
                                 TaskID: `TSK-${randomUUID()}`,
-
-                                ReportID: String(reportId),
-
-                                EmployeeID: String(employeeId),
-
+                                ReportID: reportId,
+                                EmployeeID: employeeId,
                                 SupervisorID: req.user.id,
-
                                 TaskStatus: 'Assigned',
-
                                 MaintenanceNotes:
                                     maintenanceNotes || null,
-
                                 Deadline: parsedDeadline,
                             },
-
                             include: taskInclude,
                         });
 
                     if (report.CurrentStatus !== 'In Progress') {
                         await tx.hAZARD_REPORT.update({
                             where: {
-                                ReportID: String(reportId),
+                                ReportID: reportId,
                             },
-
                             data: {
                                 CurrentStatus: 'In Progress',
-
                                 statusHistory: {
                                     create: {
                                         StatusName: 'In Progress',
@@ -349,7 +448,6 @@ router.post(
                     message: result.alreadyExists
                         ? 'An active maintenance task already exists'
                         : 'Maintenance task assigned successfully',
-
                     task: result.task,
                 });
 
@@ -363,7 +461,6 @@ router.post(
     }
 );
 
-
 // ==========================================
 // 3. Update or Complete Maintenance Task
 // Technician Team or Supervisor
@@ -374,7 +471,10 @@ router.patch(
     authorizeRoles('technician', 'supervisor'),
     async (req, res) => {
         try {
-            const { taskId } = req.params;
+            const { taskId } = parseInput(
+                taskIdParamsSchema,
+                req.params
+            );
 
             const {
                 taskStatus,
@@ -382,86 +482,19 @@ router.patch(
                 maintenanceNotes,
                 consumedParts,
                 photoUrls,
-            } = req.body;
+            } = parseInput(completeTaskSchema, req.body);
 
             const finalStatus = taskStatus || 'Completed';
-
-            const allowedStatuses = [
-                'In Progress',
-                'Completed',
-            ];
-
-            if (!allowedStatuses.includes(finalStatus)) {
-                return res.status(400).json({
-                    message: 'Invalid maintenance task status',
-                });
-            }
-
-            if (
-                noPartsUsed !== undefined &&
-                typeof noPartsUsed !== 'boolean'
-            ) {
-                return res.status(400).json({
-                    message: 'noPartsUsed must be a boolean',
-                });
-            }
-
-            if (
-                consumedParts !== undefined &&
-                !Array.isArray(consumedParts)
-            ) {
-                return res.status(400).json({
-                    message: 'consumedParts must be an array',
-                });
-            }
-
-            if (
-                photoUrls !== undefined &&
-                !Array.isArray(photoUrls)
-            ) {
-                return res.status(400).json({
-                    message: 'photoUrls must be an array',
-                });
-            }
-
             const parts = consumedParts || [];
             const photos = photoUrls || [];
 
-            for (const part of parts) {
-                if (
-                    !part ||
-                    typeof part.partName !== 'string' ||
-                    !part.partName.trim() ||
-                    !Number.isSafeInteger(Number(part.quantity)) ||
-                    Number(part.quantity) <= 0
-                ) {
-                    return res.status(400).json({
-                        message: 'Invalid spare part information',
-                    });
-                }
-            }
-
-            if (
-                photos.some(
-                    (url) =>
-                        typeof url !== 'string' ||
-                        !url.trim()
-                )
-            ) {
-                return res.status(400).json({
-                    message: 'Invalid photo URL',
-                });
-            }
-
             const updatedTask = await prisma.$transaction(
                 async (tx) => {
-
                     const existingTask =
                         await tx.mAINTENANCE_TASK.findUnique({
                             where: {
-                                TaskID: String(taskId),
+                                TaskID: taskId,
                             },
-
                             include: {
                                 report: true,
                                 technician: {
@@ -480,7 +513,6 @@ router.patch(
                         );
                     }
 
-                    // Verify team ownership
                     await verifyTaskAccess(
                         tx,
                         req.user,
@@ -528,20 +560,20 @@ router.patch(
                     ) {
                         throw routeError(
                             400,
-                            'Record used parts or confirm no parts were used'
+                            'Specify consumed parts or confirm no parts were used'
                         );
                     }
 
                     const task =
                         await tx.mAINTENANCE_TASK.update({
                             where: {
-                                TaskID: String(taskId),
+                                TaskID: taskId,
                             },
-
                             data: {
                                 TaskStatus: finalStatus,
 
-                                NoPartsUsed: effectiveNoPartsUsed,
+                                NoPartsUsed:
+                                    effectiveNoPartsUsed,
 
                                 MaintenanceNotes:
                                     maintenanceNotes ??
@@ -556,13 +588,9 @@ router.patch(
                                     ? {
                                         consumedParts: {
                                             create: parts.map(
-                                                (part) => ({
-                                                    PartName:
-                                                        part.partName.trim(),
-
-                                                    Quantity:
-                                                        Number(part.quantity),
-
+                                                part => ({
+                                                    PartName: part.partName,
+                                                    Quantity: part.quantity,
                                                     VerificationStatus:
                                                         'Pending',
                                                 })
@@ -575,7 +603,7 @@ router.patch(
                                     ? {
                                         taskPhotos: {
                                             create: photos.map(
-                                                (url) => ({
+                                                url => ({
                                                     ImageURL: url,
                                                 })
                                             ),
@@ -583,18 +611,15 @@ router.patch(
                                     }
                                     : {}),
                             },
-
                             include: taskInclude,
                         });
 
                     if (finalStatus === 'Completed') {
-
                         await tx.tECHNICIAN.update({
                             where: {
                                 EmployeeID:
                                     existingTask.EmployeeID,
                             },
-
                             data: {
                                 CompletedTasksCount: {
                                     increment: 1,
@@ -616,10 +641,8 @@ router.patch(
                             where: {
                                 ReportID: existingTask.ReportID,
                             },
-
                             data: {
                                 CurrentStatus: nextReportStatus,
-
                                 statusHistory: {
                                     create: {
                                         StatusName: nextReportStatus,
@@ -649,7 +672,6 @@ router.patch(
     }
 );
 
-
 // ==========================================
 // 4. Inspect Completed Maintenance Task
 // Supervisor Only
@@ -660,7 +682,10 @@ router.post(
     authorizeRoles('supervisor'),
     async (req, res) => {
         try {
-            const { taskId } = req.params;
+            const { taskId } = parseInput(
+                taskIdParamsSchema,
+                req.params
+            );
 
             const {
                 isSiteSafe,
@@ -670,72 +695,18 @@ router.post(
                 partsVerified,
                 finalDecision,
                 rejectionNotes,
-            } = req.body;
+            } = parseInput(inspectTaskSchema, req.body);
 
-            const allowedDecisions = [
-                'Approved',
-                'Rejected',
-            ];
-
-            if (!allowedDecisions.includes(finalDecision)) {
-                return res.status(400).json({
-                    message: 'Invalid inspection decision',
-                });
-            }
-
-            const inspectionChecks = [
-                isSiteSafe,
-                isFullyRepaired,
-                noRemainingHazards,
-                photosMatch,
-                partsVerified,
-            ];
-
-            if (
-                inspectionChecks.some(
-                    (value) => typeof value !== 'boolean'
-                )
-            ) {
-                return res.status(400).json({
-                    message: 'All inspection checks must be boolean',
-                });
-            }
-
-            const isApproved = finalDecision === 'Approved';
-
-            if (
-                isApproved &&
-                !inspectionChecks.every(
-                    (value) => value === true
-                )
-            ) {
-                return res.status(400).json({
-                    message:
-                        'All inspection checks must pass before approval',
-                });
-            }
-
-            if (
-                !isApproved &&
-                (
-                    typeof rejectionNotes !== 'string' ||
-                    !rejectionNotes.trim()
-                )
-            ) {
-                return res.status(400).json({
-                    message: 'Rejection notes are required',
-                });
-            }
+            const isApproved =
+                finalDecision === 'Approved';
 
             const inspection = await prisma.$transaction(
                 async (tx) => {
-
                     const supervisor =
                         await tx.sUPERVISOR.findUnique({
                             where: {
                                 SupervisorID: req.user.id,
                             },
-
                             select: {
                                 SupervisorID: true,
                             },
@@ -751,9 +722,8 @@ router.post(
                     const task =
                         await tx.mAINTENANCE_TASK.findUnique({
                             where: {
-                                TaskID: String(taskId),
+                                TaskID: taskId,
                             },
-
                             include: {
                                 report: true,
                             },
@@ -776,35 +746,25 @@ router.post(
                     const createdInspection =
                         await tx.iNSPECTION.create({
                             data: {
-                                TaskID: String(taskId),
-
+                                TaskID: taskId,
                                 SupervisorID: req.user.id,
-
                                 IsSiteSafe: isSiteSafe,
-
                                 IsFullyRepaired: isFullyRepaired,
-
                                 NoRemainingHazards:
                                     noRemainingHazards,
-
                                 PhotosMatch: photosMatch,
-
                                 PartsVerified: partsVerified,
-
                                 FinalDecision: finalDecision,
-
                                 RejectionNotes: isApproved
                                     ? null
                                     : rejectionNotes.trim(),
                             },
                         });
 
-                    // Verify consumed spare parts
                     await tx.cONSUMED_PART.updateMany({
                         where: {
-                            TaskID: String(taskId),
+                            TaskID: taskId,
                         },
-
                         data: {
                             VerificationStatus: partsVerified
                                 ? 'Verified'
@@ -822,12 +782,10 @@ router.post(
 
                     await tx.mAINTENANCE_TASK.update({
                         where: {
-                            TaskID: String(taskId),
+                            TaskID: taskId,
                         },
-
                         data: {
                             TaskStatus: nextTaskStatus,
-
                             ...(!isApproved
                                 ? { CompletionDate: null }
                                 : {}),
@@ -838,12 +796,10 @@ router.post(
                         await tx.tECHNICIAN.updateMany({
                             where: {
                                 EmployeeID: task.EmployeeID,
-
                                 CompletedTasksCount: {
                                     gt: 0,
                                 },
                             },
-
                             data: {
                                 CompletedTasksCount: {
                                     decrement: 1,
@@ -860,10 +816,8 @@ router.post(
                             where: {
                                 ReportID: task.ReportID,
                             },
-
                             data: {
                                 CurrentStatus: nextReportStatus,
-
                                 statusHistory: {
                                     create: {
                                         StatusName: nextReportStatus,

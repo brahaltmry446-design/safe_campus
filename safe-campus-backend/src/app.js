@@ -13,28 +13,83 @@ const operationsRoutes = require('./routes/operationsRoutes');
 
 const app = express();
 
+
+// ==========================================
 // Security Middleware
+// ==========================================
+
+// Hide Express information
 app.disable('x-powered-by');
 
+// Security HTTP headers
 app.use(helmet());
-app.use(cors());
-app.use(express.json({ limit: '2mb' }));
 
+
+// ==========================================
+// CORS Configuration
+// ==========================================
+
+const allowedOrigins = (
+    process.env.CORS_ORIGINS || ''
+)
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
+app.use(cors({
+    origin(origin, callback) {
+
+        // Allow requests without an Origin header
+        // (e.g. native Flutter apps and PowerShell)
+        if (!origin) {
+            return callback(null, true);
+        }
+
+        // Allow configured web origins
+        if (allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        // Do not grant CORS permission
+        return callback(null, false);
+    },
+}));
+
+
+// ==========================================
+// JSON Body Parser
+// ==========================================
+
+app.use(express.json({
+    limit: '2mb',
+}));
+
+
+// ==========================================
 // Public Health Check
+// ==========================================
+
 app.get('/api/health', async (req, res) => {
+
     try {
+
         await prisma.$queryRaw`SELECT 1`;
 
-        res.status(200).json({
+        return res.status(200).json({
             status: 'ok',
             database: 'connected',
-            message: 'Safe Campus backend and PostgreSQL are running',
+            message:
+                'Safe Campus backend and PostgreSQL are running',
         });
 
     } catch (error) {
-        console.error('Database health check failed:', error.name);
 
-        res.status(500).json({
+        console.error(
+            'Database health check failed:',
+            error.name
+        );
+
+        return res.status(500).json({
             status: 'error',
             database: 'disconnected',
             message: 'Database connection failed',
@@ -42,46 +97,91 @@ app.get('/api/health', async (req, res) => {
     }
 });
 
+
+// ==========================================
 // Public Authentication Routes
+// ==========================================
+
+// Login does not require a JWT
 app.use('/api/auth', authRoutes);
 
+
+// ==========================================
 // Protected Routes
-app.use('/api/reports', authenticateToken, reportRoutes);
+// ==========================================
 
-app.use('/api/maintenance', authenticateToken, maintenanceRoutes);
+// Reports
+app.use(
+    '/api/reports',
+    authenticateToken,
+    reportRoutes
+);
 
-app.use('/api/notifications', authenticateToken, notificationRoutes);
+// Maintenance
+app.use(
+    '/api/maintenance',
+    authenticateToken,
+    maintenanceRoutes
+);
 
-app.use('/api/operations', authenticateToken, operationsRoutes);
+// Notifications
+app.use(
+    '/api/notifications',
+    authenticateToken,
+    notificationRoutes
+);
 
+// Operations
+app.use(
+    '/api/operations',
+    authenticateToken,
+    operationsRoutes
+);
+
+
+// ==========================================
 // Route Not Found
+// ==========================================
+
 app.use((req, res) => {
-    res.status(404).json({
+
+    return res.status(404).json({
         message: 'Route not found',
     });
 });
 
+
+// ==========================================
 // Global Error Handler
+// ==========================================
+
 app.use((error, req, res, next) => {
-    console.error('Server error:', error.name);
+
+    console.error(
+        'Server error:',
+        error.name
+    );
 
     if (res.headersSent) {
         return next(error);
     }
 
-    const status = error.status === 400
-        ? 400
-        : error.status === 413
-            ? 413
-            : 500;
+    const status =
+        error.status === 400
+            ? 400
+            : error.status === 413
+                ? 413
+                : 500;
 
-    res.status(status).json({
-        message: status === 400
-            ? 'Invalid request'
-            : status === 413
-                ? 'Request is too large'
-                : 'Internal server error',
+    return res.status(status).json({
+        message:
+            status === 400
+                ? 'Invalid request'
+                : status === 413
+                    ? 'Request is too large'
+                    : 'Internal server error',
     });
 });
+
 
 module.exports = app;

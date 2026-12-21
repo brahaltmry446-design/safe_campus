@@ -1,8 +1,90 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
+const { z } = require('zod');
 
 const { authorizeRoles } = require('../middleware/roleMiddleware');
+
+
+// ==========================================
+// Zod Validation
+// ==========================================
+
+const idSchema = z.string()
+    .trim()
+    .min(1)
+    .max(100);
+
+const getNotificationsSchema = z.object({
+    reportId: idSchema.optional(),
+
+    unreadOnly: z.enum([
+        'true',
+        'false',
+    ]).optional(),
+}).strict();
+
+const createNotificationSchema = z.object({
+    reportId: idSchema,
+
+    receiverId: idSchema,
+
+    receiverRole: z.string()
+        .trim()
+        .toLowerCase()
+        .pipe(
+            z.enum([
+                'student',
+                'technician',
+                'supervisor',
+            ])
+        ),
+
+    notificationType: z.string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional(),
+
+    title: z.string()
+        .trim()
+        .min(1)
+        .max(200),
+
+    messageContent: z.string()
+        .trim()
+        .min(1)
+        .max(5000),
+}).strict();
+
+const notificationIdSchema = z.object({
+    id: z.coerce.number()
+        .int()
+        .positive()
+        .max(2147483647),
+}).strict();
+
+
+function validate(schema, data, res) {
+    const result = schema.safeParse(data);
+
+    if (!result.success) {
+        res.status(400).json({
+            message: 'Invalid request data',
+
+            errors: result.error.issues.map(
+                (issue) => ({
+                    field: issue.path.join('.'),
+                    message: issue.message,
+                })
+            ),
+        });
+
+        return null;
+    }
+
+    return result.data;
+}
 
 
 // ==========================================
@@ -14,10 +96,21 @@ router.get(
     authorizeRoles('student', 'technician', 'supervisor'),
     async (req, res) => {
         try {
-            const { reportId, unreadOnly } = req.query;
+            const query = validate(
+                getNotificationsSchema,
+                req.query,
+                res
+            );
+
+            if (!query) {
+                return;
+            }
+
+            const { reportId, unreadOnly } = query;
 
             const where = {
                 ReceiverID: req.user.id,
+
                 ReceiverRole: {
                     equals: req.user.role,
                     mode: 'insensitive',
@@ -25,7 +118,7 @@ router.get(
             };
 
             if (reportId) {
-                where.ReportID = String(reportId);
+                where.ReportID = reportId;
             }
 
             if (unreadOnly === 'true') {
@@ -78,6 +171,16 @@ router.post(
     authorizeRoles('supervisor'),
     async (req, res) => {
         try {
+            const data = validate(
+                createNotificationSchema,
+                req.body,
+                res
+            );
+
+            if (!data) {
+                return;
+            }
+
             const {
                 reportId,
                 receiverId,
@@ -85,38 +188,7 @@ router.post(
                 notificationType,
                 title,
                 messageContent,
-            } = req.body;
-
-            const requiredFields = [
-                reportId,
-                receiverId,
-                receiverRole,
-                title,
-                messageContent,
-            ];
-
-            if (
-                requiredFields.some(
-                    (value) =>
-                        typeof value !== 'string' ||
-                        !value.trim()
-                )
-            ) {
-                return res.status(400).json({
-                    message: 'Missing or invalid notification information',
-                });
-            }
-
-            const role = receiverRole.trim().toLowerCase();
-
-            if (
-                !['student', 'technician', 'supervisor']
-                    .includes(role)
-            ) {
-                return res.status(400).json({
-                    message: 'Invalid receiver role',
-                });
-            }
+            } = data;
 
             const report =
                 await prisma.hAZARD_REPORT.findUnique({
@@ -137,54 +209,48 @@ router.post(
 
             let receiver;
 
-            if (role === 'student') {
-                receiver = await prisma.sTUDENT.findUnique({
-                    where: {
-                        StudentID: receiverId,
-                    },
-                    select: {
-                        StudentID: true,
-                    },
-                });
+            if (receiverRole === 'student') {
+                receiver =
+                    await prisma.sTUDENT.findUnique({
+                        where: {
+                            StudentID: receiverId,
+                        },
+
+                        select: {
+                            StudentID: true,
+                        },
+                    });
             }
 
-            if (role === 'technician') {
-                receiver = await prisma.tECHNICIAN.findUnique({
-                    where: {
-                        EmployeeID: receiverId,
-                    },
-                    select: {
-                        EmployeeID: true,
-                    },
-                });
+            if (receiverRole === 'technician') {
+                receiver =
+                    await prisma.tECHNICIAN.findUnique({
+                        where: {
+                            EmployeeID: receiverId,
+                        },
+
+                        select: {
+                            EmployeeID: true,
+                        },
+                    });
             }
 
-            if (role === 'supervisor') {
-                receiver = await prisma.sUPERVISOR.findUnique({
-                    where: {
-                        SupervisorID: receiverId,
-                    },
-                    select: {
-                        SupervisorID: true,
-                    },
-                });
+            if (receiverRole === 'supervisor') {
+                receiver =
+                    await prisma.sUPERVISOR.findUnique({
+                        where: {
+                            SupervisorID: receiverId,
+                        },
+
+                        select: {
+                            SupervisorID: true,
+                        },
+                    });
             }
 
             if (!receiver) {
                 return res.status(404).json({
                     message: 'Notification receiver not found',
-                });
-            }
-
-            if (
-                notificationType !== undefined &&
-                (
-                    typeof notificationType !== 'string' ||
-                    !notificationType.trim()
-                )
-            ) {
-                return res.status(400).json({
-                    message: 'Invalid notification type',
                 });
             }
 
@@ -195,14 +261,14 @@ router.post(
 
                         ReceiverID: receiverId,
 
-                        ReceiverRole: role,
+                        ReceiverRole: receiverRole,
 
                         NotificationType:
                             notificationType || 'StatusUpdate',
 
-                        Title: title.trim(),
+                        Title: title,
 
-                        MessageContent: messageContent.trim(),
+                        MessageContent: messageContent,
 
                         IsRead: false,
                     },
@@ -236,17 +302,17 @@ router.patch(
     authorizeRoles('student', 'technician', 'supervisor'),
     async (req, res) => {
         try {
-            const notificationId = Number(req.params.id);
+            const params = validate(
+                notificationIdSchema,
+                req.params,
+                res
+            );
 
-            if (
-                !Number.isSafeInteger(notificationId) ||
-                notificationId <= 0 ||
-                notificationId > 2147483647
-            ) {
-                return res.status(400).json({
-                    message: 'Invalid notification ID',
-                });
+            if (!params) {
+                return;
             }
+
+            const notificationId = params.id;
 
             const result =
                 await prisma.nOTIFICATION.updateMany({

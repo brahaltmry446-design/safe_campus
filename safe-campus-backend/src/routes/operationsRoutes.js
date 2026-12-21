@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
+const { z } = require('zod');
 
 const { authorizeRoles } = require('../middleware/roleMiddleware');
 
@@ -16,9 +17,156 @@ const supervisorSelect = {
     FullName: true,
 };
 
-function validText(value) {
-    return typeof value === 'string' &&
-        value.trim().length > 0;
+
+// ==========================================
+// Zod Validation Schemas
+// ==========================================
+
+const idSchema = z.string()
+    .trim()
+    .min(1)
+    .max(100);
+
+const textSchema = z.string()
+    .trim()
+    .min(1)
+    .max(5000);
+
+const statusSchema = z.enum([
+    'Draft',
+    'Approved',
+]);
+
+const locationIdSchema = z.coerce.number()
+    .int()
+    .positive()
+    .max(2147483647);
+
+const dateSchema = z.string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine(
+        (value) => !Number.isNaN(new Date(value).getTime()),
+        { message: 'Invalid scheduled date' }
+    );
+
+
+// ==========================================
+// Incident Report Validation
+// ==========================================
+
+const incidentQuerySchema = z.object({
+    reportId: idSchema.optional(),
+
+    supervisorId: idSchema.optional(),
+
+    status: statusSchema.optional(),
+}).strict();
+
+
+const incidentCreateSchema = z.object({
+    reportId: idSchema,
+
+    rootCause: textSchema,
+
+    actionsTaken: textSchema,
+
+    impactAssessment: textSchema,
+
+    preventiveRecommendations: textSchema,
+
+    reportStatus: statusSchema
+        .optional()
+        .default('Draft'),
+
+    supervisorSignature: z.string()
+        .trim()
+        .min(1)
+        .max(500)
+        .nullable()
+        .optional(),
+}).strict().superRefine((data, ctx) => {
+
+    if (
+        data.reportStatus === 'Approved' &&
+        !data.supervisorSignature
+    ) {
+        ctx.addIssue({
+            code: 'custom',
+            path: ['supervisorSignature'],
+            message: 'Supervisor signature is required for approval',
+        });
+    }
+});
+
+
+// ==========================================
+// Periodic Inspection Validation
+// ==========================================
+
+const inspectionQuerySchema = z.object({
+    supervisorId: idSchema.optional(),
+
+    locationId: locationIdSchema.optional(),
+
+    status: z.string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional(),
+}).strict();
+
+
+const inspectionCreateSchema = z.object({
+    locationId: locationIdSchema,
+
+    inspectionTitle: z.string()
+        .trim()
+        .min(1)
+        .max(200),
+
+    frequencyType: z.string()
+        .trim()
+        .min(1)
+        .max(100),
+
+    scheduledDate: dateSchema,
+
+    checklistItems: z.array(
+        z.object({
+            criteriaName: z.string()
+                .trim()
+                .min(1)
+                .max(500),
+        }).strict()
+    ).max(200).optional().default([]),
+}).strict();
+
+
+// ==========================================
+// Validation Helper
+// ==========================================
+
+function validate(schema, value, res) {
+
+    const result = schema.safeParse(value);
+
+    if (!result.success) {
+
+        res.status(400).json({
+            message: 'Invalid request data',
+
+            errors: result.error.issues.map((issue) => ({
+                field: issue.path.join('.'),
+                message: issue.message,
+            })),
+        });
+
+        return null;
+    }
+
+    return result.data;
 }
 
 
@@ -27,12 +175,22 @@ function validText(value) {
 // ==========================================
 
 router.get('/incidents', async (req, res) => {
+
     try {
+
+        const query = validate(
+            incidentQuerySchema,
+            req.query,
+            res
+        );
+
+        if (!query) return;
+
         const {
             reportId,
             supervisorId,
             status,
-        } = req.query;
+        } = query;
 
         const where = {};
 
@@ -48,31 +206,36 @@ router.get('/incidents', async (req, res) => {
             where.ReportStatus = String(status);
         }
 
-        const incidents = await prisma.iNCIDENT_REPORT.findMany({
-            where,
+        const incidents =
+            await prisma.iNCIDENT_REPORT.findMany({
+                where,
 
-            include: {
-                report: {
-                    include: {
-                        location: true,
-                        category: true,
+                include: {
+                    report: {
+                        include: {
+                            location: true,
+                            category: true,
+                        },
+                    },
+
+                    supervisor: {
+                        select: supervisorSelect,
                     },
                 },
 
-                supervisor: {
-                    select: supervisorSelect,
+                orderBy: {
+                    IncidentReportID: 'desc',
                 },
-            },
-
-            orderBy: {
-                IncidentReportID: 'desc',
-            },
-        });
+            });
 
         return res.status(200).json(incidents);
 
     } catch (error) {
-        console.error('Error fetching incidents:', error.name);
+
+        console.error(
+            'Error fetching incidents:',
+            error.name
+        );
 
         return res.status(500).json({
             message: 'Failed to fetch incident reports',
@@ -86,64 +249,35 @@ router.get('/incidents', async (req, res) => {
 // ==========================================
 
 router.post('/incidents', async (req, res) => {
+
     try {
+
+        const data = validate(
+            incidentCreateSchema,
+            req.body,
+            res
+        );
+
+        if (!data) return;
+
         const {
             reportId,
             rootCause,
             actionsTaken,
             impactAssessment,
             preventiveRecommendations,
-            reportStatus,
+            reportStatus: status,
             supervisorSignature,
-        } = req.body;
+        } = data;
 
-        const requiredFields = [
-            reportId,
-            rootCause,
-            actionsTaken,
-            impactAssessment,
-            preventiveRecommendations,
-        ];
+        const supervisor =
+            await prisma.sUPERVISOR.findUnique({
+                where: {
+                    SupervisorID: req.user.id,
+                },
 
-        if (!requiredFields.every(validText)) {
-            return res.status(400).json({
-                message: 'Missing or invalid incident information',
+                select: supervisorSelect,
             });
-        }
-
-        const status = reportStatus || 'Draft';
-
-        if (!['Draft', 'Approved'].includes(status)) {
-            return res.status(400).json({
-                message: 'Invalid incident report status',
-            });
-        }
-
-        if (
-            supervisorSignature != null &&
-            !validText(supervisorSignature)
-        ) {
-            return res.status(400).json({
-                message: 'Invalid supervisor signature',
-            });
-        }
-
-        if (
-            status === 'Approved' &&
-            !validText(supervisorSignature)
-        ) {
-            return res.status(400).json({
-                message: 'Supervisor signature is required for approval',
-            });
-        }
-
-        const supervisor = await prisma.sUPERVISOR.findUnique({
-            where: {
-                SupervisorID: req.user.id,
-            },
-
-            select: supervisorSelect,
-        });
 
         if (!supervisor) {
             return res.status(403).json({
@@ -151,15 +285,16 @@ router.post('/incidents', async (req, res) => {
             });
         }
 
-        const report = await prisma.hAZARD_REPORT.findUnique({
-            where: {
-                ReportID: reportId,
-            },
+        const report =
+            await prisma.hAZARD_REPORT.findUnique({
+                where: {
+                    ReportID: reportId,
+                },
 
-            select: {
-                ReportID: true,
-            },
-        });
+                select: {
+                    ReportID: true,
+                },
+            });
 
         if (!report) {
             return res.status(404).json({
@@ -167,45 +302,46 @@ router.post('/incidents', async (req, res) => {
             });
         }
 
-        const incident = await prisma.iNCIDENT_REPORT.create({
-            data: {
-                ReportID: reportId,
+        const incident =
+            await prisma.iNCIDENT_REPORT.create({
+                data: {
+                    ReportID: reportId,
 
-                SupervisorID: req.user.id,
+                    SupervisorID: req.user.id,
 
-                RootCause: rootCause.trim(),
+                    RootCause: rootCause,
 
-                ActionsTaken: actionsTaken.trim(),
+                    ActionsTaken: actionsTaken,
 
-                ImpactAssessment: impactAssessment.trim(),
+                    ImpactAssessment: impactAssessment,
 
-                PreventiveRecommendations:
-                    preventiveRecommendations.trim(),
+                    PreventiveRecommendations:
+                        preventiveRecommendations,
 
-                ReportStatus: status,
+                    ReportStatus: status,
 
-                SupervisorSignature:
-                    supervisorSignature || null,
+                    SupervisorSignature:
+                        supervisorSignature || null,
 
-                ApprovedAt:
-                    status === 'Approved'
-                        ? new Date()
-                        : null,
-            },
-
-            include: {
-                supervisor: {
-                    select: supervisorSelect,
+                    ApprovedAt:
+                        status === 'Approved'
+                            ? new Date()
+                            : null,
                 },
 
-                report: {
-                    include: {
-                        location: true,
-                        category: true,
+                include: {
+                    supervisor: {
+                        select: supervisorSelect,
+                    },
+
+                    report: {
+                        include: {
+                            location: true,
+                            category: true,
+                        },
                     },
                 },
-            },
-        });
+            });
 
         return res.status(201).json({
             message: 'Incident report created successfully',
@@ -213,7 +349,11 @@ router.post('/incidents', async (req, res) => {
         });
 
     } catch (error) {
-        console.error('Error creating incident:', error.name);
+
+        console.error(
+            'Error creating incident:',
+            error.name
+        );
 
         return res.status(500).json({
             message: 'Failed to create incident report',
@@ -227,12 +367,22 @@ router.post('/incidents', async (req, res) => {
 // ==========================================
 
 router.get('/periodic-inspections', async (req, res) => {
+
     try {
+
+        const query = validate(
+            inspectionQuerySchema,
+            req.query,
+            res
+        );
+
+        if (!query) return;
+
         const {
             supervisorId,
             locationId,
             status,
-        } = req.query;
+        } = query;
 
         const where = {};
 
@@ -241,19 +391,7 @@ router.get('/periodic-inspections', async (req, res) => {
         }
 
         if (locationId !== undefined) {
-            const id = Number(locationId);
-
-            if (
-                !Number.isSafeInteger(id) ||
-                id <= 0 ||
-                id > 2147483647
-            ) {
-                return res.status(400).json({
-                    message: 'Invalid location ID',
-                });
-            }
-
-            where.LocationID = id;
+            where.LocationID = locationId;
         }
 
         if (status) {
@@ -282,6 +420,7 @@ router.get('/periodic-inspections', async (req, res) => {
         return res.status(200).json(inspections);
 
     } catch (error) {
+
         console.error(
             'Error fetching periodic inspections:',
             error.name
@@ -299,73 +438,35 @@ router.get('/periodic-inspections', async (req, res) => {
 // ==========================================
 
 router.post('/periodic-inspections', async (req, res) => {
+
     try {
+
+        const data = validate(
+            inspectionCreateSchema,
+            req.body,
+            res
+        );
+
+        if (!data) return;
+
         const {
-            locationId,
+            locationId: parsedLocationId,
             inspectionTitle,
             frequencyType,
             scheduledDate,
-            checklistItems,
-        } = req.body;
-
-        const requiredFields = [
-            inspectionTitle,
-            frequencyType,
-            scheduledDate,
-        ];
-
-        if (!requiredFields.every(validText)) {
-            return res.status(400).json({
-                message: 'Missing or invalid inspection information',
-            });
-        }
-
-        const parsedLocationId = Number(locationId);
-
-        if (
-            !Number.isSafeInteger(parsedLocationId) ||
-            parsedLocationId <= 0 ||
-            parsedLocationId > 2147483647
-        ) {
-            return res.status(400).json({
-                message: 'Invalid location ID',
-            });
-        }
+            checklistItems: items,
+        } = data;
 
         const parsedDate = new Date(scheduledDate);
 
-        if (Number.isNaN(parsedDate.getTime())) {
-            return res.status(400).json({
-                message: 'Invalid scheduled date',
+        const supervisor =
+            await prisma.sUPERVISOR.findUnique({
+                where: {
+                    SupervisorID: req.user.id,
+                },
+
+                select: supervisorSelect,
             });
-        }
-
-        if (
-            checklistItems !== undefined &&
-            !Array.isArray(checklistItems)
-        ) {
-            return res.status(400).json({
-                message: 'checklistItems must be an array',
-            });
-        }
-
-        const items = checklistItems || [];
-
-        for (const item of items) {
-            if (!item || !validText(item.criteriaName)) {
-                return res.status(400).json({
-                    message: 'Invalid checklist item',
-                });
-            }
-        }
-
-        const supervisor = await prisma.sUPERVISOR.findUnique({
-            where: {
-                SupervisorID: req.user.id,
-            },
-
-            select: supervisorSelect,
-        });
 
         if (!supervisor) {
             return res.status(403).json({
@@ -373,11 +474,12 @@ router.post('/periodic-inspections', async (req, res) => {
             });
         }
 
-        const location = await prisma.lOCATION.findUnique({
-            where: {
-                LocationID: parsedLocationId,
-            },
-        });
+        const location =
+            await prisma.lOCATION.findUnique({
+                where: {
+                    LocationID: parsedLocationId,
+                },
+            });
 
         if (!location) {
             return res.status(404).json({
@@ -392,9 +494,9 @@ router.post('/periodic-inspections', async (req, res) => {
 
                     LocationID: parsedLocationId,
 
-                    InspectionTitle: inspectionTitle.trim(),
+                    InspectionTitle: inspectionTitle,
 
-                    FrequencyType: frequencyType.trim(),
+                    FrequencyType: frequencyType,
 
                     Status: 'Scheduled',
 
@@ -405,7 +507,7 @@ router.post('/periodic-inspections', async (req, res) => {
                             checklistItems: {
                                 create: items.map((item) => ({
                                     CriteriaName:
-                                        item.criteriaName.trim(),
+                                        item.criteriaName,
 
                                     CheckResult: 'Pending',
 
@@ -433,6 +535,7 @@ router.post('/periodic-inspections', async (req, res) => {
         });
 
     } catch (error) {
+
         console.error(
             'Error creating periodic inspection:',
             error.name

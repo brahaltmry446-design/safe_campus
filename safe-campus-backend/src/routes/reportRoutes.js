@@ -1,11 +1,144 @@
 const express = require('express');
 const router = express.Router();
+
 const prisma = require('../prisma');
+
 const { randomUUID } = require('crypto');
+const { z } = require('zod');
+
 const { authorizeRoles } = require('../middleware/roleMiddleware');
 
+
 // ==========================================
-// 1. جلب البلاغات حسب صلاحيات المستخدم
+// Validation Helpers
+// ==========================================
+
+const optionalText = (maxLength) =>
+    z.string()
+        .trim()
+        .max(maxLength)
+        .optional();
+
+const requiredText = (maxLength) =>
+    z.string()
+        .trim()
+        .min(1)
+        .max(maxLength);
+
+const reportStatuses = [
+    'Pending',
+    'In Progress',
+    'Awaiting Inspection',
+    'Resolved',
+    'Reopened',
+];
+
+const riskLevels = [
+    'Low',
+    'Medium',
+    'High',
+    'Critical',
+];
+
+const coordinate = (min, max) =>
+    z.number()
+        .finite()
+        .min(min)
+        .max(max)
+        .optional();
+
+const imageUrlSchema = z.string()
+    .trim()
+    .url()
+    .max(2048)
+    .refine(
+        (value) => {
+            try {
+                const url = new URL(value);
+
+                return (
+                    url.protocol === 'https:' ||
+                    url.protocol === 'http:'
+                );
+            } catch {
+                return false;
+            }
+        },
+        {
+            message: 'Invalid image URL protocol',
+        }
+    );
+
+function validate(schema, data, res) {
+    const result = schema.safeParse(data);
+
+    if (!result.success) {
+        res.status(400).json({
+            message: 'Invalid request data',
+            errors: result.error.issues.map((issue) => ({
+                field: issue.path.join('.'),
+                message: issue.message,
+            })),
+        });
+
+        return null;
+    }
+
+    return result.data;
+}
+
+
+// ==========================================
+// Zod Schemas
+// ==========================================
+
+// GET /api/reports
+const getReportsSchema = z.object({
+    studentId: optionalText(100),
+
+    status: z.enum(reportStatuses).optional(),
+
+    isEmergency: z.enum([
+        'true',
+        'false',
+    ]).optional(),
+}).strict();
+
+
+// POST /api/reports
+const createReportSchema = z.object({
+    buildingName: optionalText(150),
+
+    floorLevel: optionalText(100),
+
+    roomOrDetails: optionalText(250),
+
+    categoryName: optionalText(150),
+
+    problemDescription: optionalText(5000),
+
+    riskLevel: z.enum(riskLevels).optional(),
+
+    isEmergency: z.boolean().optional(),
+
+    latitude: coordinate(-90, 90),
+
+    longitude: coordinate(-180, 180),
+
+    imageUrls: z.array(imageUrlSchema)
+        .max(10)
+        .optional(),
+}).strict();
+
+
+// PATCH /api/reports/:id/status
+const updateStatusSchema = z.object({
+    status: z.enum(reportStatuses),
+}).strict();
+
+
+// ==========================================
+// 1. Get Reports
 // ==========================================
 
 router.get(
@@ -13,31 +146,51 @@ router.get(
     authorizeRoles('student', 'technician', 'supervisor'),
     async (req, res) => {
         try {
-            const { studentId, status, isEmergency } = req.query;
+            const query = validate(
+                getReportsSchema,
+                req.query,
+                res
+            );
+
+            if (!query) {
+                return;
+            }
+
+            const {
+                studentId,
+                status,
+                isEmergency,
+            } = query;
 
             const where = {};
+
             let taskWhere = {};
 
-            // صلاحيات الطالب
+            // Student: only own reports
             if (req.user.role === 'student') {
                 where.StudentID = req.user.id;
             }
 
-            // صلاحيات موظف الصيانة
+            // Technician: reports assigned to their team
             else if (req.user.role === 'technician') {
+                const technician =
+                    await prisma.tECHNICIAN.findUnique({
+                        where: {
+                            EmployeeID: req.user.id,
+                        },
 
-                const technician = await prisma.tECHNICIAN.findUnique({
-                    where: {
-                        EmployeeID: req.user.id,
-                    },
-                    select: {
-                        TeamID: true,
-                    },
-                });
+                        select: {
+                            TeamID: true,
+                        },
+                    });
 
-                if (!technician || technician.TeamID == null) {
+                if (
+                    !technician ||
+                    technician.TeamID == null
+                ) {
                     return res.status(403).json({
-                        message: 'Technician account or team not found',
+                        message:
+                            'Technician account or team not found',
                     });
                 }
 
@@ -52,73 +205,77 @@ router.get(
                 };
             }
 
-            // صلاحيات المشرف
+            // Supervisor: all reports, optional student filter
             else if (req.user.role === 'supervisor') {
                 if (studentId) {
-                    where.StudentID = String(studentId);
+                    where.StudentID = studentId;
                 }
             }
 
-            // تصفية البلاغات حسب الحالة
             if (status) {
-                where.CurrentStatus = String(status);
+                where.CurrentStatus = status;
             }
 
-            // تصفية بلاغات الطوارئ
             if (isEmergency !== undefined) {
-                where.IsEmergency = isEmergency === 'true';
+                where.IsEmergency =
+                    isEmergency === 'true';
             }
 
-            const reports = await prisma.hAZARD_REPORT.findMany({
-                where,
+            const reports =
+                await prisma.hAZARD_REPORT.findMany({
+                    where,
 
-                include: {
-                    location: true,
-                    category: true,
+                    include: {
+                        location: true,
 
-                    student: {
-                        select: {
-                            StudentID: true,
-                            FullName: true,
-                        },
-                    },
+                        category: true,
 
-                    photos: true,
-
-                    statusHistory: {
-                        orderBy: {
-                            UpdatedAt: 'desc',
-                        },
-                    },
-
-                    maintenanceTasks: {
-                        where: taskWhere,
-
-                        include: {
-                            technician: {
-                                select: {
-                                    EmployeeID: true,
-                                    FullName: true,
-                                    TeamID: true,
-                                },
+                        student: {
+                            select: {
+                                StudentID: true,
+                                FullName: true,
                             },
                         },
 
-                        orderBy: {
-                            Deadline: 'desc',
+                        photos: true,
+
+                        statusHistory: {
+                            orderBy: {
+                                UpdatedAt: 'desc',
+                            },
+                        },
+
+                        maintenanceTasks: {
+                            where: taskWhere,
+
+                            include: {
+                                technician: {
+                                    select: {
+                                        EmployeeID: true,
+                                        FullName: true,
+                                        TeamID: true,
+                                    },
+                                },
+                            },
+
+                            orderBy: {
+                                Deadline: 'desc',
+                            },
                         },
                     },
-                },
 
-                orderBy: {
-                    SubmissionDate: 'desc',
-                },
-            });
+                    orderBy: {
+                        SubmissionDate: 'desc',
+                    },
+                });
 
             return res.status(200).json(reports);
 
         } catch (error) {
-            console.error('Error fetching reports:', error.name);
+            console.error(
+                'Error fetching reports:',
+                error.name
+            );
 
             return res.status(500).json({
                 message: 'Failed to fetch reports',
@@ -129,7 +286,8 @@ router.get(
 
 
 // ==========================================
-// 2. إنشاء بلاغ جديد - الطالب فقط
+// 2. Create Report
+// Student Only
 // ==========================================
 
 router.post(
@@ -137,6 +295,15 @@ router.post(
     authorizeRoles('student'),
     async (req, res) => {
         try {
+            const data = validate(
+                createReportSchema,
+                req.body,
+                res
+            );
+
+            if (!data) {
+                return;
+            }
 
             const {
                 buildingName,
@@ -149,17 +316,19 @@ router.post(
                 latitude,
                 longitude,
                 imageUrls,
-            } = req.body;
+            } = data;
 
-            // التحقق من وجود حساب الطالب
-            const student = await prisma.sTUDENT.findUnique({
-                where: {
-                    StudentID: req.user.id,
-                },
-                select: {
-                    StudentID: true,
-                },
-            });
+            // Verify student account
+            const student =
+                await prisma.sTUDENT.findUnique({
+                    where: {
+                        StudentID: req.user.id,
+                    },
+
+                    select: {
+                        StudentID: true,
+                    },
+                });
 
             if (!student) {
                 return res.status(403).json({
@@ -167,143 +336,151 @@ router.post(
                 });
             }
 
-            // التحقق من قيمة الطوارئ
-            if (
-                isEmergency !== undefined &&
-                typeof isEmergency !== 'boolean'
-            ) {
-                return res.status(400).json({
-                    message: 'isEmergency must be a boolean',
-                });
-            }
-
             const emergency = isEmergency === true;
 
-            // البحث عن الموقع
-            let location = await prisma.lOCATION.findFirst({
-                where: {
-                    BuildingName: buildingName || 'غير محدد',
-                    FloorLevel: floorLevel || 'غير محدد',
-                    RoomOrDetails: roomOrDetails || 'موقع عام',
-                },
-            });
+            const locationData = {
+                BuildingName:
+                    buildingName || 'غير محدد',
 
-            // إنشاء الموقع إذا لم يكن موجوداً
+                FloorLevel:
+                    floorLevel || 'غير محدد',
+
+                RoomOrDetails:
+                    roomOrDetails || 'موقع عام',
+            };
+
+            const categoryValue =
+                categoryName || 'عام';
+
+            // Find existing location
+            let location =
+                await prisma.lOCATION.findFirst({
+                    where: locationData,
+                });
+
+            // Create location if missing
             if (!location) {
-                location = await prisma.lOCATION.create({
-                    data: {
-                        BuildingName: buildingName || 'غير محدد',
-                        FloorLevel: floorLevel || 'غير محدد',
-                        RoomOrDetails: roomOrDetails || 'موقع عام',
-                    },
-                });
+                location =
+                    await prisma.lOCATION.create({
+                        data: locationData,
+                    });
             }
 
-            // البحث عن تصنيف البلاغ
-            let category = await prisma.hAZARD_CATEGORY.findFirst({
-                where: {
-                    CategoryName: categoryName || 'عام',
-                },
-            });
+            // Find existing category
+            let category =
+                await prisma.hAZARD_CATEGORY.findFirst({
+                    where: {
+                        CategoryName: categoryValue,
+                    },
+                });
 
-            // إنشاء التصنيف إذا لم يكن موجوداً
+            // Create category if missing
             if (!category) {
-                category = await prisma.hAZARD_CATEGORY.create({
-                    data: {
-                        CategoryName: categoryName || 'عام',
-                    },
-                });
+                category =
+                    await prisma.hAZARD_CATEGORY.create({
+                        data: {
+                            CategoryName: categoryValue,
+                        },
+                    });
             }
 
-            // توليد رقم فريد للبلاغ
-            const reportId = `REP-${randomUUID()}`;
+            const reportId =
+                `REP-${randomUUID()}`;
 
-            // إنشاء البلاغ
-            const newReport = await prisma.hAZARD_REPORT.create({
-                data: {
+            const newReport =
+                await prisma.hAZARD_REPORT.create({
+                    data: {
+                        ReportID: reportId,
 
-                    ReportID: reportId,
+                        // Never trust a StudentID from request body
+                        StudentID: req.user.id,
 
-                    // استخراج هوية الطالب من JWT
-                    StudentID: req.user.id,
+                        LocationID: location.LocationID,
 
-                    LocationID: location.LocationID,
+                        CategoryID: category.CategoryID,
 
-                    CategoryID: category.CategoryID,
+                        ProblemDescription:
+                            problemDescription ||
+                            (
+                                emergency
+                                    ? 'بلاغ طوارئ سريع'
+                                    : 'بدون وصف'
+                            ),
 
-                    ProblemDescription:
-                        problemDescription ||
-                        (emergency
-                            ? 'بلاغ طوارئ سريع'
-                            : 'بدون وصف'),
+                        RiskLevel:
+                            emergency
+                                ? 'Critical'
+                                : (riskLevel || 'Medium'),
 
-                    RiskLevel: emergency
-                        ? 'Critical'
-                        : (riskLevel || 'Medium'),
+                        IsEmergency: emergency,
 
-                    IsEmergency: emergency,
+                        Latitude: latitude ?? 0.0,
 
-                    Latitude: latitude ?? 0.0,
+                        Longitude: longitude ?? 0.0,
 
-                    Longitude: longitude ?? 0.0,
+                        CurrentStatus: 'Pending',
 
-                    CurrentStatus: 'Pending',
-
-                    // إنشاء أول سجل لتتبع الحالة
-                    statusHistory: {
-                        create: {
-                            StatusName: 'Pending',
-                        },
-                    },
-
-                    // إضافة صور البلاغ
-                    ...(Array.isArray(imageUrls) &&
-                        imageUrls.length > 0
-                        ? {
-                            photos: {
-                                create: imageUrls.map((url) => ({
-                                    ImageURL: url,
-                                })),
+                        statusHistory: {
+                            create: {
+                                StatusName: 'Pending',
                             },
-                        }
-                        : {}),
-                },
-
-                include: {
-                    location: true,
-                    category: true,
-
-                    student: {
-                        select: {
-                            StudentID: true,
-                            FullName: true,
                         },
+
+                        ...(imageUrls && imageUrls.length > 0
+                            ? {
+                                photos: {
+                                    create: imageUrls.map(
+                                        (url) => ({
+                                            ImageURL: url,
+                                        })
+                                    ),
+                                },
+                            }
+                            : {}),
                     },
 
-                    photos: true,
-                    statusHistory: true,
+                    include: {
+                        location: true,
 
-                    maintenanceTasks: {
-                        include: {
-                            technician: {
-                                select: {
-                                    EmployeeID: true,
-                                    FullName: true,
-                                    TeamID: true,
+                        category: true,
+
+                        student: {
+                            select: {
+                                StudentID: true,
+                                FullName: true,
+                            },
+                        },
+
+                        photos: true,
+
+                        statusHistory: true,
+
+                        maintenanceTasks: {
+                            include: {
+                                technician: {
+                                    select: {
+                                        EmployeeID: true,
+                                        FullName: true,
+                                        TeamID: true,
+                                    },
                                 },
                             },
                         },
                     },
-                },
-            });
+                });
 
             return res.status(201).json({
-                message: 'Report submitted successfully',
+                message:
+                    'Report submitted successfully',
+
                 report: newReport,
             });
 
         } catch (error) {
-            console.error('Error creating report:', error.name);
+            console.error(
+                'Error creating report:',
+                error.name
+            );
 
             return res.status(500).json({
                 message: 'Failed to create report',
@@ -314,7 +491,8 @@ router.post(
 
 
 // ==========================================
-// 3. تحديث حالة البلاغ - المشرف فقط
+// 3. Update Report Status
+// Supervisor Only
 // ==========================================
 
 router.patch(
@@ -322,27 +500,29 @@ router.patch(
     authorizeRoles('supervisor'),
     async (req, res) => {
         try {
+            const data = validate(
+                updateStatusSchema,
+                req.body,
+                res
+            );
+
+            if (!data) {
+                return;
+            }
 
             const { id } = req.params;
-            const { status } = req.body;
+            const { status } = data;
 
-            // حالات البلاغ المسموح بها
-            const allowedStatuses = [
-                'Pending',
-                'In Progress',
-                'Awaiting Inspection',
-                'Resolved',
-                'Reopened',
-            ];
-
-            // التحقق من الحالة المطلوبة
-            if (!allowedStatuses.includes(status)) {
+            if (
+                typeof id !== 'string' ||
+                id.length === 0 ||
+                id.length > 100
+            ) {
                 return res.status(400).json({
-                    message: 'Invalid report status',
+                    message: 'Invalid report ID',
                 });
             }
 
-            // البحث عن البلاغ
             const existingReport =
                 await prisma.hAZARD_REPORT.findUnique({
                     where: {
@@ -356,11 +536,9 @@ router.patch(
                 });
             }
 
-            // منع تكرار سجل الحالة دون تغيير
             const shouldAddHistory =
                 existingReport.CurrentStatus !== status;
 
-            // تحديث حالة البلاغ
             const updatedReport =
                 await prisma.hAZARD_REPORT.update({
                     where: {
@@ -387,7 +565,9 @@ router.patch(
                 });
 
             return res.status(200).json({
-                message: 'Status updated successfully',
+                message:
+                    'Status updated successfully',
+
                 report: updatedReport,
             });
 
