@@ -250,7 +250,7 @@ router.post(
 
             console.error(
                 'Login failed:',
-                error.name
+                process.env.NODE_ENV === 'production' ? error.name : error
             );
 
             return res.status(500).json({

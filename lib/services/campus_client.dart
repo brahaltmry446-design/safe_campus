@@ -28,12 +28,12 @@ class CampusUser {
           CampusRole.student => user['StudentID'] ?? user['studentId'],
           CampusRole.technician => user['EmployeeID'] ?? user['employeeId'],
           CampusRole.supervisor =>
-            user['SupervisorID'] ??
-                user['supervisorId'] ??
-                user['EmployeeID'] ??
-                user['employeeId'],
+          user['SupervisorID'] ??
+              user['supervisorId'] ??
+              user['EmployeeID'] ??
+              user['employeeId'],
         } ??
-        user['id'];
+            user['id'];
     final name = user['name'] ?? user['fullName'] ?? user['FullName'];
     return CampusUser(_text(id is int ? id.toString() : id), _text(name), role);
   }
@@ -42,6 +42,18 @@ class CampusUser {
 String _text(Object? value) {
   if (value is String && value.trim().isNotEmpty) return value.trim();
   throw const ApiException('Invalid server response');
+}
+
+bool _isPrivateLanHost(String host) {
+  final parts = host.split('.');
+  if (parts.length != 4) return false;
+  final octets = parts.map(int.tryParse).toList();
+  if (octets.any((o) => o == null || o < 0 || o > 255)) return false;
+  final a = octets[0]!;
+  final b = octets[1]!;
+  return a == 10 ||
+      (a == 172 && b >= 16 && b <= 31) ||
+      (a == 192 && b == 168);
 }
 
 class ApiException implements Exception {
@@ -53,7 +65,6 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-// تخزين الرمز منفصل عن طلبات HTTP حتى نقدر نختبر الاتصال دون جهاز.
 abstract interface class TokenStore {
   Future<String?> read();
   Future<void> write(String token);
@@ -82,17 +93,16 @@ class CampusClient {
   bool _legacy = false;
   bool get legacy => _legacy;
 
-  // اختيار المسارات مرة واحدة من رد المصادقة. لا نكرر طلب كتابة على مسار آخر.
   bool _legacyResponse(Json data) {
     final record = data['user'];
     return switch (mode) {
       'legacy' => true,
       'v2' => false,
       'auto' =>
-        !(record is Json &&
-            record['id'] != null &&
-            record['name'] != null &&
-            data['role'] != null),
+      !(record is Json &&
+          record['id'] != null &&
+          record['name'] != null &&
+          data['role'] != null),
       _ => throw const ApiException('Invalid API_MODE'),
     };
   }
@@ -120,11 +130,11 @@ class CampusClient {
       ),
     );
     final user = CampusUser.fromResponse(data);
-    if (user.role.name != role)
+    if (user.role.name != role) {
       throw const ApiException('Unexpected user role');
+    }
     final token = _text(data['token'] ?? data['accessToken']);
     final legacy = _legacyResponse(data);
-    // لا نحفظ كلمة المرور أو بيانات يكتبها المستخدم بدل اسم الحساب.
     await store.write(token);
     _token = token;
     _legacy = legacy;
@@ -133,7 +143,6 @@ class CampusClient {
     return user;
   }
 
-  // لا نفتح لوحة المستخدم قبل التحقق من الرمز المحفوظ لدى السيرفر.
   Future<CampusUser?> restoreSession() async {
     final saved = await store.read();
     if (saved == null || saved.isEmpty) return null;
@@ -158,7 +167,6 @@ class CampusClient {
   }
 
   Future<void> logout() async {
-    // V2 لا يحتوي على مسار logout. نلغي الجلسة محلياً في كل الأحوال.
     final old = _token;
     if (_legacy && old != null) {
       unawaited(_notifyLogout(old));
@@ -175,9 +183,7 @@ class CampusClient {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 4));
-    } catch (_) {
-      // Server unavailable. Local sign-out is independent of this request.
-    }
+    } catch (_) {}
   }
 
   Future<void> _clear() async {
@@ -203,7 +209,6 @@ class CampusClient {
           'status': _status(status),
       },
     );
-    // السيرفر الحالي يتجاهل فلتر الطوارئ. نفلتر الصفحة التي أرجعها.
     return isEmergency == null
         ? rows
         : rows.where((r) => r['IsEmergency'] == isEmergency).toList();
@@ -283,26 +288,27 @@ class CampusClient {
       'Rejected',
     ];
     return valid.firstWhere(
-      (s) => s.toLowerCase() == key,
+          (s) => s.toLowerCase() == key,
       orElse: () => throw const ApiException('Invalid status'),
     );
   }
 
   Future<List<Json>> fetchRows(
-    String path, {
-    Map<String, String>? query,
-  }) async {
+      String path, {
+        Map<String, String>? query,
+      }) async {
     final data = await request('GET', path, query: query);
     if (data is Json) {
       final values =
           data['reports'] ??
-          data['tasks'] ??
-          data['incidentReports'] ??
-          data['incidents'] ??
-          data['items'] ??
-          data['data'];
-      if (values is List && values.every((e) => e is Json))
+              data['tasks'] ??
+              data['incidentReports'] ??
+              data['incidents'] ??
+              data['items'] ??
+              data['data'];
+      if (values is List && values.every((e) => e is Json)) {
         return values.cast<Json>();
+      }
     }
     if (data is! List || data.any((item) => item is! Json)) {
       throw const ApiException('Expected a list');
@@ -311,42 +317,41 @@ class CampusClient {
   }
 
   Future<Json> _object(
-    String method,
-    String path, {
-    Json? body,
-    bool public = false,
-  }) async {
+      String method,
+      String path, {
+        Json? body,
+        bool public = false,
+      }) async {
     final data = await request(method, path, body: body, public: public);
     if (data is! Json) throw const ApiException('Expected a JSON object');
     return data;
   }
 
   Future<Object?> request(
-    String method,
-    String path, {
-    Json? body,
-    Map<String, String>? query,
-    bool public = false,
-  }) async {
+      String method,
+      String path, {
+        Json? body,
+        Map<String, String>? query,
+        bool public = false,
+      }) async {
     final token = public ? null : _token;
     if (token != null && _user == null && path != '/auth/me') {
       throw const ApiException('Session not verified');
     }
-    if (!public && token == null)
+    if (!public && token == null) {
       throw const ApiException('Please sign in', 401);
+    }
     final uri = Uri.parse(
       '$baseUrl$path',
     ).replace(queryParameters: query == null || query.isEmpty ? null : query);
+    final isAllowedLocalHttp =
+        allowLocalHttp &&
+            uri.scheme == 'http' &&
+            (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+                _isPrivateLanHost(uri.host));
     if (uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        !(uri.scheme == 'https' ||
-            (allowLocalHttp &&
-                uri.scheme == 'http' &&
-                const {
-                  'localhost',
-                  '127.0.0.1',
-                  '10.0.2.2',
-                }.contains(uri.host)))) {
+        !(uri.scheme == 'https' || isAllowedLocalHttp)) {
       throw const ApiException('A valid HTTPS server URL is required');
     }
     final req = http.Request(method, uri)..followRedirects = false;
