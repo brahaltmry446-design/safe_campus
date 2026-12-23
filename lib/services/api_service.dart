@@ -42,7 +42,7 @@ class ApiService {
   static Json _report(Json r) => {
     ...r,
     'location':
-    r['location'] ??
+        r['location'] ??
         {
           for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
             f: r[f],
@@ -68,11 +68,11 @@ class ApiService {
       );
       return rows
           .where((r) {
-        final owner = r['studentId'] ?? r['StudentID'];
-        return u?.role != CampusRole.student ||
-            owner == null ||
-            owner.toString() == u?.id;
-      })
+            final owner = r['studentId'] ?? r['StudentID'];
+            return u?.role != CampusRole.student ||
+                owner == null ||
+                owner.toString() == u?.id;
+          })
           .map(_report)
           .toList();
     }
@@ -231,9 +231,9 @@ class ApiService {
       body: {
         'reportId': reportId,
         'employeeId': employeeId,
-        'supervisorId': api.user!.id,
         'deadline': deadlineIso,
-        'maintenanceNotes': maintenanceNotes,
+        if (maintenanceNotes != null && maintenanceNotes.trim().isNotEmpty)
+          'maintenanceNotes': maintenanceNotes.trim(),
       },
     );
   }
@@ -259,7 +259,6 @@ class ApiService {
       '/maintenance/tasks/$id/complete',
       body: {
         'taskStatus': 'In Progress',
-        'employeeId': api.user!.id,
         if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
       },
     );
@@ -281,7 +280,7 @@ class ApiService {
         body: {
           'taskStatus': status,
           'noPartsUsed': noPartsConsumed,
-          'maintenanceNotes': maintenanceNotes,
+          if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
           'consumedParts': noPartsConsumed ? [] : consumedParts,
           'photoUrls': photoUrls,
         },
@@ -349,7 +348,6 @@ class ApiService {
       'POST',
       api.legacy ? '/maintenance/tasks/$id/inspect' : '/tasks/$id/inspection',
       body: {
-        if (api.legacy) 'supervisorId': api.user!.id,
         'isSiteSafe': isSiteSafe,
         'isFullyRepaired': isFullyRepaired,
         'noRemainingHazards': noRemainingHazards,

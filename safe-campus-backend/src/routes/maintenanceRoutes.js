@@ -64,6 +64,41 @@ async function verifyTaskAccess(db, user, task) {
     }
 }
 
+// The Flutter client sends the full list, not an append-only delta.
+// Keep matching records (including their verification status and PartID),
+// remove only omitted records, and create only new or changed entries.
+function planConsumedPartChanges(existing, desired) {
+    if (desired === undefined) {
+        return { removeIds: [], create: [], count: existing.length };
+    }
+
+    const unmatched = [...existing];
+    const create = [];
+
+    for (const part of desired) {
+        const index = unmatched.findIndex(
+            row => row.PartName === part.partName &&
+                row.Quantity === part.quantity
+        );
+
+        if (index !== -1) {
+            unmatched.splice(index, 1);
+        } else {
+            create.push({
+                PartName: part.partName,
+                Quantity: part.quantity,
+                VerificationStatus: 'Pending',
+            });
+        }
+    }
+
+    return {
+        removeIds: unmatched.map(row => row.PartID),
+        create,
+        count: desired.length,
+    };
+}
+
 const transactionOptions = {
     isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 };
@@ -484,9 +519,9 @@ router.patch(
                 photoUrls,
             } = parseInput(completeTaskSchema, req.body);
 
-            const finalStatus = taskStatus || 'Completed';
-            const parts = consumedParts || [];
-            const photos = photoUrls || [];
+            // Completion must be explicit. A draft update cannot close the task.
+            const finalStatus = taskStatus || 'In Progress';
+            const photos = [...new Set(photoUrls || [])];
 
             const updatedTask = await prisma.$transaction(
                 async (tx) => {
@@ -503,6 +538,9 @@ router.patch(
                                     },
                                 },
                                 consumedParts: true,
+                                taskPhotos: {
+                                    select: { ImageURL: true },
+                                },
                             },
                         });
 
@@ -539,9 +577,17 @@ router.patch(
                     const effectiveNoPartsUsed =
                         noPartsUsed ?? existingTask.NoPartsUsed;
 
-                    const totalParts =
-                        existingTask.consumedParts.length +
-                        parts.length;
+                    const partChanges = planConsumedPartChanges(
+                        existingTask.consumedParts,
+                        consumedParts
+                    );
+                    const totalParts = partChanges.count;
+                    const existingPhotoUrls = new Set(
+                        existingTask.taskPhotos.map(photo => photo.ImageURL)
+                    );
+                    const newPhotos = photos.filter(
+                        url => !existingPhotoUrls.has(url)
+                    );
 
                     if (
                         effectiveNoPartsUsed &&
@@ -564,55 +610,46 @@ router.patch(
                         );
                     }
 
-                    const task =
-                        await tx.mAINTENANCE_TASK.update({
+                    // Reconcile the submitted snapshot within the same transaction.
+                    // Unchanged parts keep their IDs and verification status.
+                    if (partChanges.removeIds.length > 0) {
+                        await tx.cONSUMED_PART.deleteMany({
                             where: {
                                 TaskID: taskId,
+                                PartID: { in: partChanges.removeIds },
                             },
-                            data: {
-                                TaskStatus: finalStatus,
-
-                                NoPartsUsed:
-                                    effectiveNoPartsUsed,
-
-                                MaintenanceNotes:
-                                    maintenanceNotes ??
-                                    existingTask.MaintenanceNotes,
-
-                                CompletionDate:
-                                    finalStatus === 'Completed'
-                                        ? new Date()
-                                        : null,
-
-                                ...(parts.length > 0
-                                    ? {
-                                        consumedParts: {
-                                            create: parts.map(
-                                                part => ({
-                                                    PartName: part.partName,
-                                                    Quantity: part.quantity,
-                                                    VerificationStatus:
-                                                        'Pending',
-                                                })
-                                            ),
-                                        },
-                                    }
-                                    : {}),
-
-                                ...(photos.length > 0
-                                    ? {
-                                        taskPhotos: {
-                                            create: photos.map(
-                                                url => ({
-                                                    ImageURL: url,
-                                                })
-                                            ),
-                                        },
-                                    }
-                                    : {}),
-                            },
-                            include: taskInclude,
                         });
+                    }
+
+                    await tx.mAINTENANCE_TASK.update({
+                        where: { TaskID: taskId },
+                        data: {
+                            TaskStatus: finalStatus,
+                            NoPartsUsed: effectiveNoPartsUsed,
+                            MaintenanceNotes:
+                                maintenanceNotes ?? existingTask.MaintenanceNotes,
+                            CompletionDate:
+                                finalStatus === 'Completed' ? new Date() : null,
+
+                            ...(partChanges.create.length > 0
+                                ? {
+                                    consumedParts: {
+                                        create: partChanges.create,
+                                    },
+                                }
+                                : {}),
+
+                            ...(newPhotos.length > 0
+                                ? {
+                                    taskPhotos: {
+                                        create: newPhotos.map(
+                                            url => ({ ImageURL: url })
+                                        ),
+                                    },
+                                }
+                                : {}),
+                        },
+                    });
 
                     if (finalStatus === 'Completed') {
                         await tx.tECHNICIAN.update({
@@ -652,7 +689,12 @@ router.patch(
                         });
                     }
 
-                    return task;
+                    // Fetch after updating the report, so the nested report status
+                    // and the task status in the response agree.
+                    return tx.mAINTENANCE_TASK.findUnique({
+                        where: { TaskID: taskId },
+                        include: taskInclude,
+                    });
                 },
                 transactionOptions
             );
