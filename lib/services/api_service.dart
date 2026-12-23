@@ -27,20 +27,22 @@ class ApiService {
 
   static String _clean(String id) {
     final raw = id.trim().replaceFirst(RegExp(r'^#'), '');
-    if (raw.isEmpty || raw == '.' || raw == '..')
+    if (raw.isEmpty || raw == '.' || raw == '..') {
       throw const ApiException('Invalid ID');
+    }
     return Uri.encodeComponent(raw);
   }
 
   static void _ensureSame(CampusUser? owner) {
-    if (owner == null || !identical(owner, api.user))
+    if (owner == null || !identical(owner, api.user)) {
       throw const ApiException('Session changed');
+    }
   }
 
   static Json _report(Json r) => {
     ...r,
     'location':
-        r['location'] ??
+    r['location'] ??
         {
           for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
             f: r[f],
@@ -66,11 +68,11 @@ class ApiService {
       );
       return rows
           .where((r) {
-            final owner = r['studentId'] ?? r['StudentID'];
-            return u?.role != CampusRole.student ||
-                owner == null ||
-                owner.toString() == u?.id;
-          })
+        final owner = r['studentId'] ?? r['StudentID'];
+        return u?.role != CampusRole.student ||
+            owner == null ||
+            owner.toString() == u?.id;
+      })
           .map(_report)
           .toList();
     }
@@ -99,27 +101,16 @@ class ApiService {
     double longitude = 0,
     List<String> imageUrls = const [],
   }) {
-    if (api.user?.role != CampusRole.student)
+    if (api.user?.role != CampusRole.student) {
       throw const ApiException('Student sign-in required');
-    if (!api.legacy) {
-      if (locationId == null || categoryId == null)
-        throw const ApiException('اختر موقعًا وفئة من بيانات الجامعة.');
-      return api.createReport(
-        locationId: locationId,
-        categoryId: categoryId,
-        description: problemDescription,
-        riskLevel: riskLevel,
-        isEmergency: isEmergency,
-        latitude: latitude,
-        longitude: longitude,
-        photoUrls: imageUrls,
-      );
+    }
+    if (!api.legacy && (locationId == null || categoryId == null)) {
+      throw const ApiException('اختر موقعًا وفئة من بيانات الجامعة.');
     }
     return api.request(
       'POST',
       '/reports',
       body: {
-        'studentId': api.user!.id,
         'buildingName': buildingName,
         'floorLevel': floorLevel,
         'roomOrDetails': roomOrDetails,
@@ -129,7 +120,7 @@ class ApiService {
         'isEmergency': isEmergency,
         'latitude': latitude,
         'longitude': longitude,
-        'imageUrls': imageUrls,
+        if (imageUrls.isNotEmpty) 'imageUrls': imageUrls,
       },
     );
   }
@@ -138,11 +129,12 @@ class ApiService {
     required String reportId,
     required String status,
   }) {
-    if (!api.legacy)
+    if (!api.legacy) {
       return api.updateReportStatus(
         reportId: reportId.replaceFirst('#', ''),
         status: status,
       );
+    }
     return api.request(
       'PATCH',
       '/reports/${_clean(reportId)}/status',
@@ -252,7 +244,7 @@ class ApiService {
     String? maintenanceNotes,
   }) {
     final id = _clean(taskId);
-    if (!api.legacy)
+    if (!api.legacy) {
       return api.request(
         'PATCH',
         '/tasks/$id',
@@ -261,6 +253,7 @@ class ApiService {
           if (maintenanceNotes != null) 'notes': maintenanceNotes,
         },
       );
+    }
     return api.request(
       'PATCH',
       '/maintenance/tasks/$id/complete',
@@ -295,14 +288,14 @@ class ApiService {
       );
     }
     final owner = api.user;
-    // عند إعادة المحاولة نضيف القطع الناقصة فقط، ولا نحذف أي سطر موجود على الخادم.
     final desired = <String, int>{};
     if (!noPartsConsumed) {
       for (final part in consumedParts) {
         final name = part['partName']?.toString().trim() ?? '';
         final count = int.tryParse(part['quantity'].toString()) ?? 0;
-        if (name.isEmpty || count < 1 || count > 100000)
+        if (name.isEmpty || count < 1 || count > 100000) {
           throw const ApiException('تحقق من اسم القطعة والكمية');
+        }
         desired[name] = (desired[name] ?? 0) + count;
       }
     }
@@ -372,7 +365,7 @@ class ApiService {
     String? supervisorId,
     String? status,
   }) async {
-    if (api.legacy)
+    if (api.legacy) {
       return api.fetchRows(
         '/operations/incidents',
         query: {
@@ -380,9 +373,9 @@ class ApiService {
           if (status != null) 'status': status,
         },
       );
+    }
     final owner = api.user;
     final reports = await getReports();
-    // لا يوفّر الإصدار الثاني مسار GET /incidents. نجلب التفاصيل على دفعات صغيرة.
     final result = <Json>[];
     for (var i = 0; i < reports.length; i += 4) {
       _ensureSame(owner);
@@ -418,18 +411,20 @@ class ApiService {
   }
 
   static Future<Object?> saveIncidentReport({required Json payload}) async {
-    if (api.legacy)
+    if (api.legacy) {
       return api.request(
         'POST',
         '/operations/incidents',
         body: {...payload, 'supervisorId': api.user!.id},
       );
+    }
     final owner = api.user;
     final reportId = payload['reportId'].toString();
     final data = await api.getReport(reportId);
     final row = (data['incidentReports'] as List).firstOrNull;
-    if (row?['ReportStatus'] == 'Approved')
+    if (row?['ReportStatus'] == 'Approved') {
       throw const ApiException('التقرير معتمد مسبقاً');
+    }
     _ensureSame(owner);
     return api.request(
       row == null ? 'POST' : 'PATCH',
@@ -448,12 +443,13 @@ class ApiService {
     required String reportId,
     required String supervisorId,
   }) async {
-    if (api.legacy)
+    if (api.legacy) {
       return api.request(
         'PATCH',
         '/operations/incidents/${_clean(reportId)}/approve',
         body: {'supervisorId': api.user!.id},
       );
+    }
     final owner = api.user;
     final data = await api.getReport(reportId);
     final row = (data['incidentReports'] as List).firstOrNull;
@@ -470,7 +466,7 @@ class ApiService {
     required String receiverId,
     bool unreadOnly = false,
   }) {
-    if (api.legacy)
+    if (api.legacy) {
       return api.fetchRows(
         '/notifications',
         query: {
@@ -478,6 +474,7 @@ class ApiService {
           'unreadOnly': unreadOnly.toString(),
         },
       );
+    }
     return api.getNotifications(unreadOnly: unreadOnly);
   }
 }
