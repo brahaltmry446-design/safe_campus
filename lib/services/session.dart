@@ -7,10 +7,19 @@ import 'campus_client.dart';
 
 String get _server {
   const provided = String.fromEnvironment('API_BASE_URL');
-  if (provided.isNotEmpty) return provided.replaceFirst(RegExp(r'/+$'), '');
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+
+  if (provided.isNotEmpty) {
+    return provided.replaceFirst(RegExp(r'/+$'), '');
+  }
+
+  if (kIsWeb) {
+    return 'http://${Uri.base.host}:5000/api';
+  }
+
+  if (defaultTargetPlatform == TargetPlatform.android) {
     return 'http://10.0.2.2:5000/api';
   }
+
   return 'http://localhost:5000/api';
 }
 
