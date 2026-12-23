@@ -369,7 +369,7 @@ class CampusClient {
       response = await _client
           .send(req)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw const ApiException('Connection timed out');
     } on http.ClientException {
