@@ -29,9 +29,7 @@ function handleError(res, error, message) {
         });
     }
 
-    console.error(message);
-    console.error('Prisma Error Code:', error.code);
-    console.error('Error Details:', error.message);
+    console.error(message, error.name);
 
     return res.status(500).json({ message });
 }
@@ -101,7 +99,7 @@ function planConsumedPartChanges(existing, desired) {
     };
 }
 
-console.error(message, error.name);
+
 
 const inspectionSelect = {
         InspectionID: true,

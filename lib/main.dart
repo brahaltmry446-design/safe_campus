@@ -63,10 +63,12 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
       ),
       CampusRole.technician => StaffDashboardScreen(
         userName: user.name,
-        userRole: 'worker', employeeId: user.id,
+        userRole: 'worker',
+        employeeId: user.id,
         isArabic: _isArabic,
       ),
-      CampusRole.supervisor => SupervisorDashboardScreen(supervisorId: user.id,
+      CampusRole.supervisor => SupervisorDashboardScreen(
+        supervisorId: user.id,
         userName: user.name,
         isArabic: _isArabic,
       ),
@@ -123,21 +125,16 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 700),
     );
 
-    _fadeAnim = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOut,
-    );
+    _fadeAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
 
-    _scaleAnim = Tween<double>(begin: 0.88, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeOutCubic,
-      ),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 0.88,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
 
     _controller.forward();
-
   }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -149,71 +146,75 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: _bgDark,
       body: Center(
-        child: FadeTransition(
-          opacity: _fadeAnim,
-          child: ScaleTransition(
-            scale: _scaleAnim,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 112,
-                  height: 112,
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3EFE6),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: _goldAccent, width: 2.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF287D50).withValues(alpha: 0.35),
-                        blurRadius: 24,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/project_logo.jpeg',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.security_rounded,
-                        size: 48,
-                        color: Color(0xFF1A5D3A),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: FadeTransition(
+            opacity: _fadeAnim,
+            child: ScaleTransition(
+              scale: _scaleAnim,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 112,
+                    height: 112,
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3EFE6),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _goldAccent, width: 2.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF287D50)
+                              .withValues(alpha: 0.35),
+                          blurRadius: 24,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/project_logo.jpeg',
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.security_rounded,
+                          size: 48,
+                          color: Color(0xFF1A5D3A),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                const Text(
-                  'Safe Campus',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.6,
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Safe Campus',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.6,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  widget.isArabic
-                      ? 'نظام السلامة وإدارة المخاطر الجامعية'
-                      : 'Campus Safety & Hazard Management',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.78),
-                    fontSize: 13,
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.isArabic
+                        ? 'نظام السلامة وإدارة المخاطر الجامعية'
+                        : 'Campus Safety & Hazard Management',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.78),
+                      fontSize: 13,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    valueColor: AlwaysStoppedAnimation<Color>(_goldAccent),
+                  const SizedBox(height: 22),
+                  const SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      valueColor: AlwaysStoppedAnimation<Color>(_goldAccent),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -253,7 +254,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   late bool _isAr;
-  int _selectedRole = 0; // 0: طالب, 1: صيانة, 2: مشرف
+  int _selectedRole = 0; // 0: طالب/موظف, 1: صيانة, 2: مشرف
 
   @override
   void initState() {
@@ -359,10 +360,10 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final String idLabel = _selectedRole == 0
-        ? t('الرقم الجامعي', 'Student ID')
+        ? t('الرقم الجامعي / الرقم الوظيفي', 'Student ID / Employee ID')
         : _selectedRole == 1
-        ? t('الرقم الوظيفي', 'Employee ID')
-        : t('اسم مستخدم المشرف', 'Supervisor username');
+        ? t('الرقم الوظيفي للفني', 'Technician employee ID')
+        : t('الرقم الوظيفي للمشرف', 'Supervisor employee ID');
 
     return Scaffold(
       body: Stack(
@@ -428,28 +429,33 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
           ),
         ),
         const SizedBox(width: 8),
-        InkWell(
-          onTap: _isLoading ? null : _switchLang,
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.language, color: _primaryGreen, size: 18),
-                const SizedBox(width: 6),
-                Text(
-                  _isAr ? 'English' : 'عربي',
-                  style: const TextStyle(
-                    color: _primaryGreen,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
+        Flexible(
+          child: InkWell(
+            onTap: _isLoading ? null : _switchLang,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.language, color: _primaryGreen, size: 18),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      _isAr ? 'English' : 'عربي',
+                      style: const TextStyle(
+                        color: _primaryGreen,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -467,8 +473,11 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
             shape: BoxShape.circle,
             border: Border.all(color: _goldAccent, width: 2.5),
           ),
-          child:
-          const Icon(Icons.account_balance, size: 38, color: _primaryGreen),
+          child: const Icon(
+            Icons.account_balance,
+            size: 38,
+            color: _primaryGreen,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -519,9 +528,16 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
             ),
             child: Row(
               children: [
-                _buildRoleTab(0, t('طالب', 'Student'), Icons.school_outlined),
                 _buildRoleTab(
-                    1, t('الصيانة', 'Worker'), Icons.engineering_outlined),
+                  0,
+                  t('طالب/موظف', 'Student / Employee'),
+                  Icons.school_outlined,
+                ),
+                _buildRoleTab(
+                  1,
+                  t('الصيانة', 'Worker'),
+                  Icons.engineering_outlined,
+                ),
                 _buildRoleTab(
                   2,
                   t('مشرف', 'Supervisor'),
@@ -558,7 +574,9 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
             keyboardType: TextInputType.text,
             textInputAction: TextInputAction.next,
             decoration: _inputDecoration(
-              hintText: _selectedRole == 2 ? idLabel : (_selectedRole == 0 ? '3230100000' : '10452'),
+              hintText: _selectedRole == 0
+                  ? t('أدخل رقمك', 'Enter your ID')
+                  : t('أدخل رقمك الوظيفي', 'Enter employee ID'),
               prefixIcon: Icons.badge_outlined,
             ),
           ),
@@ -595,26 +613,28 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          SizedBox(
-            height: 50,
+          Container(
+            constraints: const BoxConstraints(minHeight: 50),
             child: ElevatedButton.icon(
               onPressed: _isLoading ? null : _handleLogin,
               icon: _isLoading
                   ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: Colors.white,
-                ),
-              )
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
                   : const Icon(Icons.login_rounded),
               label: Text(
                 _isLoading
                     ? t('جاري التحقق...', 'Signing in...')
                     : t('تسجيل الدخول', 'Login'),
-                style:
-                const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primaryGreen,
@@ -662,7 +682,8 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
         onTap: _isLoading ? null : () => setState(() => _selectedRole = index),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 10),
+          constraints: const BoxConstraints(minHeight: 44),
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
           decoration: BoxDecoration(
             color: isSelected ? _primaryGreen : Colors.transparent,
             borderRadius: BorderRadius.circular(11),
@@ -676,12 +697,15 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
                 color: isSelected ? Colors.white : const Color(0xFF5C6E63),
               ),
               const SizedBox(width: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                  color: isSelected ? Colors.white : const Color(0xFF5C6E63),
+              Flexible(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    color: isSelected ? Colors.white : const Color(0xFF5C6E63),
+                  ),
                 ),
               ),
             ],

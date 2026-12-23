@@ -36,10 +36,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   static const Color _textMuted = Color(0xFF6B7C72);
   static const Color _borderColor = Color(0xFFE2E9E4);
 
+  static const String _otherBuildingValue = '__other_building__';
+
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _locationDetailsController = TextEditingController();
+  final TextEditingController _otherBuildingController =
+      TextEditingController();
+  final TextEditingController _locationDetailsController =
+      TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
 
   final LocationService _locationService = LocationService();
@@ -84,7 +88,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         );
       }
     } catch (_) {
-      _locationError = t('تعذر جلب المواقع من الخادم.', 'Locations unavailable.');
+      _locationError = t(
+        'تعذر جلب المواقع من الخادم.',
+        'Locations unavailable.',
+      );
     } finally {
       if (mounted) setState(() => _loadingLocations = false);
     }
@@ -100,8 +107,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   @override
   void dispose() {
-    _titleController.dispose();
     _descriptionController.dispose();
+    _otherBuildingController.dispose();
     _locationDetailsController.dispose();
     _phoneController.dispose();
     super.dispose();
@@ -120,9 +127,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     } catch (e) {
       if (!mounted) return;
       final errorMessage = e.toString().replaceFirst('Exception: ', '');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errorMessage)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
     } finally {
       if (mounted) setState(() => _isFetchingLocation = false);
     }
@@ -141,7 +147,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _submitReport() async {
-    if (_isSubmitting || _loadingLocations || !_formKey.currentState!.validate()) {
+    if (_isSubmitting ||
+        _loadingLocations ||
+        !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -151,15 +159,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       final locationText = _locationDetailsController.text.trim();
       final parts = locationText.split('-');
       final floorLevel = parts.isNotEmpty ? parts.first.trim() : locationText;
-      final roomOrDetails =
-      parts.length > 1 ? parts.sublist(1).join('-').trim() : locationText;
+      final roomOrDetails = parts.length > 1
+          ? parts.sublist(1).join('-').trim()
+          : locationText;
 
-      final title = _titleController.text.trim();
       final description = _descriptionController.text.trim();
       final phone = _phoneController.text.trim();
       final baseDescription = phone.isNotEmpty
-          ? '$title - $description (هاتف: $phone)'
-          : '$title - $description';
+          ? '$description (هاتف: $phone)'
+          : description;
 
       final fullDescription = ApiService.usesCatalog && locationText.isNotEmpty
           ? '$baseDescription (تفاصيل الموقع: $locationText)'
@@ -176,8 +184,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       }
 
       final buildingValue = ApiService.usesCatalog
-          ? (selectedLocation?['BuildingName']?.toString() ?? _selectedBuilding ?? '')
-          : (_selectedBuilding ?? '');
+          ? (selectedLocation?['BuildingName']?.toString() ??
+                _selectedBuilding ??
+                '')
+          : (_selectedBuilding == _otherBuildingValue
+                ? _otherBuildingController.text.trim()
+                : (_selectedBuilding ?? ''));
 
       await ApiService.createReport(
         locationId: _locationId,
@@ -202,9 +214,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         context: context,
         barrierDismissible: false,
         builder: (ctx) => Directionality(
-          textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+          textDirection: widget.isArabic
+              ? TextDirection.rtl
+              : TextDirection.ltr,
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            scrollable: true,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -255,9 +272,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   ),
                 ],
                 const SizedBox(height: 20),
-                SizedBox(
+                Container(
                   width: double.infinity,
-                  height: 46,
+                  constraints: const BoxConstraints(minHeight: 46),
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.of(ctx).popUntil((route) => route.isFirst);
@@ -265,7 +282,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _primaryGreen,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     child: Text(
                       t('العودة للرئيسية', 'Back to Home'),
@@ -285,7 +304,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            t('فشل إرسال البلاغ: $errorMessage', 'Failed to submit: $errorMessage'),
+            t(
+              'فشل إرسال البلاغ: $errorMessage',
+              'Failed to submit: $errorMessage',
+            ),
           ),
         ),
       );
@@ -296,21 +318,21 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   Widget build(BuildContext context) {
     final List<String> buildings = widget.isArabic
         ? [
-      'كلية تكنولوجيا المعلومات',
-      'كلية الهندسة',
-      'كلية العلوم',
-      'المكتبة الرئيسية',
-      'عمادة شؤون الطلبة',
-      'الساحات الخارجية',
-    ]
+            'كلية تكنولوجيا المعلومات',
+            'كلية الهندسة',
+            'كلية العلوم',
+            'المكتبة الرئيسية',
+            'عمادة شؤون الطلبة',
+            'الساحات الخارجية',
+          ]
         : [
-      'IT Faculty',
-      'Engineering Faculty',
-      'Science Faculty',
-      'Main Library',
-      'Student Affairs',
-      'Outdoor Areas',
-    ];
+            'IT Faculty',
+            'Engineering Faculty',
+            'Science Faculty',
+            'Main Library',
+            'Student Affairs',
+            'Outdoor Areas',
+          ];
 
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -321,12 +343,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
             t('إنشاء بلاغ جديد', 'Create New Report'),
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         body: SafeArea(
@@ -340,21 +370,17 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   _buildCategoryHeader(),
                   const SizedBox(height: 16),
                   _buildSectionCard(
-                    title: t('بيانات الموقع والبلاغ', 'Location & Report Details'),
+                    title: t(
+                      'بيانات الموقع والبلاغ',
+                      'Location & Report Details',
+                    ),
                     children: [
-                      Text(t('عنوان البلاغ', 'Report Title'), style: _labelStyle()),
-                      const SizedBox(height: 6),
-                      TextFormField(
-                        controller: _titleController,
-                        decoration: _inputDecoration(),
-                        validator: (val) => (val == null || val.trim().isEmpty)
-                            ? t('يرجى إدخال عنوان البلاغ', 'Please enter a title')
-                            : null,
-                      ),
-                      const SizedBox(height: 14),
                       if (ApiService.usesCatalog) ...[
                         Text(
-                          t('الموقع المسجل (المبنى، الطابق، القاعة)', 'Campus location'),
+                          t(
+                            'الموقع المسجل (المبنى، الطابق، القاعة)',
+                            'Campus location',
+                          ),
                           style: _labelStyle(),
                         ),
                         const SizedBox(height: 6),
@@ -362,10 +388,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         if (_locationError != null)
                           TextButton(
                             onPressed: _loadLocations,
-                            child: Text('$_locationError ${t("إعادة المحاولة", "Retry")}'),
+                            child: Text(
+                              '$_locationError ${t("إعادة المحاولة", "Retry")}',
+                            ),
                           ),
                         DropdownButtonFormField<int>(
                           isExpanded: true,
+                          itemHeight: null,
                           decoration: _inputDecoration(),
                           items: [
                             for (final r in _locations)
@@ -378,40 +407,105 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                                 ),
                               ),
                           ],
-                          onChanged: _isSubmitting ? null : (v) => setState(() => _locationId = v),
+                          onChanged: _isSubmitting
+                              ? null
+                              : (v) => setState(() => _locationId = v),
                           validator: (v) => v == null
                               ? t('اختر الموقع من القائمة', 'Select a location')
                               : null,
                         ),
                       ] else ...[
-                        Text(t('المبنى / الكلية', 'Building / Faculty'), style: _labelStyle()),
+                        Text(
+                          t('المبنى / الكلية', 'Building / Faculty'),
+                          style: _labelStyle(),
+                        ),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
                           value: _selectedBuilding,
                           decoration: _inputDecoration(),
-                          items: buildings
-                              .map((b) => DropdownMenuItem(value: b, child: Text(b)))
-                              .toList(),
-                          onChanged: (val) => setState(() => _selectedBuilding = val),
+                          isExpanded: true,
+                          itemHeight: null,
+                          items: [
+                            for (final building in buildings)
+                              DropdownMenuItem<String>(
+                                value: building,
+                                child: Text(
+                                  building,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            DropdownMenuItem<String>(
+                              value: _otherBuildingValue,
+                              child: Text(t('أخرى', 'Other')),
+                            ),
+                          ],
+                          onChanged: _isSubmitting
+                              ? null
+                              : (val) =>
+                                    setState(() => _selectedBuilding = val),
                           validator: (val) => val == null
-                              ? t('يرجى اختيار المبنى', 'Please select a building')
+                              ? t(
+                                  'يرجى اختيار المبنى',
+                                  'Please select a building',
+                                )
                               : null,
                         ),
+                        if (_selectedBuilding == _otherBuildingValue) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            t('اسم المبنى الآخر', 'Other building name'),
+                            style: _labelStyle(),
+                          ),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _otherBuildingController,
+                            enabled: !_isSubmitting,
+                            decoration: _inputDecoration(),
+                            maxLength: 150,
+                            validator: (val) {
+                              final name = val?.trim() ?? '';
+                              if (name.isEmpty) {
+                                return t(
+                                  'يرجى إدخال اسم المبنى',
+                                  'Enter the building name',
+                                );
+                              }
+                              if (name.length > 150) {
+                                return t(
+                                  'اسم المبنى طويل جداً',
+                                  'Building name is too long',
+                                );
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 14),
                       Text(
                         ApiService.usesCatalog
-                            ? t('تفاصيل موقع إضافية (اختياري)', 'Additional details (optional)')
-                            : t('تفاصيل الموقع (الطابق / رقم القاعة)', 'Location Details (Floor / Room)'),
+                            ? t(
+                                'تفاصيل موقع إضافية (اختياري)',
+                                'Additional details (optional)',
+                              )
+                            : t(
+                                'تفاصيل الموقع (الطابق / رقم القاعة)',
+                                'Location Details (Floor / Room)',
+                              ),
                         style: _labelStyle(),
                       ),
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _locationDetailsController,
                         decoration: _inputDecoration(),
-                        validator: (val) => !ApiService.usesCatalog &&
-                            (val == null || val.trim().isEmpty)
-                            ? t('يرجى تحديد الموقع بدقة', 'Please specify location')
+                        validator: (val) =>
+                            !ApiService.usesCatalog &&
+                                (val == null || val.trim().isEmpty)
+                            ? t(
+                                'يرجى تحديد الموقع بدقة',
+                                'Please specify location',
+                              )
                             : null,
                       ),
                       const SizedBox(height: 12),
@@ -427,31 +521,55 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   _buildSectionCard(
                     title: t('التفاصيل والخطورة', 'Severity & Description'),
                     children: [
-                      Text(t('درجة الخطورة', 'Severity Level'), style: _labelStyle()),
+                      Text(
+                        t('درجة الخطورة', 'Severity Level'),
+                        style: _labelStyle(),
+                      ),
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          _buildSeverityChip('low', t('منخفضة', 'Low'), const Color(0xFF15803D)),
+                          _buildSeverityChip(
+                            'low',
+                            t('منخفضة', 'Low'),
+                            const Color(0xFF15803D),
+                          ),
                           const SizedBox(width: 8),
-                          _buildSeverityChip('medium', t('متوسطة', 'Medium'), const Color(0xFFD97706)),
+                          _buildSeverityChip(
+                            'medium',
+                            t('متوسطة', 'Medium'),
+                            const Color(0xFFD97706),
+                          ),
                           const SizedBox(width: 8),
-                          _buildSeverityChip('high', t('عالية', 'High'), const Color(0xFFDC2626)),
+                          _buildSeverityChip(
+                            'high',
+                            t('عالية', 'High'),
+                            const Color(0xFFDC2626),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Text(t('وصف المشكلة', 'Description'), style: _labelStyle()),
+                      Text(
+                        t('وصف المشكلة', 'Description'),
+                        style: _labelStyle(),
+                      ),
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _descriptionController,
                         maxLines: 3,
                         decoration: _inputDecoration(),
                         validator: (val) => (val == null || val.trim().isEmpty)
-                            ? t('يرجى كتابة وصف مختصر', 'Please add a description')
+                            ? t(
+                                'يرجى كتابة وصف مختصر',
+                                'Please add a description',
+                              )
                             : null,
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        t('رقم الهاتف للتواصل (اختياري)', 'Contact Phone (Optional)'),
+                        t(
+                          'رقم الهاتف للتواصل (اختياري)',
+                          'Contact Phone (Optional)',
+                        ),
                         style: _labelStyle(),
                       ),
                       const SizedBox(height: 6),
@@ -464,7 +582,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   ),
                   const SizedBox(height: 16),
                   _buildSectionCard(
-                    title: t('إرفاق صورة (اختياري)', 'Photo Attachment (Optional)'),
+                    title: t(
+                      'إرفاق صورة (اختياري)',
+                      'Photo Attachment (Optional)',
+                    ),
                     children: [
                       CameraCaptureBox(
                         onImagePicked: (file) {
@@ -474,28 +595,36 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                     ],
                   ),
                   const SizedBox(height: 22),
-                  SizedBox(
-                    height: 52,
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 52),
                     child: ElevatedButton.icon(
                       onPressed: _isSubmitting ? null : _submitReport,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primaryGreen,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                       icon: _isSubmitting
                           ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
-                      )
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2.2,
+                              ),
+                            )
                           : const Icon(Icons.send_rounded, size: 19),
                       label: Text(
                         _isSubmitting
                             ? t('جاري الإرسال...', 'Submitting...')
                             : t('إرسال البلاغ', 'Submit Report'),
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
@@ -553,7 +682,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
               color: widget.categoryColor.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(widget.categoryIcon, color: widget.categoryColor, size: 24),
+            child: Icon(
+              widget.categoryIcon,
+              color: widget.categoryColor,
+              size: 24,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -566,7 +699,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 ),
                 Text(
                   widget.categoryName,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: _textDark),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: _textDark,
+                  ),
                 ),
               ],
             ),
@@ -584,7 +721,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       decoration: BoxDecoration(
         color: hasCoordinates ? _softGreenTint : _backgroundLight,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: hasCoordinates ? _primaryGreen : _borderColor),
+        border: Border.all(
+          color: hasCoordinates ? _primaryGreen : _borderColor,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,24 +732,35 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             onPressed: _isFetchingLocation ? null : _fetchCurrentLocation,
             icon: _isFetchingLocation
                 ? const SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: _primaryGreen),
-            )
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: _primaryGreen,
+                    ),
+                  )
                 : const Icon(Icons.my_location_rounded, color: _primaryGreen),
             label: Text(
               _isFetchingLocation
                   ? t('جاري تحديد الموقع...', 'Fetching location...')
                   : hasCoordinates
-                  ? t('تحديث الموقع الحالي (GPS)', 'Update Current Location (GPS)')
+                  ? t(
+                      'تحديث الموقع الحالي (GPS)',
+                      'Update Current Location (GPS)',
+                    )
                   : t('تحديد موقعي الحالي (GPS)', 'Use Current Location (GPS)'),
-              style: const TextStyle(color: _primaryGreen, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                color: _primaryGreen,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             style: OutlinedButton.styleFrom(
               backgroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 12),
               side: const BorderSide(color: _primaryGreen),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
           ),
           if (hasCoordinates) ...[
@@ -666,7 +816,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
-            color: isSelected ? color.withValues(alpha: 0.14) : _backgroundLight,
+            color: isSelected
+                ? color.withValues(alpha: 0.14)
+                : _backgroundLight,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected ? color : _borderColor,

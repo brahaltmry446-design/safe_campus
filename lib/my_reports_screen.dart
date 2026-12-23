@@ -36,9 +36,12 @@ class ReportItem {
         .toString()
         .toLowerCase();
     String status = 'pending';
-    if (rawStatus == 'assigned' || rawStatus.contains('progress') || rawStatus.contains('work')) {
+    if (rawStatus == 'assigned' ||
+        rawStatus.contains('progress') ||
+        rawStatus.contains('work')) {
       status = 'in_progress';
-    } else if (rawStatus == 'closed' || rawStatus.contains('resolv') ||
+    } else if (rawStatus == 'closed' ||
+        rawStatus.contains('resolv') ||
         rawStatus.contains('done') ||
         rawStatus.contains('complet')) {
       status = 'resolved';
@@ -60,9 +63,14 @@ class ReportItem {
     final building = (location['BuildingName'] ?? '').toString().trim();
     final floor = (location['FloorLevel'] ?? '').toString().trim();
     final room = (location['RoomOrDetails'] ?? '').toString().trim();
-    final locationParts = [building, floor, room].where((s) => s.isNotEmpty).toList();
-    final locationLabel =
-    locationParts.isEmpty ? 'غير محدد' : locationParts.join(' - ');
+    final locationParts = [
+      building,
+      floor,
+      room,
+    ].where((s) => s.isNotEmpty).toList();
+    final locationLabel = locationParts.isEmpty
+        ? 'غير محدد'
+        : locationParts.join(' - ');
 
     final category = json['category'] is Map
         ? Map<String, dynamic>.from(json['category'] as Map)
@@ -70,8 +78,10 @@ class ReportItem {
     final categoryName = (category['CategoryName'] ?? 'عام').toString();
 
     final desc =
-    (json['ProblemDescription'] ?? json['title'] ?? 'بلاغ بدون عنوان').toString();
-    final rawDate = (json['SubmissionDate'] ?? json['createdAt'] ?? '').toString();
+        (json['ProblemDescription'] ?? json['title'] ?? 'بلاغ بدون عنوان')
+            .toString();
+    final rawDate = (json['SubmissionDate'] ?? json['createdAt'] ?? '')
+        .toString();
     final date = rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
 
     final id = (json['ReportID'] ?? json['id'] ?? '').toString();
@@ -125,11 +135,7 @@ class MyReportsScreen extends StatefulWidget {
   final bool isArabic;
   final String? studentId;
 
-  const MyReportsScreen({
-    super.key,
-    this.isArabic = true,
-    this.studentId,
-  });
+  const MyReportsScreen({super.key, this.isArabic = true, this.studentId});
 
   @override
   State<MyReportsScreen> createState() => _MyReportsScreenState();
@@ -172,7 +178,9 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     try {
       final response = await ApiService.getReports(
         studentId: widget.studentId,
-        status: ApiService.usesCatalog ? null : _apiStatusForFilter(_selectedFilter),
+        status: ApiService.usesCatalog
+            ? null
+            : _apiStatusForFilter(_selectedFilter),
       );
 
       final items = response.map(ReportItem.fromJson).toList();
@@ -224,12 +232,14 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
     final statusStyle = _getStatusStyle(report.status);
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Directionality(
         textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -238,26 +248,39 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    report.id,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF6B7C72),
+                  Expanded(
+                    flex: 2,
+                    child: SelectableText(
+                      report.id,
+                      textDirection: TextDirection.ltr,
+                      textAlign: widget.isArabic
+                          ? TextAlign.right
+                          : TextAlign.left,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF6B7C72),
+                      ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: statusStyle['bg'],
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      statusStyle['label'],
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: statusStyle['text'],
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusStyle['bg'],
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        statusStyle['label'],
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: statusStyle['text'],
+                        ),
                       ),
                     ),
                   ),
@@ -291,14 +314,16 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                 report.date,
               ),
               const SizedBox(height: 24),
-              SizedBox(
-                height: 48,
+              Container(
+                constraints: const BoxConstraints(minHeight: 48),
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: Text(
                     t('إغلاق', 'Close'),
@@ -318,7 +343,12 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       children: [
         Icon(icon, size: 18, color: const Color(0xFF1A5D3A)),
         const SizedBox(width: 8),
-        Text('$label: ', style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72))),
+        Flexible(
+          child: Text(
+            '$label: ',
+            style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
+          ),
+        ),
         Expanded(
           child: Text(
             value,
@@ -346,12 +376,20 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
             t('بلاغاتي', 'My Reports'),
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           actions: [
             IconButton(
@@ -365,7 +403,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
             children: [
               Container(
                 color: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                  horizontal: 16,
+                ),
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -374,7 +415,10 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                       const SizedBox(width: 8),
                       _buildFilterChip('pending', t('قيد المراجعة', 'Pending')),
                       const SizedBox(width: 8),
-                      _buildFilterChip('in_progress', t('جاري المعالجة', 'In Progress')),
+                      _buildFilterChip(
+                        'in_progress',
+                        t('جاري المعالجة', 'In Progress'),
+                      ),
                       const SizedBox(width: 8),
                       _buildFilterChip('resolved', t('تم الحل', 'Resolved')),
                     ],
@@ -384,189 +428,231 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
               Expanded(
                 child: _isLoading
                     ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF1A5D3A)),
-                )
+                        child: CircularProgressIndicator(
+                          color: Color(0xFF1A5D3A),
+                        ),
+                      )
                     : _errorMessage != null
                     ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          t(
-                            'تعذر تحميل البلاغات: $_errorMessage',
-                            'Failed to load reports: $_errorMessage',
-                          ),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFF6B7C72)),
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: _fetchReports,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1A5D3A),
-                            foregroundColor: Colors.white,
-                          ),
-                          child: Text(t('إعادة المحاولة', 'Retry')),
-                        ),
-                      ],
-                    ),
-                  ),
-                )
-                    : RefreshIndicator(
-                  onRefresh: _fetchReports,
-                  color: const Color(0xFF1A5D3A),
-                  child: reports.isEmpty
-                      ? ListView(
-                    children: [
-                      const SizedBox(height: 120),
-                      Center(
-                        child: Text(
-                          t(
-                            'لا توجد بلاغات في هذا القسم',
-                            'No reports in this category',
-                          ),
-                          style: const TextStyle(
-                            color: Color(0xFF6B7C72),
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                      : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: reports.length,
-                    itemBuilder: (context, index) {
-                      final item = reports[index];
-                      final statusStyle = _getStatusStyle(item.status);
-
-                      return GestureDetector(
-                        onTap: () => _showReportDetails(item),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: const Color(0xFFE5ECE8)),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.02),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                t(
+                                  'تعذر تحميل البلاغات: $_errorMessage',
+                                  'Failed to load reports: $_errorMessage',
+                                ),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFF6B7C72),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              ElevatedButton(
+                                onPressed: _fetchReports,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF1A5D3A),
+                                  foregroundColor: Colors.white,
+                                ),
+                                child: Text(t('إعادة المحاولة', 'Retry')),
                               ),
                             ],
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _fetchReports,
+                        color: const Color(0xFF1A5D3A),
+                        child: reports.isEmpty
+                            ? ListView(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: item.categoryColor
-                                          .withValues(alpha: 0.12),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Icon(
-                                      item.icon,
-                                      color: item.categoryColor,
-                                      size: 22,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          widget.isArabic
-                                              ? item.titleAr
-                                              : item.titleEn,
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF1A2E22),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${item.id} • ${widget.isArabic ? item.categoryAr : item.categoryEn}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: Color(0xFF6B7C72),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: statusStyle['bg'],
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
+                                  const SizedBox(height: 120),
+                                  Center(
                                     child: Text(
-                                      statusStyle['label'],
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: statusStyle['text'],
+                                      t(
+                                        'لا توجد بلاغات في هذا القسم',
+                                        'No reports in this category',
+                                      ),
+                                      style: const TextStyle(
+                                        color: Color(0xFF6B7C72),
+                                        fontSize: 15,
                                       ),
                                     ),
                                   ),
                                 ],
-                              ),
-                              const Divider(height: 20, color: Color(0xFFF0F4F1)),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 15,
-                                          color: Color(0xFF6B7C72),
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: reports.length,
+                                itemBuilder: (context, index) {
+                                  final item = reports[index];
+                                  final statusStyle = _getStatusStyle(
+                                    item.status,
+                                  );
+
+                                  return GestureDetector(
+                                    onTap: () => _showReportDetails(item),
+                                    child: Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: const Color(0xFFE5ECE8),
                                         ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            widget.isArabic
-                                                ? item.locationAr
-                                                : item.locationEn,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF6B7C72),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.02,
                                             ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
                                           ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding: const EdgeInsets.all(
+                                                  10,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: item.categoryColor
+                                                      .withValues(alpha: 0.12),
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: Icon(
+                                                  item.icon,
+                                                  color: item.categoryColor,
+                                                  size: 22,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                flex: 2,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      widget.isArabic
+                                                          ? item.titleAr
+                                                          : item.titleEn,
+                                                      style: const TextStyle(
+                                                        fontSize: 15,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                        color: Color(
+                                                          0xFF1A2E22,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 4),
+                                                    Text(
+                                                      '${item.id} • ${widget.isArabic ? item.categoryAr : item.categoryEn}',
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontSize: 12,
+                                                        color: Color(
+                                                          0xFF6B7C72,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Flexible(
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: statusStyle['bg'],
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          20,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    statusStyle['label'],
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color:
+                                                          statusStyle['text'],
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const Divider(
+                                            height: 20,
+                                            color: Color(0xFFF0F4F1),
+                                          ),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Expanded(
+                                                child: Row(
+                                                  children: [
+                                                    const Icon(
+                                                      Icons
+                                                          .location_on_outlined,
+                                                      size: 15,
+                                                      color: Color(0xFF6B7C72),
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Expanded(
+                                                      child: Text(
+                                                        widget.isArabic
+                                                            ? item.locationAr
+                                                            : item.locationEn,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 12,
+                                                          color: Color(
+                                                            0xFF6B7C72,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Text(
+                                                  item.date,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: Color(0xFF9CA3AF),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    item.date,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF9CA3AF),
-                                    ),
-                                  ),
-                                ],
+                                  );
+                                },
                               ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                      ),
               ),
             ],
           ),

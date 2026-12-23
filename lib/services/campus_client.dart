@@ -28,12 +28,12 @@ class CampusUser {
           CampusRole.student => user['StudentID'] ?? user['studentId'],
           CampusRole.technician => user['EmployeeID'] ?? user['employeeId'],
           CampusRole.supervisor =>
-          user['SupervisorID'] ??
-              user['supervisorId'] ??
-              user['EmployeeID'] ??
-              user['employeeId'],
+            user['SupervisorID'] ??
+                user['supervisorId'] ??
+                user['EmployeeID'] ??
+                user['employeeId'],
         } ??
-            user['id'];
+        user['id'];
     final name = user['name'] ?? user['fullName'] ?? user['FullName'];
     return CampusUser(_text(id is int ? id.toString() : id), _text(name), role);
   }
@@ -51,9 +51,7 @@ bool _isPrivateLanHost(String host) {
   if (octets.any((o) => o == null || o < 0 || o > 255)) return false;
   final a = octets[0]!;
   final b = octets[1]!;
-  return a == 10 ||
-      (a == 172 && b >= 16 && b <= 31) ||
-      (a == 192 && b == 168);
+  return a == 10 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168);
 }
 
 class ApiException implements Exception {
@@ -99,10 +97,10 @@ class CampusClient {
       'legacy' => true,
       'v2' => false,
       'auto' =>
-      !(record is Json &&
-          record['id'] != null &&
-          record['name'] != null &&
-          data['role'] != null),
+        !(record is Json &&
+            record['id'] != null &&
+            record['name'] != null &&
+            data['role'] != null),
       _ => throw const ApiException('Invalid API_MODE'),
     };
   }
@@ -288,24 +286,24 @@ class CampusClient {
       'Rejected',
     ];
     return valid.firstWhere(
-          (s) => s.toLowerCase() == key,
+      (s) => s.toLowerCase() == key,
       orElse: () => throw const ApiException('Invalid status'),
     );
   }
 
   Future<List<Json>> fetchRows(
-      String path, {
-        Map<String, String>? query,
-      }) async {
+    String path, {
+    Map<String, String>? query,
+  }) async {
     final data = await request('GET', path, query: query);
     if (data is Json) {
       final values =
           data['reports'] ??
-              data['tasks'] ??
-              data['incidentReports'] ??
-              data['incidents'] ??
-              data['items'] ??
-              data['data'];
+          data['tasks'] ??
+          data['incidentReports'] ??
+          data['incidents'] ??
+          data['items'] ??
+          data['data'];
       if (values is List && values.every((e) => e is Json)) {
         return values.cast<Json>();
       }
@@ -317,23 +315,23 @@ class CampusClient {
   }
 
   Future<Json> _object(
-      String method,
-      String path, {
-        Json? body,
-        bool public = false,
-      }) async {
+    String method,
+    String path, {
+    Json? body,
+    bool public = false,
+  }) async {
     final data = await request(method, path, body: body, public: public);
     if (data is! Json) throw const ApiException('Expected a JSON object');
     return data;
   }
 
   Future<Object?> request(
-      String method,
-      String path, {
-        Json? body,
-        Map<String, String>? query,
-        bool public = false,
-      }) async {
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    bool public = false,
+  }) async {
     final token = public ? null : _token;
     if (token != null && _user == null && path != '/auth/me') {
       throw const ApiException('Session not verified');
@@ -346,9 +344,9 @@ class CampusClient {
     ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final isAllowedLocalHttp =
         allowLocalHttp &&
-            uri.scheme == 'http' &&
-            (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
-                _isPrivateLanHost(uri.host));
+        uri.scheme == 'http' &&
+        (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+            _isPrivateLanHost(uri.host));
     if (uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         !(uri.scheme == 'https' || isAllowedLocalHttp)) {

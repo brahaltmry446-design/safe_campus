@@ -139,7 +139,8 @@ enum AlertSeverity {
     }
   }
 
-  bool get isUrgent => this == AlertSeverity.critical || this == AlertSeverity.high;
+  bool get isUrgent =>
+      this == AlertSeverity.critical || this == AlertSeverity.high;
 }
 
 class HazardAlertModel {
@@ -166,17 +167,20 @@ class HazardAlertModel {
     required this.createdAt,
     this.isAcknowledged = false,
   }) : instructions = (instructions != null && instructions.trim().isNotEmpty)
-      ? instructions.trim()
-      : hazardType.defaultInstruction;
+           ? instructions.trim()
+           : hazardType.defaultInstruction;
 
   factory HazardAlertModel.fromJson(Map<String, dynamic> json) {
     final parsedType = HazardType.fromString(
-      json['hazardType']?.toString() ?? json['hazard_type']?.toString() ?? json['type']?.toString(),
+      json['hazardType']?.toString() ??
+          json['hazard_type']?.toString() ??
+          json['type']?.toString(),
     );
 
-    final parsedDate = DateTime.tryParse(
-      json['createdAt']?.toString() ?? json['created_at']?.toString() ?? '',
-    ) ??
+    final parsedDate =
+        DateTime.tryParse(
+          json['createdAt']?.toString() ?? json['created_at']?.toString() ?? '',
+        ) ??
         DateTime.now();
 
     return HazardAlertModel(
@@ -184,14 +188,18 @@ class HazardAlertModel {
       title: (json['title']?.toString().trim().isNotEmpty == true)
           ? json['title'].toString().trim()
           : parsedType.arabicLabel,
-      description: json['description']?.toString() ?? json['message']?.toString() ?? '',
+      description:
+          json['description']?.toString() ?? json['message']?.toString() ?? '',
       hazardType: parsedType,
       severity: AlertSeverity.fromString(json['severity']?.toString()),
       building: json['building']?.toString() ?? 'غير محدد',
-      locationDetails: json['locationDetails']?.toString() ?? json['location_details']?.toString(),
+      locationDetails:
+          json['locationDetails']?.toString() ??
+          json['location_details']?.toString(),
       instructions: json['instructions']?.toString(),
       createdAt: parsedDate,
-      isAcknowledged: json['isAcknowledged'] == true || json['is_acknowledged'] == true,
+      isAcknowledged:
+          json['isAcknowledged'] == true || json['is_acknowledged'] == true,
     );
   }
 

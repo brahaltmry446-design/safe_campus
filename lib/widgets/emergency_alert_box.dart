@@ -6,10 +6,11 @@ class EmergencyAlertCard extends StatefulWidget {
   final bool isArabic;
   final bool attachLocation;
   final Future<void> Function(
-      String alertType, {
-      double? latitude,
-      double? longitude,
-      })? onSendEmergency;
+    String alertType, {
+    double? latitude,
+    double? longitude,
+  })?
+  onSendEmergency;
 
   const EmergencyAlertCard({
     super.key,
@@ -47,7 +48,10 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
       builder: (ctx) => Directionality(
         textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
         child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          scrollable: true,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Row(
             children: [
               const Icon(Icons.warning_amber_rounded, color: _dangerRed),
@@ -84,7 +88,9 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: _dangerRed,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               child: Text(
                 t('إرسال الآن', 'Send Now'),
@@ -172,8 +178,7 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
               const SizedBox(height: 4),
               Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
@@ -207,7 +212,11 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
                   color: _dangerRed.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.sos_rounded, color: _dangerRed, size: 24),
+                child: const Icon(
+                  Icons.sos_rounded,
+                  color: _dangerRed,
+                  size: 24,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -258,27 +267,37 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
             ],
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            height: 48,
+          Container(
+            constraints: const BoxConstraints(minHeight: 48),
             child: ElevatedButton.icon(
-              onPressed: _isSending || widget.onSendEmergency == null ? null : _confirmAndTriggerAlert,
+              onPressed: _isSending || widget.onSendEmergency == null
+                  ? null
+                  : _confirmAndTriggerAlert,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _dangerRed,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
               icon: _isSending
                   ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.2),
-              )
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2.2,
+                      ),
+                    )
                   : const Icon(Icons.notifications_active_rounded),
               label: Text(
                 _isSending
                     ? t('جاري إرسال التنبيه...', 'Sending Alert...')
                     : t('إرسال نداء طوارئ فوري', 'Send Emergency Alert'),
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),

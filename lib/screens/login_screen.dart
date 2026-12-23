@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/api_service.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -100,21 +101,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 16),
-                  const Icon(
-                    Icons.shield_outlined,
-                    size: 64,
-                  ),
+                  const Icon(Icons.shield_outlined, size: 64),
                   const SizedBox(height: 12),
                   const Text(
                     'مرحباً بكِ في نظام Safe Campus',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 24),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _selectedRole,
                     decoration: const InputDecoration(
                       labelText: 'نوع الحساب',
@@ -137,12 +133,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     onChanged: _isLoading
                         ? null
                         : (value) {
-                      if (value != null) {
-                        setState(() {
-                          _selectedRole = value;
-                        });
-                      }
-                    },
+                            if (value != null) {
+                              setState(() {
+                                _selectedRole = value;
+                              });
+                            }
+                          },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -205,20 +201,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  SizedBox(
-                    height: 50,
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 50),
                     child: ElevatedButton(
                       onPressed: _isLoading ? null : _handleLogin,
                       child: _isLoading
                           ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5),
-                      )
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
+                            )
                           : const Text(
-                        'تسجيل الدخول',
-                        style: TextStyle(fontSize: 16),
-                      ),
+                              'تسجيل الدخول',
+                              style: TextStyle(fontSize: 16),
+                            ),
                     ),
                   ),
                 ],

@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -38,7 +39,9 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('تعذّر فتح الكاميرا، تحققي من صلاحية الكاميرا على الجهاز'),
+          content: Text(
+            'تعذّر فتح الكاميرا، تحققي من صلاحية الكاميرا على الجهاز',
+          ),
         ),
       );
     } finally {
@@ -79,10 +82,12 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
                 ),
               ),
               const SizedBox(width: 10),
-              OutlinedButton.icon(
-                onPressed: _removePhoto,
-                icon: const Icon(Icons.delete_outline),
-                label: const Text('حذف'),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _removePhoto,
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text('حذف'),
+                ),
               ),
             ],
           ),
@@ -91,12 +96,14 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
             onPressed: _isLoading ? null : _takePhoto,
             icon: _isLoading
                 ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.camera_alt),
-            label: Text(_isLoading ? 'جاري فتح الكاميرا...' : 'التقاط صورة بالكاميرا'),
+            label: Text(
+              _isLoading ? 'جاري فتح الكاميرا...' : 'التقاط صورة بالكاميرا',
+            ),
           ),
         ],
       ],

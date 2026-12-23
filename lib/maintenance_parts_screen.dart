@@ -43,10 +43,12 @@ class MaintenancePartsMainScreen extends StatefulWidget {
   });
 
   @override
-  State<MaintenancePartsMainScreen> createState() => _MaintenancePartsMainScreenState();
+  State<MaintenancePartsMainScreen> createState() =>
+      _MaintenancePartsMainScreenState();
 }
 
-class _MaintenancePartsMainScreenState extends State<MaintenancePartsMainScreen> {
+class _MaintenancePartsMainScreenState
+    extends State<MaintenancePartsMainScreen> {
   late int _currentIndex;
   late bool _isAr;
 
@@ -59,7 +61,8 @@ class _MaintenancePartsMainScreenState extends State<MaintenancePartsMainScreen>
       ConsumedPartItem(name: 'مقبس كهربائي جداري', quantity: 1),
       ConsumedPartItem(name: 'مفتاح قاطع فرعي', quantity: 1),
     ],
-    maintenanceNote: 'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
+    maintenanceNote:
+        'تم استبدال المقبس التالف والقاطع الفرعي المحترق واختبار التشغيل بنجاح',
     auditStatus: 'pending_supervisor',
   );
 
@@ -120,10 +123,7 @@ class _MaintenancePartsMainScreenState extends State<MaintenancePartsMainScreen>
               },
             ),
             // الشاشة 3: سجل المواد والمراجعة
-            MaterialsAuditLogScreen(
-              record: _currentRecord,
-              isArabic: _isAr,
-            ),
+            MaterialsAuditLogScreen(record: _currentRecord, isArabic: _isAr),
             // الشاشة 4: الملف الشخصي لفني الصيانة
             _buildWorkerProfileTab(),
           ],
@@ -182,23 +182,43 @@ class _MaintenancePartsMainScreenState extends State<MaintenancePartsMainScreen>
       backgroundColor: const Color(0xFFF4F7F5),
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A5D3A),
-        title: Text(t('الملف الشخصي لفني الصيانة', 'Worker Profile'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        title: Text(
+          t('الملف الشخصي لفني الصيانة', 'Worker Profile'),
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         centerTitle: true,
       ),
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircleAvatar(
-              radius: 40,
-              backgroundColor: Color(0xFF1A5D3A),
-              child: Icon(Icons.engineering, size: 50, color: Colors.white),
-            ),
-            const SizedBox(height: 14),
-            Text(widget.userName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-            const SizedBox(height: 4),
-            Text(t('فريق الصيانة العامة - USHRS', 'Maintenance Team - USHRS'), style: const TextStyle(color: Color(0xFF6B7C72))),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircleAvatar(
+                radius: 40,
+                backgroundColor: Color(0xFF1A5D3A),
+                child: Icon(Icons.engineering, size: 50, color: Colors.white),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                widget.userName,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                t('فريق الصيانة العامة - USHRS', 'Maintenance Team - USHRS'),
+                style: const TextStyle(color: Color(0xFF6B7C72)),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -221,10 +241,12 @@ class RegisterConsumedPartsScreen extends StatefulWidget {
   });
 
   @override
-  State<RegisterConsumedPartsScreen> createState() => _RegisterConsumedPartsScreenState();
+  State<RegisterConsumedPartsScreen> createState() =>
+      _RegisterConsumedPartsScreenState();
 }
 
-class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScreen> {
+class _RegisterConsumedPartsScreenState
+    extends State<RegisterConsumedPartsScreen> {
   late List<ConsumedPartItem> _partsList;
   bool _noPartsConsumed = false;
 
@@ -246,36 +268,73 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => Directionality(
-          textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+          textDirection: widget.isArabic
+              ? TextDirection.rtl
+              : TextDirection.ltr,
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            title: Text(t('إضافة قطعة مستهلكة', 'Add Consumed Part'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            scrollable: true,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            title: Text(
+              t('إضافة قطعة مستهلكة', 'Add Consumed Part'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: nameController,
                   decoration: InputDecoration(
-                    labelText: t('اسم القطعة أو مادة الصيانة', 'Part or Material Name'),
-                    hintText: t('مثال: صمام مياه / سلك 2 ملم', 'e.g. Water valve / Wire'),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    labelText: t(
+                      'اسم القطعة أو مادة الصيانة',
+                      'Part or Material Name',
+                    ),
+                    hintText: t(
+                      'مثال: صمام مياه / سلك 2 ملم',
+                      'e.g. Water valve / Wire',
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(t('الكمية:', 'Quantity:'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(
+                      t('الكمية:', 'Quantity:'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          onPressed: qty > 1 ? () => setDialogState(() => qty--) : null,
-                          icon: const Icon(Icons.remove_circle_outline, color: Color(0xFF1A5D3A)),
+                          onPressed: qty > 1
+                              ? () => setDialogState(() => qty--)
+                              : null,
+                          icon: const Icon(
+                            Icons.remove_circle_outline,
+                            color: Color(0xFF1A5D3A),
+                          ),
                         ),
-                        Text('$qty', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        Text(
+                          '$qty',
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
                         IconButton(
                           onPressed: () => setDialogState(() => qty++),
-                          icon: const Icon(Icons.add_circle_outline, color: Color(0xFF1A5D3A)),
+                          icon: const Icon(
+                            Icons.add_circle_outline,
+                            color: Color(0xFF1A5D3A),
+                          ),
                         ),
                       ],
                     ),
@@ -286,20 +345,28 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: Text(t('إلغاء', 'Cancel'), style: const TextStyle(color: Color(0xFF6B7C72))),
+                child: Text(
+                  t('إلغاء', 'Cancel'),
+                  style: const TextStyle(color: Color(0xFF6B7C72)),
+                ),
               ),
               ElevatedButton(
                 onPressed: () {
                   final name = nameController.text.trim();
                   if (name.isNotEmpty) {
                     setState(() {
-                      _partsList.add(ConsumedPartItem(name: name, quantity: qty));
+                      _partsList.add(
+                        ConsumedPartItem(name: name, quantity: qty),
+                      );
                       _noPartsConsumed = false;
                     });
                     Navigator.pop(ctx);
                   }
                 },
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1A5D3A), foregroundColor: Colors.white),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1A5D3A),
+                  foregroundColor: Colors.white,
+                ),
                 child: Text(t('إضافة', 'Add')),
               ),
             ],
@@ -318,12 +385,21 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
+          onPressed: () =>
+              Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('تسجيل القطع المستهلكة', 'Register Consumed Parts'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
       body: SafeArea(
@@ -333,7 +409,14 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // 1. بطاقة معلومات المهمة
-              Text(t('معلومات المهمة', 'Task Information'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('معلومات المهمة', 'Task Information'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -347,12 +430,19 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                   children: [
                     Text(
                       '${t('المهمة:', 'Task:')} ${widget.record.taskTitle}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1A2E22),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${t('الموقع:', 'Location:')} ${widget.record.location}',
-                      style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF6B7C72),
+                      ),
                     ),
                   ],
                 ),
@@ -380,7 +470,11 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                       'لم يتم استهلاك أي قطع غيار (للسماح بالتخطي إن لم يكن هناك قطع)',
                       'No spare parts consumed (Skip if no parts used)',
                     ),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF4A5D52)),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF4A5D52),
+                    ),
                   ),
                   controlAffinity: ListTileControlAffinity.leading,
                 ),
@@ -389,7 +483,14 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
               const SizedBox(height: 18),
 
               // 3. قائمة القطع المضافة
-              Text(t('قائمة القطع المضافة', 'Added Parts List'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('قائمة القطع المضافة', 'Added Parts List'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 10),
 
               if (_noPartsConsumed) ...[
@@ -401,8 +502,15 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                   ),
                   child: Center(
                     child: Text(
-                      t('تم تحديد عدم استهلاك أي قطع لهذه المهمة', 'Marked as no parts consumed for this task'),
-                      style: const TextStyle(color: Color(0xFFB45309), fontSize: 13, fontWeight: FontWeight.bold),
+                      t(
+                        'تم تحديد عدم استهلاك أي قطع لهذه المهمة',
+                        'Marked as no parts consumed for this task',
+                      ),
+                      style: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -416,8 +524,14 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                   ),
                   child: Center(
                     child: Text(
-                      t('لم تقم بإضافة قطع بعد، اضغط على زر الإضافة بالأسفل', 'No parts added yet. Click add button below.'),
-                      style: const TextStyle(color: Color(0xFF6B7C72), fontSize: 13),
+                      t(
+                        'لم تقم بإضافة قطع بعد، اضغط على زر الإضافة بالأسفل',
+                        'No parts added yet. Click add button below.',
+                      ),
+                      style: const TextStyle(
+                        color: Color(0xFF6B7C72),
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
@@ -427,7 +541,10 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                     final item = _partsList[index];
                     return Container(
                       margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(14),
@@ -437,7 +554,11 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                         children: [
                           // زر الحذف الأحمـر
                           IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 22),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: Color(0xFFDC2626),
+                              size: 22,
+                            ),
                             onPressed: () {
                               setState(() {
                                 _partsList.removeAt(index);
@@ -448,7 +569,11 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                           Expanded(
                             child: Text(
                               item.name,
-                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1A2E22),
+                              ),
                             ),
                           ),
                           // أدوات تحكم بالكمية (- 1 +)
@@ -460,26 +585,46 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                             child: Row(
                               children: [
                                 IconButton(
-                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  icon: const Icon(Icons.remove, size: 16, color: Color(0xFF1A5D3A)),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.remove,
+                                    size: 16,
+                                    color: Color(0xFF1A5D3A),
+                                  ),
                                   onPressed: item.quantity > 1
                                       ? () {
-                                    setState(() {
-                                      item.quantity--;
-                                    });
-                                  }
+                                          setState(() {
+                                            item.quantity--;
+                                          });
+                                        }
                                       : null,
                                 ),
                                 Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
                                   child: Text(
                                     '${item.quantity}',
-                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1A2E22),
+                                    ),
                                   ),
                                 ),
                                 IconButton(
-                                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                  icon: const Icon(Icons.add, size: 16, color: Color(0xFF1A5D3A)),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 32,
+                                    minHeight: 32,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.add,
+                                    size: 16,
+                                    color: Color(0xFF1A5D3A),
+                                  ),
                                   onPressed: () {
                                     setState(() {
                                       item.quantity++;
@@ -499,16 +644,24 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
               const SizedBox(height: 14),
 
               // زر إضافة قطعة مستهلكة
-              SizedBox(
-                height: 46,
+              Container(
+                constraints: const BoxConstraints(minHeight: 46),
                 child: OutlinedButton.icon(
                   onPressed: _addNewPartDialog,
                   icon: const Icon(Icons.add_rounded, size: 20),
-                  label: Text(t('إضافة قطعة مستهلكة', 'Add Consumed Part'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                  label: Text(
+                    t('إضافة قطعة مستهلكة', 'Add Consumed Part'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: const Color(0xFF1A5D3A),
-                    side: const BorderSide(color: Color(0xFF1A5D3A), width: 1.2),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    side: const BorderSide(
+                      color: Color(0xFF1A5D3A),
+                      width: 1.2,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ),
@@ -516,8 +669,8 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
               const SizedBox(height: 24),
 
               // زر التأكيد الرئيسي
-              SizedBox(
-                height: 52,
+              Container(
+                constraints: const BoxConstraints(minHeight: 52),
                 child: ElevatedButton(
                   onPressed: () {
                     widget.onConfirmed(_noPartsConsumed ? [] : _partsList);
@@ -525,11 +678,16 @@ class _RegisterConsumedPartsScreenState extends State<RegisterConsumedPartsScree
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   child: Text(
                     t('تأكيد القطع المستهلكة', 'Confirm Consumed Parts'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -557,17 +715,21 @@ class ExecutionAndStatusUpdateScreen extends StatefulWidget {
   });
 
   @override
-  State<ExecutionAndStatusUpdateScreen> createState() => _ExecutionAndStatusUpdateScreenState();
+  State<ExecutionAndStatusUpdateScreen> createState() =>
+      _ExecutionAndStatusUpdateScreenState();
 }
 
-class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdateScreen> {
+class _ExecutionAndStatusUpdateScreenState
+    extends State<ExecutionAndStatusUpdateScreen> {
   late TextEditingController _noteController;
   bool _hasPhotoAttached = true; // محاكاة ترفيق صورة الاصلاح
 
   @override
   void initState() {
     super.initState();
-    _noteController = TextEditingController(text: widget.record.maintenanceNote);
+    _noteController = TextEditingController(
+      text: widget.record.maintenanceNote,
+    );
   }
 
   @override
@@ -587,12 +749,21 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
+          onPressed: () =>
+              Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('تنفيذ وتحديث الحالة', 'Execution & Status Update'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
       body: SafeArea(
@@ -603,22 +774,54 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
             children: [
               // 1. شريط مراحل التقدم المكتملة (Progress Stepper)
               Container(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 16,
+                  horizontal: 12,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: const Color(0xFFE5ECE8)),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildStepCircle('1', t('قيد المعالجة', 'In Progress'), isDone: true),
+                    Expanded(
+                      flex: 4,
+                      child: _buildStepCircle(
+                        '1',
+                        t('قيد المعالجة', 'In Progress'),
+                        isDone: true,
+                      ),
+                    ),
                     _buildStepLine(isDone: true),
-                    _buildStepCircle('2', t('جارٍ الإصلاح', 'Repairing'), isDone: true),
+                    Expanded(
+                      flex: 4,
+                      child: _buildStepCircle(
+                        '2',
+                        t('جارٍ الإصلاح', 'Repairing'),
+                        isDone: true,
+                      ),
+                    ),
                     _buildStepLine(isDone: true),
-                    _buildStepCircle('3', t('تم الإصلاح', 'Repaired'), isDone: true),
+                    Expanded(
+                      flex: 4,
+                      child: _buildStepCircle(
+                        '3',
+                        t('تم الإصلاح', 'Repaired'),
+                        isDone: true,
+                      ),
+                    ),
                     _buildStepLine(isDone: false),
-                    _buildStepCircle('4', t('في انتظار المعاينة', 'Awaiting Audit'), isCurrent: true),
+                    Expanded(
+                      flex: 4,
+                      child: _buildStepCircle(
+                        '4',
+                        t('في انتظار المعاينة', 'Awaiting Audit'),
+                        isCurrent: true,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -626,7 +829,14 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
               const SizedBox(height: 18),
 
               // 2. القطع المستهلكة المعتمدة
-              Text(t('القطع المستهلكة المعتمدة', 'Approved Consumed Parts'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('القطع المستهلكة المعتمدة', 'Approved Consumed Parts'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -636,35 +846,74 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
                   border: Border.all(color: const Color(0xFFE5ECE8)),
                 ),
                 child: widget.record.parts.isEmpty
-                    ? Text(t('لم يتم استهلاك أي قطع لهذه المهمة', 'No parts used for this task'), style: const TextStyle(color: Color(0xFF6B7C72)))
+                    ? Text(
+                        t(
+                          'لم يتم استهلاك أي قطع لهذه المهمة',
+                          'No parts used for this task',
+                        ),
+                        style: const TextStyle(color: Color(0xFF6B7C72)),
+                      )
                     : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: widget.record.parts
-                      .map((p) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6.0),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text('• ${p.name}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
-                        Text('(${p.quantity})', style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72), fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ))
-                      .toList(),
-                ),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: widget.record.parts
+                            .map(
+                              (p) => Padding(
+                                padding: const EdgeInsets.only(bottom: 6.0),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '• ${p.name}',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF1A2E22),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      '(${p.quantity})',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: Color(0xFF6B7C72),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
               ),
 
               const SizedBox(height: 16),
 
               // 3. ملاحظات الصيانة
-              Text(t('ملاحظات الصيانة', 'Maintenance Notes'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('ملاحظات الصيانة', 'Maintenance Notes'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 8),
               TextField(
                 controller: _noteController,
                 maxLines: 3,
-                style: const TextStyle(fontSize: 13.5, color: Color(0xFF1A2E22)),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFF1A2E22),
+                ),
                 decoration: InputDecoration(
-                  hintText: t('أدخل تفاصيل وملاحظات عملية الإصلاح...', 'Enter repair notes...'),
+                  hintText: t(
+                    'أدخل تفاصيل وملاحظات عملية الإصلاح...',
+                    'Enter repair notes...',
+                  ),
                   filled: true,
                   fillColor: Colors.white,
                   contentPadding: const EdgeInsets.all(12),
@@ -674,7 +923,10 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFF1A5D3A), width: 1.5),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF1A5D3A),
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -682,10 +934,18 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
               const SizedBox(height: 16),
 
               // 4. صورة بعد الإصلاح
-              Text(t('صورة بعد الإصلاح', 'Photo After Repair'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('صورة بعد الإصلاح', 'Photo After Repair'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 8),
               InkWell(
-                onTap: () => setState(() => _hasPhotoAttached = !_hasPhotoAttached),
+                onTap: () =>
+                    setState(() => _hasPhotoAttached = !_hasPhotoAttached),
                 borderRadius: BorderRadius.circular(14),
                 child: Container(
                   padding: const EdgeInsets.all(14),
@@ -704,12 +964,19 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
                           borderRadius: BorderRadius.circular(10),
                           image: _hasPhotoAttached
                               ? const DecorationImage(
-                            image: NetworkImage('https://picsum.photos/200/200?random=30'),
-                            fit: BoxFit.cover,
-                          )
+                                  image: NetworkImage(
+                                    'https://picsum.photos/200/200?random=30',
+                                  ),
+                                  fit: BoxFit.cover,
+                                )
                               : null,
                         ),
-                        child: _hasPhotoAttached ? null : const Icon(Icons.camera_alt_outlined, color: Color(0xFF1A5D3A)),
+                        child: _hasPhotoAttached
+                            ? null
+                            : const Icon(
+                                Icons.camera_alt_outlined,
+                                color: Color(0xFF1A5D3A),
+                              ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -718,19 +985,39 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
                           children: [
                             Text(
                               _hasPhotoAttached
-                                  ? t('تم إرفاق صورة بعد الإصلاح', 'Photo after repair attached')
-                                  : t('إرفاق صورة بعد الإصلاح', 'Attach photo after repair'),
-                              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, color: Color(0xFF1A5D3A)),
+                                  ? t(
+                                      'تم إرفاق صورة بعد الإصلاح',
+                                      'Photo after repair attached',
+                                    )
+                                  : t(
+                                      'إرفاق صورة بعد الإصلاح',
+                                      'Attach photo after repair',
+                                    ),
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1A5D3A),
+                              ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              t('اضغط للتغيير أو الإلغاء', 'Tap to change or remove'),
-                              style: const TextStyle(fontSize: 11.5, color: Color(0xFF6B7C72)),
+                              t(
+                                'اضغط للتغيير أو الإلغاء',
+                                'Tap to change or remove',
+                              ),
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF6B7C72),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.check_circle, color: Color(0xFF15803D), size: 22),
+                      const Icon(
+                        Icons.check_circle,
+                        color: Color(0xFF15803D),
+                        size: 22,
+                      ),
                     ],
                   ),
                 ),
@@ -739,21 +1026,29 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
               const SizedBox(height: 24),
 
               // زر إرسال للمعاينة
-              SizedBox(
-                height: 52,
+              Container(
+                constraints: const BoxConstraints(minHeight: 52),
                 child: ElevatedButton(
                   onPressed: () {
                     final note = _noteController.text.trim();
-                    widget.onSubmittedForReview(note, _hasPhotoAttached ? 'attached' : null);
+                    widget.onSubmittedForReview(
+                      note,
+                      _hasPhotoAttached ? 'attached' : null,
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
                   child: Text(
                     t('إرسال للمعاينة', 'Submit for Audit'),
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -764,7 +1059,12 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
     );
   }
 
-  Widget _buildStepCircle(String stepNum, String label, {bool isDone = false, bool isCurrent = false}) {
+  Widget _buildStepCircle(
+    String stepNum,
+    String label, {
+    bool isDone = false,
+    bool isCurrent = false,
+  }) {
     return Column(
       children: [
         Container(
@@ -781,16 +1081,28 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
           child: Center(
             child: isDone
                 ? const Icon(Icons.check, size: 16, color: Colors.white)
-                : Text(stepNum, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: isCurrent ? Colors.white : const Color(0xFF6B7C72))),
+                : Text(
+                    stepNum,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: isCurrent ? Colors.white : const Color(0xFF6B7C72),
+                    ),
+                  ),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 9.5,
-            fontWeight: isDone || isCurrent ? FontWeight.bold : FontWeight.normal,
-            color: isDone || isCurrent ? const Color(0xFF1A2E22) : const Color(0xFF9CA3AF),
+            fontWeight: isDone || isCurrent
+                ? FontWeight.bold
+                : FontWeight.normal,
+            color: isDone || isCurrent
+                ? const Color(0xFF1A2E22)
+                : const Color(0xFF9CA3AF),
           ),
         ),
       ],
@@ -801,7 +1113,7 @@ class _ExecutionAndStatusUpdateScreenState extends State<ExecutionAndStatusUpdat
     return Expanded(
       child: Container(
         height: 2,
-        margin: const EdgeInsets.only(bottom: 16),
+        margin: const EdgeInsets.only(top: 13),
         color: isDone ? const Color(0xFF15803D) : const Color(0xFFE5ECE8),
       ),
     );
@@ -832,12 +1144,21 @@ class MaterialsAuditLogScreen extends StatelessWidget {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-          onPressed: () => Navigator.canPop(context) ? Navigator.pop(context) : null,
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
+          onPressed: () =>
+              Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('سجل المواد والمراجعة', 'Materials & Audit Log'),
-          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
       body: SafeArea(
@@ -847,7 +1168,14 @@ class MaterialsAuditLogScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // 1. تفاصيل المهمة
-              Text(t('تفاصيل المهمة', 'Task Details'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t('تفاصيل المهمة', 'Task Details'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -861,12 +1189,19 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                   children: [
                     Text(
                       '${record.taskTitle} - ${record.location.split('-').first.trim()}',
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1A2E22),
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${t('تاريخ الإرسال:', 'Date Sent:')} ${record.dateSent}',
-                      style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7C72)),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF6B7C72),
+                      ),
                     ),
                   ],
                 ),
@@ -875,7 +1210,17 @@ class MaterialsAuditLogScreen extends StatelessWidget {
               const SizedBox(height: 18),
 
               // 2. ملخص المواد المستهلكة الموثقة
-              Text(t('ملخص المواد المستهلكة الموثقة', 'Documented Consumed Materials Summary'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22))),
+              Text(
+                t(
+                  'ملخص المواد المستهلكة الموثقة',
+                  'Documented Consumed Materials Summary',
+                ),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A2E22),
+                ),
+              ),
               const SizedBox(height: 10),
 
               if (record.parts.isEmpty) ...[
@@ -886,7 +1231,10 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: const Color(0xFFE5ECE8)),
                   ),
-                  child: Text(t('لم تستهلك أي قطع غيار', 'No parts consumed'), style: const TextStyle(color: Color(0xFF6B7C72))),
+                  child: Text(
+                    t('لم تستهلك أي قطع غيار', 'No parts consumed'),
+                    style: const TextStyle(color: Color(0xFF6B7C72)),
+                  ),
                 ),
               ] else ...[
                 Column(
@@ -907,12 +1255,23 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   item.name,
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A2E22),
+                                  ),
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  t('بانتظار مطابقة المشرف', 'Pending Supervisor Audit'),
-                                  style: const TextStyle(fontSize: 11.5, color: Color(0xFFB45309), fontWeight: FontWeight.bold),
+                                  t(
+                                    'بانتظار مطابقة المشرف',
+                                    'Pending Supervisor Audit',
+                                  ),
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Color(0xFFB45309),
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ],
                             ),
@@ -922,18 +1281,29 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                             children: [
                               Text(
                                 '${t('الكمية:', 'Qty:')} ${item.quantity}',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF1A2E22)),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1A2E22),
+                                ),
                               ),
                               const SizedBox(height: 4),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFDCFCE7),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   t('موثق', 'Logged'),
-                                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF15803D)),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF15803D),
+                                  ),
                                 ),
                               ),
                             ],
@@ -957,7 +1327,11 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.info_outline_rounded, color: Color(0xFFB45309), size: 22),
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFFB45309),
+                      size: 22,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
@@ -965,7 +1339,12 @@ class MaterialsAuditLogScreen extends StatelessWidget {
                           'التقرير بانتظار مراجعة مشرف السلامة لمطابقة المواد والتأكد من جودة الإصلاح',
                           'Report awaiting Safety Supervisor review to audit materials and confirm quality.',
                         ),
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFFB45309), height: 1.35, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFFB45309),
+                          height: 1.35,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],

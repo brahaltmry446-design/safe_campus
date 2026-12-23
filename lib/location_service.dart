@@ -33,9 +33,7 @@ class LocationService {
     }
 
     // 3. جلب الإحداثيات الحالية بدقة عالية
-    const locationSettings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-    );
+    const locationSettings = LocationSettings(accuracy: LocationAccuracy.high);
 
     return await Geolocator.getCurrentPosition(
       locationSettings: locationSettings,
@@ -65,9 +63,9 @@ class MiniLocationMapCard extends StatelessWidget {
     final String coordsText = hasPosition
         ? '${position!.latitude.toStringAsFixed(5)}, ${position!.longitude.toStringAsFixed(5)}'
         : t(
-      'اضغط على تحديد الموقع الحالي لعرض الخريطة',
-      'Tap Use Current Location to display the map',
-    );
+            'اضغط على تحديد الموقع الحالي لعرض الخريطة',
+            'Tap Use Current Location to display the map',
+          );
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -127,7 +125,7 @@ class MiniLocationMapCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
-              height: 128,
+              height: 90.0 + MediaQuery.textScalerOf(context).scale(10.5) * 3.6,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -165,11 +163,16 @@ class MiniLocationMapCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.92),
                             borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: LocationService._borderColor),
+                            border: Border.all(
+                              color: LocationService._borderColor,
+                            ),
                           ),
                           child: Text(
                             hasPosition

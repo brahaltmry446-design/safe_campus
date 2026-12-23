@@ -413,250 +413,285 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
           ],
         ),
         body: SafeArea(
-          child: Column(
-            children: [
-              Container(
-                color: const Color(0xFF1A2E22),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                child: Row(
-                  children: [
-                    _statBox(
-                      t('جديدة', 'New'),
-                      pendingCount.toString(),
-                      const Color(0xFFFBBF24),
-                    ),
-                    const SizedBox(width: 10),
-                    _statBox(
-                      t('قيد العمل', 'Active'),
-                      progressCount.toString(),
-                      const Color(0xFF60A5FA),
-                    ),
-                    const SizedBox(width: 10),
-                    _statBox(
-                      t('منجزة', 'Done'),
-                      resolvedCount.toString(),
-                      const Color(0xFF4ADE80),
-                    ),
-                  ],
-                ),
-              ),
-              if (_backendNotice != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight * 0.65,
                   ),
-                  decoration: BoxDecoration(
-                    color: _isUsingFallback
-                        ? const Color(0xFFFEF3C7)
-                        : const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _isUsingFallback
-                          ? const Color(0xFFFDE68A)
-                          : const Color(0xFFA7F3D0),
-                    ),
-                  ),
-                  child: Text(
-                    _backendNotice!,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: _isUsingFallback
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFF047857),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _filterBtn('all', t('الكل', 'All')),
-                      const SizedBox(width: 8),
-                      _filterBtn('pending', t('قيد المراجعة', 'Pending')),
-                      const SizedBox(width: 8),
-                      _filterBtn('in_progress', t('جاري العمل', 'In Progress')),
-                      const SizedBox(width: 8),
-                      _filterBtn('resolved', t('تم الإصلاح', 'Resolved')),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _loadMaintenanceTasksFromApi,
-                  color: const Color(0xFF1A5D3A),
-                  child: _isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: Color(0xFF1A5D3A),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          color: const Color(0xFF1A2E22),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                          child: Row(
+                            children: [
+                              _statBox(
+                                t('جديدة', 'New'),
+                                pendingCount.toString(),
+                                const Color(0xFFFBBF24),
+                              ),
+                              const SizedBox(width: 10),
+                              _statBox(
+                                t('قيد العمل', 'Active'),
+                                progressCount.toString(),
+                                const Color(0xFF60A5FA),
+                              ),
+                              const SizedBox(width: 10),
+                              _statBox(
+                                t('منجزة', 'Done'),
+                                resolvedCount.toString(),
+                                const Color(0xFF4ADE80),
+                              ),
+                            ],
                           ),
-                        )
-                      : _filteredList.isEmpty
-                      ? ListView(
-                          children: [
-                            const SizedBox(height: 80),
-                            Center(
-                              child: Text(
-                                t(
-                                  'لا توجد بلاغات في هذا التصنيف',
-                                  'No reports in this filter',
-                                ),
-                                style: const TextStyle(
-                                  color: Color(0xFF6B7C72),
-                                  fontWeight: FontWeight.bold,
-                                ),
+                        ),
+                        if (_backendNotice != null)
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _isUsingFallback
+                                  ? const Color(0xFFFEF3C7)
+                                  : const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _isUsingFallback
+                                    ? const Color(0xFFFDE68A)
+                                    : const Color(0xFFA7F3D0),
                               ),
                             ),
-                          ],
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _filteredList.length,
-                          itemBuilder: (context, index) {
-                            final item = _filteredList[index];
-                            final isHigh = item.severity == 'high';
-
-                            return GestureDetector(
-                              onTap: () => _openReportDetailsPage(item),
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color:
-                                        isHigh && !item.isLockedAfterCompletion
-                                        ? const Color(0xFFFCA5A5)
-                                        : const Color(0xFFE5ECE8),
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withOpacity(0.02),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 3),
-                                    ),
-                                  ],
+                            child: Text(
+                              _backendNotice!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: _isUsingFallback
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF047857),
+                              ),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _filterBtn('all', t('الكل', 'All')),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'pending',
+                                  t('قيد المراجعة', 'Pending'),
                                 ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Directionality(
-                                          textDirection: TextDirection.ltr,
-                                          child: Text(
-                                            item.id,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF6B7C72),
-                                            ),
-                                          ),
-                                        ),
-                                        Wrap(
-                                          spacing: 6,
-                                          children: [
-                                            _buildStatusBadge(item.status),
-                                            _buildSeverityBadge(item.severity),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      _isAr ? item.titleAr : item.titleEn,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1A2E22),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.location_on_outlined,
-                                          size: 15,
-                                          color: Color(0xFF6B7C72),
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Expanded(
-                                          child: Text(
-                                            '${_isAr ? item.locationAr : item.locationEn} • ${_isAr ? 'المُبلّغ:' : 'By:'} ${item.reporterName}',
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: Color(0xFF6B7C72),
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            item.status == 'awaiting_inspection'
-                                                ? t(
-                                                    '✓ تم إرسال الإصلاح — بانتظار اعتماد المشرف',
-                                                    'Submitted — Awaiting supervisor approval',
-                                                  )
-                                                : item.status == 'resolved'
-                                                ? t(
-                                                    '✓ تم اعتماد وإغلاق المهمة',
-                                                    'Task verified & closed',
-                                                  )
-                                                : item.isAccepted
-                                                ? t(
-                                                    '✓ تم قبول البلاغ (اضغط للتفاصيل والقطع)',
-                                                    'Accepted (Tap for details & parts)',
-                                                  )
-                                                : t(
-                                                    '• بانتظار القبول والبدء (اضغط للفتح)',
-                                                    'Pending Acceptance (Tap to open)',
-                                                  ),
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.bold,
-                                              color:
-                                                  item.isLockedAfterCompletion
-                                                  ? const Color(0xFF15803D)
-                                                  : item.isAccepted
-                                                  ? const Color(0xFF1D4ED8)
-                                                  : const Color(0xFFD97706),
-                                            ),
-                                          ),
-                                        ),
-                                        const Icon(
-                                          Icons.arrow_forward_ios_rounded,
-                                          size: 14,
-                                          color: Color(0xFF1A5D3A),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'in_progress',
+                                  t('جاري العمل', 'In Progress'),
+                                ),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'resolved',
+                                  t('تم الإصلاح', 'Resolved'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _loadMaintenanceTasksFromApi,
+                    color: const Color(0xFF1A5D3A),
+                    child: _isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: Color(0xFF1A5D3A),
+                            ),
+                          )
+                        : _filteredList.isEmpty
+                        ? ListView(
+                            children: [
+                              const SizedBox(height: 80),
+                              Center(
+                                child: Text(
+                                  t(
+                                    'لا توجد بلاغات في هذا التصنيف',
+                                    'No reports in this filter',
+                                  ),
+                                  style: const TextStyle(
+                                    color: Color(0xFF6B7C72),
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
-                            );
-                          },
-                        ),
+                            ],
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: _filteredList.length,
+                            itemBuilder: (context, index) {
+                              final item = _filteredList[index];
+                              final isHigh = item.severity == 'high';
+
+                              return GestureDetector(
+                                onTap: () => _openReportDetailsPage(item),
+                                child: Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color:
+                                          isHigh &&
+                                              !item.isLockedAfterCompletion
+                                          ? const Color(0xFFFCA5A5)
+                                          : const Color(0xFFE5ECE8),
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.02),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.id,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: TextDirection.ltr,
+                                            textAlign: _isAr
+                                                ? TextAlign.right
+                                                : TextAlign.left,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF6B7C72),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              _buildStatusBadge(item.status),
+                                              _buildSeverityBadge(
+                                                item.severity,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        _isAr ? item.titleAr : item.titleEn,
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF1A2E22),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.location_on_outlined,
+                                            size: 15,
+                                            color: Color(0xFF6B7C72),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              '${_isAr ? item.locationAr : item.locationEn} • ${_isAr ? 'المُبلّغ:' : 'By:'} ${item.reporterName}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: Color(0xFF6B7C72),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              item.status ==
+                                                      'awaiting_inspection'
+                                                  ? t(
+                                                      '✓ تم إرسال الإصلاح — بانتظار اعتماد المشرف',
+                                                      'Submitted — Awaiting supervisor approval',
+                                                    )
+                                                  : item.status == 'resolved'
+                                                  ? t(
+                                                      '✓ تم اعتماد وإغلاق المهمة',
+                                                      'Task verified & closed',
+                                                    )
+                                                  : item.isAccepted
+                                                  ? t(
+                                                      '✓ تم قبول البلاغ (اضغط للتفاصيل والقطع)',
+                                                      'Accepted (Tap for details & parts)',
+                                                    )
+                                                  : t(
+                                                      '• بانتظار القبول والبدء (اضغط للفتح)',
+                                                      'Pending Acceptance (Tap to open)',
+                                                    ),
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.bold,
+                                                color:
+                                                    item.isLockedAfterCompletion
+                                                    ? const Color(0xFF15803D)
+                                                    : item.isAccepted
+                                                    ? const Color(0xFF1D4ED8)
+                                                    : const Color(0xFFD97706),
+                                              ),
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.arrow_forward_ios_rounded,
+                                            size: 14,
+                                            color: Color(0xFF1A5D3A),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -963,6 +998,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
               ? TextDirection.rtl
               : TextDirection.ltr,
           child: AlertDialog(
+            scrollable: true,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
@@ -984,14 +1020,18 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       t('الكمية:', 'Quantity:'),
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
                           onPressed: qty > 1
@@ -1443,9 +1483,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 16),
-                        SizedBox(
+                        Container(
                           width: double.infinity,
-                          height: 48,
+                          constraints: const BoxConstraints(minHeight: 48),
                           child: ElevatedButton.icon(
                             onPressed: _isSubmitting ? null : _acceptReport,
                             icon: const Icon(
@@ -1493,15 +1533,17 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                               size: 22,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              t(
-                                'تنفيذ الصيانة وتوثيق القطع',
-                                'Repair Execution & Parts Log',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF1A2E22),
+                            Expanded(
+                              child: Text(
+                                t(
+                                  'تنفيذ الصيانة وتوثيق القطع',
+                                  'Repair Execution & Parts Log',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1A2E22),
+                                ),
                               ),
                             ),
                           ],
@@ -1562,26 +1604,35 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              t('القطع والمواد المستهلكة:', 'Consumed Parts:'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                            Expanded(
+                              child: Text(
+                                t(
+                                  'القطع والمواد المستهلكة:',
+                                  'Consumed Parts:',
+                                ),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: _isSubmitting ? null : _addPartDialog,
-                              icon: const Icon(
-                                Icons.add_circle_outline,
-                                size: 18,
-                                color: Color(0xFF1A5D3A),
-                              ),
-                              label: Text(
-                                t('إضافة قطعة', 'Add Part'),
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: TextButton.icon(
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : _addPartDialog,
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  size: 18,
                                   color: Color(0xFF1A5D3A),
+                                ),
+                                label: Text(
+                                  t('إضافة قطعة', 'Add Part'),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A5D3A),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1688,8 +1739,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 20),
-                        SizedBox(
-                          height: 50,
+                        Container(
+                          constraints: const BoxConstraints(minHeight: 50),
                           child: ElevatedButton.icon(
                             onPressed: _isSubmitting
                                 ? null
@@ -1765,9 +1816,11 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       children: [
         Icon(icon, size: 16, color: const Color(0xFF1A5D3A)),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7C72)),
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7C72)),
+          ),
         ),
         const SizedBox(width: 4),
         Expanded(

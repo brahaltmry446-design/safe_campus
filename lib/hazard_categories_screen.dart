@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'create_report_screen.dart';
 import 'services/api_service.dart';
 
@@ -93,25 +94,47 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
   }
 
   Future<void> _loadCatalog() async {
-    setState(() { _loading=true; _warning=null; _categories=[]; _selectedIndex=null; });
+    setState(() {
+      _loading = true;
+      _warning = null;
+      _categories = [];
+      _selectedIndex = null;
+    });
     try {
       final data = await ApiService.getCategories();
       if (!mounted) return;
-      final items=<HazardCategory>[];
-      for(final row in data) {
-        final name=row['CategoryName']?.toString().trim()??'';
-        final id=int.tryParse(row['CategoryID'].toString());
-        if(id==null || name.isEmpty) continue;
-        final style=_defaults.where((c)=>c.titleAr==name||c.titleEn.toLowerCase()==name.toLowerCase()).firstOrNull;
-        items.add(HazardCategory(id:id,titleAr:style?.titleAr??name,titleEn:style?.titleEn??name,
-         icon:style?.icon??Icons.warning_amber_rounded,color:style?.color??const Color(0xFF1A5D3A)));
+      final items = <HazardCategory>[];
+      for (final row in data) {
+        final name = row['CategoryName']?.toString().trim() ?? '';
+        final id = int.tryParse(row['CategoryID'].toString());
+        if (id == null || name.isEmpty) continue;
+        final style = _defaults
+            .where(
+              (c) =>
+                  c.titleAr == name ||
+                  c.titleEn.toLowerCase() == name.toLowerCase(),
+            )
+            .firstOrNull;
+        items.add(
+          HazardCategory(
+            id: id,
+            titleAr: style?.titleAr ?? name,
+            titleEn: style?.titleEn ?? name,
+            icon: style?.icon ?? Icons.warning_amber_rounded,
+            color: style?.color ?? const Color(0xFF1A5D3A),
+          ),
+        );
       }
-      _categories=items;
-      if(items.isEmpty) _warning=t('ما في فئات مسجلة على الخادم.','No categories configured on the server.');
+      _categories = items;
+      if (items.isEmpty)
+        _warning = t(
+          'ما في فئات مسجلة على الخادم.',
+          'No categories configured on the server.',
+        );
     } catch (_) {
-      _warning=t('تعذّر تحميل فئات المخاطر.','Could not load categories.');
+      _warning = t('تعذّر تحميل فئات المخاطر.', 'Could not load categories.');
     } finally {
-      if(mounted) setState(()=>_loading=false);
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -128,12 +151,20 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
           elevation: 0,
           centerTitle: true,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
             t('فئات المخاطر', 'Hazard Categories'),
-            style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
         body: SafeArea(
@@ -143,7 +174,10 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  t('اختر نوع الخطر الذي تريد الإبلاغ عنه', 'Select the type of hazard you want to report'),
+                  t(
+                    'اختر نوع الخطر الذي تريد الإبلاغ عنه',
+                    'Select the type of hazard you want to report',
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 14,
@@ -153,30 +187,42 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                 ),
                 const SizedBox(height: 20),
                 if (_loading) const LinearProgressIndicator(),
-                if (_warning!=null) TextButton(onPressed:_loadCatalog,child:Text('$_warning ${t("إعادة المحاولة","Retry")}')),
+                if (_warning != null)
+                  TextButton(
+                    onPressed: _loadCatalog,
+                    child: Text('$_warning ${t("إعادة المحاولة", "Retry")}'),
+                  ),
                 Expanded(
                   child: GridView.builder(
                     itemCount: _categories.length,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 14,
-                      mainAxisExtent: 142,
+                      mainAxisExtent:
+                          100.0 +
+                          MediaQuery.textScalerOf(context).scale(15) * 2.8,
                     ),
                     itemBuilder: (context, index) {
                       final item = _categories[index];
                       final bool isSelected = _selectedIndex == index;
-                      final String title = widget.isArabic ? item.titleAr : item.titleEn;
+                      final String title = widget.isArabic
+                          ? item.titleAr
+                          : item.titleEn;
 
                       return GestureDetector(
                         onTap: () => setState(() => _selectedIndex = index),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFFE3ECE6) : Colors.white,
+                            color: isSelected
+                                ? const Color(0xFFE3ECE6)
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: isSelected ? const Color(0xFF1A5D3A) : const Color(0xFFE5ECE8),
+                              color: isSelected
+                                  ? const Color(0xFF1A5D3A)
+                                  : const Color(0xFFE5ECE8),
                               width: isSelected ? 2.2 : 1,
                             ),
                             boxShadow: [
@@ -196,14 +242,23 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                                   color: item.color.withOpacity(0.12),
                                   shape: BoxShape.circle,
                                 ),
-                                child: Icon(item.icon, color: item.color, size: 30),
+                                child: Icon(
+                                  item.icon,
+                                  color: item.color,
+                                  size: 30,
+                                ),
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                title, maxLines:2, overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+                                title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 15,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.w600,
                                   color: const Color(0xFF1A2E22),
                                 ),
                               ),
@@ -215,35 +270,42 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 52,
+                Container(
+                  constraints: const BoxConstraints(minHeight: 52),
                   child: ElevatedButton(
-                     onPressed: _selectedIndex == null
-                      ? null
-                      : () {
-                final selectedItem = _categories[_selectedIndex!];
-                Navigator.push(
-                context,
-                MaterialPageRoute(
-                builder: (context) => CreateReportScreen(
-                categoryName: widget.isArabic ? selectedItem.titleAr : selectedItem.titleEn,
-                categoryId:selectedItem.id,
-                categoryIcon: selectedItem.icon,
-                categoryColor: selectedItem.color,
-                isArabic: widget.isArabic,
-                ),
-                ),
-                );
-                },
+                    onPressed: _selectedIndex == null
+                        ? null
+                        : () {
+                            final selectedItem = _categories[_selectedIndex!];
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CreateReportScreen(
+                                  categoryName: widget.isArabic
+                                      ? selectedItem.titleAr
+                                      : selectedItem.titleEn,
+                                  categoryId: selectedItem.id,
+                                  categoryIcon: selectedItem.icon,
+                                  categoryColor: selectedItem.color,
+                                  isArabic: widget.isArabic,
+                                ),
+                              ),
+                            );
+                          },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1A5D3A),
                       disabledBackgroundColor: const Color(0xFFCBD5CE),
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                     child: Text(
                       t('متابعة', 'Continue'),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),

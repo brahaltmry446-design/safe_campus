@@ -86,17 +86,24 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   }
 
   String _normalizeStatus(Map report) {
-    final raw = (report['CurrentStatus'] ??
-        report['currentStatus'] ??
-        report['status'] ??
-        'pending')
-        .toString()
-        .toLowerCase();
+    final raw =
+        (report['CurrentStatus'] ??
+                report['currentStatus'] ??
+                report['status'] ??
+                'pending')
+            .toString()
+            .toLowerCase();
 
-    if (raw == 'closed' || raw == 'rejected' || raw.contains('resolv') || raw.contains('complet') || raw.contains('حل')) {
+    if (raw == 'closed' ||
+        raw == 'rejected' ||
+        raw.contains('resolv') ||
+        raw.contains('complet') ||
+        raw.contains('حل')) {
       return 'resolved';
     }
-    if (raw.contains('progress') || raw.contains('assign') || raw.contains('معالج')) {
+    if (raw.contains('progress') ||
+        raw.contains('assign') ||
+        raw.contains('معالج')) {
       return 'in_progress';
     }
     return 'pending';
@@ -132,9 +139,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   Future<void> _openMyReports() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (context) => MyReportsScreen(isArabic: _isAr),
-      ),
+      MaterialPageRoute(builder: (context) => MyReportsScreen(isArabic: _isAr)),
     );
     await _loadReportsStats();
   }
@@ -151,6 +156,8 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   void _showEmergencySheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
         textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -160,78 +167,94 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _borderColor,
-                    borderRadius: BorderRadius.circular(10),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: _borderColor,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: _emergencyRed.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: _emergencyRed.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.sos_rounded,
+                        color: _emergencyRed,
+                        size: 26,
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.sos_rounded,
-                      color: _emergencyRed,
-                      size: 26,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        t('وصول سريع للطوارئ', 'Quick Emergency Access'),
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: _textDark,
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      t('وصول سريع للطوارئ', 'Quick Emergency Access'),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Container(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openSafetyGuide();
+                    },
+                    icon: const Icon(
+                      Icons.health_and_safety_outlined,
+                      size: 20,
+                    ),
+                    label: Text(
+                      t(
+                        'فتح صفحة الطوارئ وإرشادات السلامة',
+                        'Open Emergency & Safety Guide',
+                      ),
                       style: const TextStyle(
-                        fontSize: 17,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.bold,
-                        color: _textDark,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _emergencyRed,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    _openSafetyGuide();
-                  },
-                  icon: const Icon(Icons.health_and_safety_outlined, size: 20),
-                  label: Text(
-                    t('فتح صفحة الطوارئ وإرشادات السلامة', 'Open Emergency & Safety Guide'),
-                    style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _emergencyRed,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(
+                    t('إغلاق', 'Close'),
+                    style: const TextStyle(
+                      color: _textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(
-                  t('إغلاق', 'Close'),
-                  style: const TextStyle(color: _textMuted, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -244,10 +267,16 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       builder: (ctx) => Directionality(
         textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
         child: AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          scrollable: true,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Text(
             t('تسجيل الخروج', 'Logout'),
-            style: const TextStyle(fontWeight: FontWeight.bold, color: _textDark),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: _textDark,
+            ),
           ),
           content: Text(
             t(
@@ -258,7 +287,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(t('إلغاء', 'Cancel'), style: const TextStyle(color: _textMuted)),
+              child: Text(
+                t('إلغاء', 'Cancel'),
+                style: const TextStyle(color: _textMuted),
+              ),
             ),
             ElevatedButton(
               onPressed: () {
@@ -268,7 +300,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.redAccent,
                 foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
               child: Text(t('خروج', 'Logout')),
             ),
@@ -335,20 +369,25 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                 children: [
                   _buildWelcomeBanner(roleBadge),
                   const SizedBox(height: 18),
-                  SizedBox(
-                    height: 52,
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 52),
                     child: ElevatedButton.icon(
                       onPressed: _openCreateReport,
                       icon: const Icon(Icons.add_circle_outline, size: 22),
                       label: Text(
                         t('الإبلاغ عن خطر جديد', 'Report a New Hazard'),
-                        style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: _primaryGreen,
                         foregroundColor: Colors.white,
                         elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
                     ),
                   ),
@@ -359,7 +398,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                         child: GestureDetector(
                           onTap: _openMyReports,
                           child: _buildStatCard(
-                            count: _isLoadingStats ? '...' : _formatTwoDigits(_totalCount),
+                            count: _isLoadingStats
+                                ? '...'
+                                : _formatTwoDigits(_totalCount),
                             label: t('بلاغاتي', 'My Reports'),
                             numberColor: _primaryGreen,
                           ),
@@ -370,7 +411,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                         child: GestureDetector(
                           onTap: _openMyReports,
                           child: _buildStatCard(
-                            count: _isLoadingStats ? '...' : _formatTwoDigits(_inProgressCount),
+                            count: _isLoadingStats
+                                ? '...'
+                                : _formatTwoDigits(_inProgressCount),
                             label: t('قيد المعالجة', 'In Progress'),
                             numberColor: const Color(0xFFD97706),
                           ),
@@ -399,27 +442,41 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                       child: Text(
                         _isLoadingStats
                             ? t('جاري تحميل التحديثات...', 'Loading updates...')
-                            : t('لا توجد بلاغات مسجلة حالياً.', 'No reports yet.'),
+                            : t(
+                                'لا توجد بلاغات مسجلة حالياً.',
+                                'No reports yet.',
+                              ),
                         style: const TextStyle(fontSize: 13, color: _textMuted),
                       ),
                     )
                   else
                     ...recentReports.map((report) {
                       final Map reportMap = report is Map ? report : const {};
-                      final Map loc = reportMap['location'] is Map ? reportMap['location'] : const {};
-                      final Map cat = reportMap['category'] is Map ? reportMap['category'] : const {};
+                      final Map loc = reportMap['location'] is Map
+                          ? reportMap['location']
+                          : const {};
+                      final Map cat = reportMap['category'] is Map
+                          ? reportMap['category']
+                          : const {};
 
-                      final title = (reportMap['ProblemDescription'] ??
-                          reportMap['problemDescription'] ??
-                          cat['CategoryName'] ??
-                          t('بلاغ سلامة', 'Hazard Report'))
-                          .toString();
+                      final title =
+                          (reportMap['ProblemDescription'] ??
+                                  reportMap['problemDescription'] ??
+                                  cat['CategoryName'] ??
+                                  t('بلاغ سلامة', 'Hazard Report'))
+                              .toString();
 
-                      final locationParts = [
-                        loc['BuildingName'] ?? loc['buildingName'],
-                        loc['FloorLevel'] ?? loc['floorLevel'],
-                        loc['RoomOrDetails'] ?? loc['roomOrDetails'],
-                      ].where((e) => e != null && e.toString().trim().isNotEmpty).toList();
+                      final locationParts =
+                          [
+                                loc['BuildingName'] ?? loc['buildingName'],
+                                loc['FloorLevel'] ?? loc['floorLevel'],
+                                loc['RoomOrDetails'] ?? loc['roomOrDetails'],
+                              ]
+                              .where(
+                                (e) =>
+                                    e != null && e.toString().trim().isNotEmpty,
+                              )
+                              .toList();
                       final locationText = locationParts.join(' • ');
 
                       final status = _normalizeStatus(reportMap);
@@ -451,38 +508,57 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                       );
                     }),
                   const SizedBox(height: 12),
-                  SizedBox(
-                    height: 48,
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: OutlinedButton(
                       onPressed: _openMyReports,
                       style: OutlinedButton.styleFrom(
                         backgroundColor: Colors.white,
                         foregroundColor: _primaryGreen,
-                        side: const BorderSide(color: _primaryGreen, width: 1.2),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        side: const BorderSide(
+                          color: _primaryGreen,
+                          width: 1.2,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                       child: Text(
                         t('عرض كل بلاغاتي', 'View All My Reports'),
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 48,
+                  Container(
+                    constraints: const BoxConstraints(minHeight: 48),
                     child: ElevatedButton.icon(
                       onPressed: _openSafetyGuide,
-                      icon: const Icon(Icons.health_and_safety_outlined, size: 20),
+                      icon: const Icon(
+                        Icons.health_and_safety_outlined,
+                        size: 20,
+                      ),
                       label: Text(
-                        t('الطوارئ وإرشادات السلامة', 'Emergency & Safety Guide'),
-                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                        t(
+                          'الطوارئ وإرشادات السلامة',
+                          'Emergency & Safety Guide',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFFEF2F2),
                         foregroundColor: _emergencyRed,
                         elevation: 0,
                         side: const BorderSide(color: Color(0xFFFECACA)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
                   ),
@@ -490,7 +566,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                   Center(
                     child: TextButton.icon(
                       onPressed: _confirmLogout,
-                      icon: const Icon(Icons.logout, color: Colors.redAccent, size: 19),
+                      icon: const Icon(
+                        Icons.logout,
+                        color: Colors.redAccent,
+                        size: 19,
+                      ),
                       label: Text(
                         t('تسجيل الخروج من الحساب', 'Sign Out'),
                         style: const TextStyle(
@@ -574,7 +654,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: _goldAccent.withValues(alpha: 0.24),
                     borderRadius: BorderRadius.circular(6),
@@ -590,7 +673,10 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  t('مرحباً، ${widget.userName}', 'Welcome, ${widget.userName}'),
+                  t(
+                    'مرحباً، ${widget.userName}',
+                    'Welcome, ${widget.userName}',
+                  ),
                   style: const TextStyle(
                     fontSize: 18.5,
                     fontWeight: FontWeight.bold,
@@ -621,7 +707,11 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
         children: [
           Text(
             count,
-            style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, color: numberColor),
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.bold,
+              color: numberColor,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -665,6 +755,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           ),
           const SizedBox(width: 12),
           Expanded(
+            flex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -684,18 +775,21 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: statusBgColor,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              status,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: statusTextColor,
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusBgColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                status,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: statusTextColor,
+                ),
               ),
             ),
           ),

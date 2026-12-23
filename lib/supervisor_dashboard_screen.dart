@@ -596,6 +596,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: employeeId,
                     isExpanded: true,
+                    itemHeight: null,
                     decoration: InputDecoration(
                       labelText: t('الفني المسؤول', 'Technician'),
                       border: const OutlineInputBorder(),
@@ -606,6 +607,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                             value: w.employeeId,
                             child: Text(
                               _isAr ? w.labelAr : w.labelEn,
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -818,7 +820,11 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(report.id),
+              SelectableText(
+                report.id,
+                textDirection: TextDirection.ltr,
+                textAlign: _isAr ? TextAlign.right : TextAlign.left,
+              ),
               Text(
                 _statusLabel(report),
                 style: const TextStyle(
@@ -1014,401 +1020,467 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           ],
         ),
         body: SafeArea(
-          child: Column(
-            children: [
-              Container(
-                color: const Color(0xFF0E4228),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                child: Row(
-                  children: [
-                    _statBox(
-                      t('إجمالي البلاغات', 'Total'),
-                      totalCount.toString(),
-                      Colors.white,
-                    ),
-                    const SizedBox(width: 10),
-                    _statBox(
-                      t('بانتظار الإسناد', 'Unassigned'),
-                      pendingCount.toString(),
-                      const Color(0xFFFBBF24),
-                    ),
-                    const SizedBox(width: 10),
-                    _statBox(
-                      t('قيد المعالجة', 'In Progress'),
-                      progressCount.toString(),
-                      const Color(0xFF60A5FA),
-                    ),
-                  ],
-                ),
-              ),
-              if (_backendNotice != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: constraints.maxHeight * 0.65,
                   ),
-                  decoration: BoxDecoration(
-                    color: _isUsingFallback
-                        ? const Color(0xFFFEF3C7)
-                        : const Color(0xFFECFDF5),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _isUsingFallback
-                          ? const Color(0xFFFDE68A)
-                          : const Color(0xFFA7F3D0),
-                    ),
-                  ),
-                  child: Text(
-                    _backendNotice!,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.bold,
-                      color: _isUsingFallback
-                          ? const Color(0xFFB45309)
-                          : const Color(0xFF047857),
-                    ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: ElevatedButton.icon(
-                          onPressed: () => _openIncidentModule(0),
-                          icon: const Icon(Icons.note_add_rounded, size: 18),
-                          label: Text(
-                            t('نموذج تقرير حادث', 'Incident Report'),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1A5D3A),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          color: const Color(0xFF0E4228),
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                          child: Row(
+                            children: [
+                              _statBox(
+                                t('إجمالي البلاغات', 'Total'),
+                                totalCount.toString(),
+                                Colors.white,
+                              ),
+                              const SizedBox(width: 10),
+                              _statBox(
+                                t('بانتظار الإسناد', 'Unassigned'),
+                                pendingCount.toString(),
+                                const Color(0xFFFBBF24),
+                              ),
+                              const SizedBox(width: 10),
+                              _statBox(
+                                t('قيد المعالجة', 'In Progress'),
+                                progressCount.toString(),
+                                const Color(0xFF60A5FA),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SizedBox(
-                        height: 44,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openIncidentModule(2),
-                          icon: const Icon(
-                            Icons.picture_as_pdf_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            t('أرشيف التقارير (PDF)', 'Reports Archive'),
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.bold,
+                        if (_backendNotice != null)
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _isUsingFallback
+                                  ? const Color(0xFFFEF3C7)
+                                  : const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: _isUsingFallback
+                                    ? const Color(0xFFFDE68A)
+                                    : const Color(0xFFA7F3D0),
+                              ),
+                            ),
+                            child: Text(
+                              _backendNotice!,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: _isUsingFallback
+                                    ? const Color(0xFFB45309)
+                                    : const Color(0xFF047857),
+                              ),
                             ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF1A5D3A),
-                            side: const BorderSide(
-                              color: Color(0xFF1A5D3A),
-                              width: 1.2,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _filterBtn('all', t('الكل', 'All')),
-                      const SizedBox(width: 8),
-                      _filterBtn('pending', t('بانتظار الإسناد', 'Pending')),
-                      const SizedBox(width: 8),
-                      _filterBtn('in_progress', t('قيد العمل', 'In Progress')),
-                      const SizedBox(width: 8),
-                      _filterBtn(
-                        'awaiting_inspection',
-                        t(
-                          'بانتظار الفحص ($inspectionCount)',
-                          'To inspect ($inspectionCount)',
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _filterBtn('reassigned', t('أعيدت للصيانة', 'Returned')),
-                      const SizedBox(width: 8),
-                      _filterBtn('resolved', t('المعتمدة', 'Verified')),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: _loadDashboardData,
-                  color: const Color(0xFF1A5D3A),
-                  child: _isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: Color(0xFF1A5D3A),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: _filteredList.length,
-                          itemBuilder: (context, index) {
-                            final item = _filteredList[index];
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: const Color(0xFFE5ECE8),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => _openIncidentModule(0),
+                                    icon: const Icon(
+                                      Icons.note_add_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      t('نموذج تقرير حادث', 'Incident Report'),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1A5D3A),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        item.id,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF6B7C72),
-                                        ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _openIncidentModule(2),
+                                    icon: const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      t(
+                                        'أرشيف التقارير (PDF)',
+                                        'Reports Archive',
                                       ),
-                                      _buildSeverityBadge(item.severity),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.displayTitle(_isAr),
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1A2E22),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF1A5D3A),
+                                      side: const BorderSide(
+                                        color: Color(0xFF1A5D3A),
+                                        width: 1.2,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Color(0xFF6B7C72),
-                                    ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _filterBtn('all', t('الكل', 'All')),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'pending',
+                                  t('بانتظار الإسناد', 'Pending'),
+                                ),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'in_progress',
+                                  t('قيد العمل', 'In Progress'),
+                                ),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'awaiting_inspection',
+                                  t(
+                                    'بانتظار الفحص ($inspectionCount)',
+                                    'To inspect ($inspectionCount)',
                                   ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    _statusLabel(item),
-                                    style: TextStyle(
-                                      color: item.canInspect
-                                          ? const Color(0xFFB45309)
-                                          : const Color(0xFF176B3A),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                ),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'reassigned',
+                                  t('أعيدت للصيانة', 'Returned'),
+                                ),
+                                const SizedBox(width: 8),
+                                _filterBtn(
+                                  'resolved',
+                                  t('المعتمدة', 'Verified'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _loadDashboardData,
+                    color: const Color(0xFF1A5D3A),
+                    child: _isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: Color(0xFF1A5D3A),
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            itemCount: _filteredList.length,
+                            itemBuilder: (context, index) {
+                              final item = _filteredList[index];
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: const Color(0xFFE5ECE8),
                                   ),
-                                  const SizedBox(height: 10),
-                                  Container(
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                      color: item.assignedWorker != null
-                                          ? const Color(0xFFE6F4EA)
-                                          : const Color(0xFFFEF3C7),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Row(
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Icon(
-                                          item.assignedWorker != null
-                                              ? Icons.engineering
-                                              : Icons.warning_amber_rounded,
-                                          size: 16,
-                                          color: item.assignedWorker != null
-                                              ? const Color(0xFF135233)
-                                              : const Color(0xFFD97706),
-                                        ),
-                                        const SizedBox(width: 6),
                                         Expanded(
+                                          flex: 3,
                                           child: Text(
-                                            item.assignedWorker != null
-                                                ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
-                                                : t(
-                                                    'لم يتم إسناد الفني بعد',
-                                                    'Not assigned to any technician yet',
-                                                  ),
-                                            style: TextStyle(
-                                              fontSize: 12,
+                                            item.id,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: TextDirection.ltr,
+                                            textAlign: _isAr
+                                                ? TextAlign.right
+                                                : TextAlign.left,
+                                            style: const TextStyle(
                                               fontWeight: FontWeight.bold,
-                                              color: item.assignedWorker != null
-                                                  ? const Color(0xFF135233)
-                                                  : const Color(0xFFD97706),
+                                              color: Color(0xFF6B7C72),
                                             ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: _buildSeverityBadge(
+                                            item.severity,
                                           ),
                                         ),
                                       ],
                                     ),
-                                  ),
-                                  if (item.consumedParts != null &&
-                                      item.consumedParts!.isNotEmpty) ...[
                                     const SizedBox(height: 8),
-                                    Container(
-                                      padding: const EdgeInsets.all(10),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF4F7F5),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(
-                                          color: const Color(0xFFE5ECE8),
-                                        ),
+                                    Text(
+                                      item.displayTitle(_isAr),
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF1A2E22),
                                       ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF6B7C72),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      _statusLabel(item),
+                                      style: TextStyle(
+                                        color: item.canInspect
+                                            ? const Color(0xFFB45309)
+                                            : const Color(0xFF176B3A),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: item.assignedWorker != null
+                                            ? const Color(0xFFE6F4EA)
+                                            : const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
                                         children: [
-                                          Row(
-                                            children: [
-                                              const Icon(
-                                                Icons.build_circle_outlined,
-                                                size: 16,
-                                                color: Color(0xFF1A5D3A),
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                t(
-                                                  'القطع المستهلكة الموثقة من الفني:',
-                                                  'Consumed Parts from Worker:',
-                                                ),
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: Color(0xFF1A2E22),
-                                                ),
-                                              ),
-                                            ],
+                                          Icon(
+                                            item.assignedWorker != null
+                                                ? Icons.engineering
+                                                : Icons.warning_amber_rounded,
+                                            size: 16,
+                                            color: item.assignedWorker != null
+                                                ? const Color(0xFF135233)
+                                                : const Color(0xFFD97706),
                                           ),
-                                          const SizedBox(height: 4),
-                                          ...item.consumedParts!.map(
-                                            (part) => Padding(
-                                              padding: const EdgeInsets.only(
-                                                right: 22,
-                                                top: 2,
-                                              ),
-                                              child: Text(
-                                                '• $part',
-                                                style: const TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: Color(0xFF15803D),
-                                                  fontWeight: FontWeight.bold,
-                                                ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              item.assignedWorker != null
+                                                  ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
+                                                  : t(
+                                                      'لم يتم إسناد الفني بعد',
+                                                      'Not assigned to any technician yet',
+                                                    ),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.bold,
+                                                color:
+                                                    item.assignedWorker != null
+                                                    ? const Color(0xFF135233)
+                                                    : const Color(0xFFD97706),
                                               ),
                                             ),
                                           ),
-                                          if (item.maintenanceNote != null) ...[
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Color(0xFF6B7C72),
-                                              ),
-                                            ),
-                                          ],
                                         ],
                                       ),
                                     ),
-                                  ],
-                                  const SizedBox(height: 12),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        onPressed: () => _openDetails(item),
-                                        icon: const Icon(
-                                          Icons.info_outline,
-                                          size: 16,
+                                    if (item.consumedParts != null &&
+                                        item.consumedParts!.isNotEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFF4F7F5),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFFE5ECE8),
+                                          ),
                                         ),
-                                        label: Text(
-                                          t('بيانات البلاغ', 'Report details'),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                const Icon(
+                                                  Icons.build_circle_outlined,
+                                                  size: 16,
+                                                  color: Color(0xFF1A5D3A),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Expanded(
+                                                  child: Text(
+                                                    t(
+                                                      'القطع المستهلكة الموثقة من الفني:',
+                                                      'Consumed Parts from Worker:',
+                                                    ),
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      color: Color(0xFF1A2E22),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            ...item.consumedParts!.map(
+                                              (part) => Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 22,
+                                                  top: 2,
+                                                ),
+                                                child: Text(
+                                                  '• $part',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: Color(0xFF15803D),
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            if (item.maintenanceNote !=
+                                                null) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Color(0xFF6B7C72),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                      if (item.canAssign)
-                                        ElevatedButton.icon(
-                                          onPressed: () =>
-                                              _assignWorkerDialog(item),
-                                          icon: const Icon(
-                                            Icons.assignment_ind_rounded,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            t(
-                                              'إسناد الفني',
-                                              'Assign technician',
-                                            ),
-                                          ),
-                                        ),
-                                      if (item.canInspect)
-                                        ElevatedButton.icon(
-                                          onPressed: () =>
-                                              _openInspection(item),
-                                          icon: const Icon(
-                                            Icons.fact_check_outlined,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            t('فحص الإصلاح', 'Inspect repair'),
-                                          ),
-                                        ),
-                                      if (item.status == 'resolved')
-                                        OutlinedButton.icon(
-                                          onPressed: () => _openIncidentModule(
-                                            0,
-                                            report: item,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.picture_as_pdf_outlined,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            t(
-                                              'تقرير شامل PDF',
-                                              'Full PDF report',
-                                            ),
-                                          ),
-                                        ),
                                     ],
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
+                                    const SizedBox(height: 12),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: () => _openDetails(item),
+                                          icon: const Icon(
+                                            Icons.info_outline,
+                                            size: 16,
+                                          ),
+                                          label: Text(
+                                            t(
+                                              'بيانات البلاغ',
+                                              'Report details',
+                                            ),
+                                          ),
+                                        ),
+                                        if (item.canAssign)
+                                          ElevatedButton.icon(
+                                            onPressed: () =>
+                                                _assignWorkerDialog(item),
+                                            icon: const Icon(
+                                              Icons.assignment_ind_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              t(
+                                                'إسناد الفني',
+                                                'Assign technician',
+                                              ),
+                                            ),
+                                          ),
+                                        if (item.canInspect)
+                                          ElevatedButton.icon(
+                                            onPressed: () =>
+                                                _openInspection(item),
+                                            icon: const Icon(
+                                              Icons.fact_check_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              t(
+                                                'فحص الإصلاح',
+                                                'Inspect repair',
+                                              ),
+                                            ),
+                                          ),
+                                        if (item.status == 'resolved')
+                                          OutlinedButton.icon(
+                                            onPressed: () =>
+                                                _openIncidentModule(
+                                                  0,
+                                                  report: item,
+                                                ),
+                                            icon: const Icon(
+                                              Icons.picture_as_pdf_outlined,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              t(
+                                                'تقرير شامل PDF',
+                                                'Full PDF report',
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1869,6 +1941,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 6,
                     children: [
                       ChoiceChip(
                         label: Text(t('اعتماد الإصلاح', 'Approve')),
@@ -1907,6 +1980,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                     DropdownButtonFormField<String>(
                       initialValue: _employee,
                       isExpanded: true,
+                      itemHeight: null,
                       decoration: InputDecoration(
                         labelText: t(
                           'الفني لإعادة الإسناد',
@@ -1920,6 +1994,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                               value: w.employeeId,
                               child: Text(
                                 widget.isArabic ? w.labelAr : w.labelEn,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
