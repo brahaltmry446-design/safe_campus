@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
 const { randomUUID } = require('crypto');
@@ -9,6 +9,12 @@ const { authorizeRoles } = require('../middleware/roleMiddleware');
 // ==========================================
 // Helpers
 // ==========================================
+
+const transactionOptions = {
+    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    maxWait: 5000,
+    timeout: 10000,
+};
 
 function routeError(status, message) {
     const error = new Error(message);
@@ -102,21 +108,21 @@ function planConsumedPartChanges(existing, desired) {
 
 
 const inspectionSelect = {
-        InspectionID: true,
-        SupervisorID: true,
-        IsSiteSafe: true,
-        IsFullyRepaired: true,
-        NoRemainingHazards: true,
-        PhotosMatch: true,
-        PartsVerified: true,
-        FinalDecision: true,
-        RejectionNotes: true,
-        InspectionNotes: true,
-        InspectedEmployeeID: true,
-        ReassignedEmployeeID: true,
-        EvidenceMime: true,
-        InspectionDate: true,
-    };
+    InspectionID: true,
+    SupervisorID: true,
+    IsSiteSafe: true,
+    IsFullyRepaired: true,
+    NoRemainingHazards: true,
+    PhotosMatch: true,
+    PartsVerified: true,
+    FinalDecision: true,
+    RejectionNotes: true,
+    InspectionNotes: true,
+    InspectedEmployeeID: true,
+    ReassignedEmployeeID: true,
+    EvidenceMime: true,
+    InspectionDate: true,
+};
 
 const taskInclude = {
     report: {
@@ -160,6 +166,7 @@ const idSchema = z.string().trim().min(1).max(100);
 const notesSchema = z.string()
     .trim()
     .max(5000)
+    .nullable()
     .optional();
 
 const taskIdParamsSchema = z.object({
@@ -333,6 +340,44 @@ function parseInput(schema, value) {
 }
 
 // ==========================================
+// 0. Get Technicians List (Supervisor Only)
+// ==========================================
+
+router.get(
+    '/technicians',
+    authorizeRoles('supervisor'),
+    async (req, res) => {
+        try {
+            const technicians = await prisma.tECHNICIAN.findMany({
+                select: {
+                    EmployeeID: true,
+                    FullName: true,
+                    TeamID: true,
+                    CompletedTasksCount: true,
+                    team: {
+                        select: {
+                            TeamID: true,
+                            TeamName: true,
+                        },
+                    },
+                },
+                orderBy: {
+                    FullName: 'asc',
+                },
+            });
+
+            return res.status(200).json(technicians);
+        } catch (error) {
+            return handleError(
+                res,
+                error,
+                'Failed to fetch technicians'
+            );
+        }
+    }
+);
+
+// ==========================================
 // 1. Get Maintenance Tasks
 // ==========================================
 
@@ -389,7 +434,6 @@ router.get(
             });
 
             return res.status(200).json(tasks);
-
         } catch (error) {
             return handleError(
                 res,
@@ -399,22 +443,6 @@ router.get(
         }
     }
 );
-
-// Supervisor directory, including technicians without any assigned tasks.
-router.get('/technicians', authorizeRoles('supervisor'), async (req, res) => {
-    try {
-        const technicians = await prisma.tECHNICIAN.findMany({
-            select: {
-                EmployeeID: true, FullName: true, TeamID: true,
-                team: { select: { TeamName: true } },
-            },
-            orderBy: { FullName: 'asc' },
-        });
-        return res.status(200).json(technicians);
-    } catch (error) {
-        return handleError(res, error, 'Failed to fetch technicians');
-    }
-});
 
 // ==========================================
 // 2. Assign Maintenance Task
@@ -563,7 +591,6 @@ router.post(
                         : 'Maintenance task assigned successfully',
                     task: result.task,
                 });
-
         } catch (error) {
             return handleError(
                 res,
@@ -607,9 +634,12 @@ router.patch('/tasks/:taskId/assignment', authorizeRoles('supervisor'), async (r
             if (!['In Progress', 'Reopened'].includes(existing.report.CurrentStatus)) {
                 await tx.hAZARD_REPORT.update({
                     where: { ReportID: existing.ReportID },
-                    data: { CurrentStatus: 'In Progress', statusHistory: {
-                        create: { StatusName: 'In Progress' },
-                    } },
+                    data: {
+                        CurrentStatus: 'In Progress',
+                        statusHistory: {
+                            create: { StatusName: 'In Progress' },
+                        },
+                    },
                 });
             }
             return tx.mAINTENANCE_TASK.findUnique({ where: { TaskID: taskId }, include: taskInclude });
@@ -827,7 +857,6 @@ router.patch(
                 message: 'Maintenance task updated successfully',
                 task: updatedTask,
             });
-
         } catch (error) {
             return handleError(
                 res,
@@ -1027,7 +1056,6 @@ router.post(
                 message: 'Inspection recorded successfully',
                 inspection,
             });
-
         } catch (error) {
             return handleError(
                 res,
