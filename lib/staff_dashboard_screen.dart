@@ -19,6 +19,8 @@ class StaffReport {
   String status; // 'pending', 'in_progress', 'awaiting_inspection', 'resolved'
   bool isAccepted;
   String? maintenanceNote;
+  final String? assignmentNotes;
+  final String? rejectionNotes;
   List<ConsumedPartItem> consumedParts;
   bool noPartsConsumed;
   String? afterRepairPhoto;
@@ -39,6 +41,8 @@ class StaffReport {
     required this.status,
     this.isAccepted = false,
     this.maintenanceNote,
+    this.assignmentNotes,
+    this.rejectionNotes,
     List<ConsumedPartItem>? consumedParts,
     this.noPartsConsumed = false,
     this.afterRepairPhoto,
@@ -205,6 +209,17 @@ class StaffReport {
             .toString()
             .trim();
 
+    String? rejectionNotes;
+    final inspections = json['inspections'];
+    if (inspections is List &&
+        inspections.isNotEmpty &&
+        inspections.first is Map) {
+      final latest = inspections.first as Map;
+      if (latest['FinalDecision'] == 'Rejected') {
+        rejectionNotes = latest['RejectionNotes']?.toString();
+      }
+    }
+
     return StaffReport(
       id: rawId.startsWith('#') ? rawId : '#$rawId',
       reportCode: reportIdStr,
@@ -229,6 +244,8 @@ class StaffReport {
           normalizedStatus == 'resolved',
       maintenanceNote: (json['MaintenanceNotes'] ?? json['maintenanceNotes'])
           ?.toString(),
+      assignmentNotes: json['AssignmentNotes']?.toString(),
+      rejectionNotes: rejectionNotes,
       consumedParts: parsedParts,
       noPartsConsumed:
           json['NoPartsUsed'] == true || json['noPartsConsumed'] == true,
@@ -1295,6 +1312,37 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                     ],
                   ),
                 ),
+                if ((widget.report.assignmentNotes ?? '').trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          '${t('ملاحظات المشرف للإسناد', 'Supervisor assignment notes')}: ${widget.report.assignmentNotes}',
+                        ),
+                      ),
+                    ),
+                  ),
+                if ((widget.report.rejectionNotes ?? '').trim().isNotEmpty &&
+                    !isLocked)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${t('سبب إعادة المهمة للصيانة', 'Reason for return to maintenance')}: ${widget.report.rejectionNotes}',
+                        style: const TextStyle(
+                          color: Color(0xFF92400E),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 if (isLocked) ...[
                   Container(

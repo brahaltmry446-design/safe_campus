@@ -148,6 +148,7 @@ model MAINTENANCE_TASK {
   TaskStatus       String          @default("Assigned")
   NoPartsUsed      Boolean         @default(false)
   MaintenanceNotes String?
+  AssignmentNotes  String?
   Deadline         DateTime
   CompletionDate   DateTime?
   consumedParts    CONSUMED_PART[]
@@ -185,7 +186,19 @@ model INSPECTION {
   PartsVerified      Boolean
   FinalDecision      String
   RejectionNotes     String?
+  InspectionNotes    String?
+  InspectedEmployeeID String?
+  ReassignedEmployeeID String?
+  EvidenceMime        String?
+  evidence            INSPECTION_EVIDENCE?
   InspectionDate     DateTime         @default(now())
+}
+
+// Store evidence separately so ordinary task/report queries do not load image data.
+model INSPECTION_EVIDENCE {
+  InspectionID Int        @id
+  inspection   INSPECTION @relation(fields: [InspectionID], references: [InspectionID], onDelete: Cascade)
+  PhotoBase64  String     @db.Text
 }
 
 model NOTIFICATION {

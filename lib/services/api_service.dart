@@ -209,7 +209,9 @@ class ApiService {
     ];
   }
 
-  static Future<List<Json>> getMaintenanceWorkers() => getMaintenanceTasks();
+  static Future<List<Json>> getMaintenanceWorkers() => api.legacy
+      ? api.fetchRows('/maintenance/technicians')
+      : getMaintenanceTasks();
 
   static Future<Object?> assignMaintenanceTask({
     required String reportId,
@@ -234,6 +236,28 @@ class ApiService {
         'deadline': deadlineIso,
         if (maintenanceNotes != null && maintenanceNotes.trim().isNotEmpty)
           'maintenanceNotes': maintenanceNotes.trim(),
+      },
+    );
+  }
+
+  static Future<Object?> editMaintenanceAssignment({
+    required String taskId,
+    required String employeeId,
+    required String deadlineIso,
+    required String assignmentNotes,
+  }) {
+    if (!api.legacy) {
+      throw const ApiException(
+        'Assignment editing is not supported by this server',
+      );
+    }
+    return api.request(
+      'PATCH',
+      '/maintenance/tasks/${_clean(taskId)}/assignment',
+      body: {
+        'employeeId': employeeId,
+        'deadline': deadlineIso,
+        'assignmentNotes': assignmentNotes,
       },
     );
   }
@@ -336,27 +360,55 @@ class ApiService {
     required String taskId,
     required String supervisorId,
     required String finalDecision,
-    bool isSiteSafe = true,
-    bool isFullyRepaired = true,
-    bool noRemainingHazards = true,
-    bool photosMatch = true,
-    bool partsVerified = true,
+    required bool isSiteSafe,
+    required bool isFullyRepaired,
+    required bool noRemainingHazards,
+    required bool photosMatch,
+    required bool partsVerified,
+    required String evidenceBase64,
+    required String evidenceMime,
+    String? inspectionNotes,
     String? rejectionNotes,
+    String? reassignEmployeeId,
+    String? reassignmentDeadline,
   }) {
-    final id = _clean(taskId);
+    if (!api.legacy) {
+      throw const ApiException(
+        'Evidence inspection is not supported by this server',
+      );
+    }
     return api.request(
       'POST',
-      api.legacy ? '/maintenance/tasks/$id/inspect' : '/tasks/$id/inspection',
+      '/maintenance/tasks/${_clean(taskId)}/inspect',
       body: {
         'isSiteSafe': isSiteSafe,
         'isFullyRepaired': isFullyRepaired,
         'noRemainingHazards': noRemainingHazards,
         'photosMatch': photosMatch,
         'partsVerified': partsVerified,
-        (api.legacy ? 'finalDecision' : 'decision'): finalDecision,
+        'finalDecision': finalDecision,
+        'evidence': {'mimeType': evidenceMime, 'base64': evidenceBase64},
+        if (inspectionNotes != null) 'inspectionNotes': inspectionNotes,
         if (rejectionNotes != null) 'rejectionNotes': rejectionNotes,
+        if (reassignEmployeeId != null)
+          'reassignEmployeeId': reassignEmployeeId,
+        if (reassignmentDeadline != null)
+          'reassignmentDeadline': reassignmentDeadline,
       },
     );
+  }
+
+  static Future<Json> getInspectionPhoto({
+    required String taskId,
+    required int inspectionId,
+  }) async {
+    final data = await api.request(
+      'GET',
+      '/maintenance/tasks/${_clean(taskId)}/inspections/$inspectionId/photo',
+    );
+    if (data is! Json)
+      throw const ApiException('Invalid inspection photo response');
+    return data;
   }
 
   static Future<List<Json>> getIncidentReports({

@@ -56,7 +56,7 @@ async function verifyTaskAccess(db, user, task) {
 
     const teamId = await getTechnicianTeam(db, user.id);
 
-    if (task.technician.TeamID !== teamId) {
+    if (task.EmployeeID !== user.id || task.technician.TeamID !== teamId) {
         throw routeError(
             403,
             'Access denied to this maintenance task'
@@ -103,6 +103,23 @@ const transactionOptions = {
     isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 };
 
+const inspectionSelect = {
+        InspectionID: true,
+        SupervisorID: true,
+        IsSiteSafe: true,
+        IsFullyRepaired: true,
+        NoRemainingHazards: true,
+        PhotosMatch: true,
+        PartsVerified: true,
+        FinalDecision: true,
+        RejectionNotes: true,
+        InspectionNotes: true,
+        InspectedEmployeeID: true,
+        ReassignedEmployeeID: true,
+        EvidenceMime: true,
+        InspectionDate: true,
+    };
+
 const taskInclude = {
     report: {
         include: {
@@ -133,7 +150,7 @@ const taskInclude = {
     },
     consumedParts: true,
     taskPhotos: true,
-    inspections: true,
+    inspections: { select: inspectionSelect, orderBy: { InspectionDate: 'desc' } },
 };
 
 // ==========================================
@@ -176,7 +193,37 @@ const assignTaskSchema = z.object({
             { message: 'Invalid deadline date format' }
         ),
     maintenanceNotes: notesSchema,
+    assignmentNotes: notesSchema,
 }).strict();
+
+const editAssignmentSchema = z.object({
+    employeeId: idSchema,
+    deadline: z.string().trim().min(1).max(100)
+        .refine(value => !Number.isNaN(new Date(value).getTime()), {
+            message: 'Invalid deadline date format',
+        }),
+    assignmentNotes: notesSchema,
+}).strict();
+
+// JPEG/PNG evidence is limited to 750 KB decoded, allowing JSON requests
+// to stay below the app's existing 2 MB body limit.
+const evidenceSchema = z.object({
+    mimeType: z.enum(['image/jpeg', 'image/png']),
+    base64: z.string().min(4).max(1024000)
+        .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+}).strict().superRefine((value, ctx) => {
+    const bytes = Buffer.from(value.base64, 'base64');
+    const validEncoding = bytes.toString('base64') === value.base64;
+    const isJpeg = bytes.length > 4 &&
+        bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff &&
+        bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
+    const isPng = bytes.length > 16 &&
+        bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    if (!validEncoding || bytes.length > 768000 ||
+        (value.mimeType === 'image/jpeg' ? !isJpeg : !isPng)) {
+        ctx.addIssue({ code: 'custom', path: ['base64'], message: 'Invalid or oversized image' });
+    }
+});
 
 const quantitySchema = z.union([
     z.number().int().positive().safe(),
@@ -223,6 +270,11 @@ const inspectTaskSchema = z.object({
     ]),
 
     rejectionNotes: notesSchema,
+    inspectionNotes: notesSchema,
+    evidence: evidenceSchema,
+    reassignEmployeeId: idSchema.optional(),
+    reassignmentDeadline: z.string().trim().min(1).max(100)
+        .refine(value => !Number.isNaN(new Date(value).getTime())).optional(),
 }).strict().superRefine((data, ctx) => {
     const checks = [
         data.isSiteSafe,
@@ -252,6 +304,17 @@ const inspectTaskSchema = z.object({
             path: ['rejectionNotes'],
             message: 'Rejection notes are required',
         });
+    }
+    if (data.finalDecision === 'Rejected' &&
+        (!data.reassignEmployeeId || !data.reassignmentDeadline)) {
+        ctx.addIssue({
+            code: 'custom', path: ['reassignEmployeeId'],
+            message: 'Choose a technician and deadline for reassignment',
+        });
+    }
+    if (data.finalDecision === 'Approved' &&
+        (data.reassignEmployeeId || data.reassignmentDeadline || data.rejectionNotes)) {
+        ctx.addIssue({ code: 'custom', path: ['finalDecision'], message: 'Approval cannot reassign a task' });
     }
 });
 
@@ -339,6 +402,22 @@ router.get(
     }
 );
 
+// Supervisor directory, including technicians without any assigned tasks.
+router.get('/technicians', authorizeRoles('supervisor'), async (req, res) => {
+    try {
+        const technicians = await prisma.tECHNICIAN.findMany({
+            select: {
+                EmployeeID: true, FullName: true, TeamID: true,
+                team: { select: { TeamName: true } },
+            },
+            orderBy: { FullName: 'asc' },
+        });
+        return res.status(200).json(technicians);
+    } catch (error) {
+        return handleError(res, error, 'Failed to fetch technicians');
+    }
+});
+
 // ==========================================
 // 2. Assign Maintenance Task
 // Supervisor Only
@@ -354,6 +433,7 @@ router.post(
                 employeeId,
                 deadline,
                 maintenanceNotes,
+                assignmentNotes,
             } = parseInput(assignTaskSchema, req.body);
 
             const parsedDeadline = new Date(deadline);
@@ -425,10 +505,7 @@ router.post(
                         });
 
                     if (existingTask) {
-                        return {
-                            task: existingTask,
-                            alreadyExists: true,
-                        };
+                        throw routeError(409, 'Task already assigned. Edit the existing assignment instead.');
                     }
 
                     if (report.CurrentStatus === 'Resolved') {
@@ -446,8 +523,8 @@ router.post(
                                 EmployeeID: employeeId,
                                 SupervisorID: req.user.id,
                                 TaskStatus: 'Assigned',
-                                MaintenanceNotes:
-                                    maintenanceNotes || null,
+                                AssignmentNotes:
+                                    assignmentNotes ?? maintenanceNotes ?? null,
                                 Deadline: parsedDeadline,
                             },
                             include: taskInclude,
@@ -470,7 +547,10 @@ router.post(
                     }
 
                     return {
-                        task: createdTask,
+                        task: await tx.mAINTENANCE_TASK.findUnique({
+                            where: { TaskID: createdTask.TaskID },
+                            include: taskInclude,
+                        }),
                         alreadyExists: false,
                     };
                 },
@@ -496,14 +576,60 @@ router.post(
     }
 );
 
+// Edit assignment without creating a new maintenance task or deleting parts.
+router.patch('/tasks/:taskId/assignment', authorizeRoles('supervisor'), async (req, res) => {
+    try {
+        const { taskId } = parseInput(taskIdParamsSchema, req.params);
+        const { employeeId, deadline, assignmentNotes } =
+            parseInput(editAssignmentSchema, req.body);
+        const task = await prisma.$transaction(async tx => {
+            const existing = await tx.mAINTENANCE_TASK.findUnique({
+                where: { TaskID: taskId },
+                include: { report: true },
+            });
+            if (!existing) throw routeError(404, 'Maintenance task not found');
+            if (!['Assigned', 'In Progress', 'Reassigned'].includes(existing.TaskStatus)) {
+                throw routeError(409, 'Inspect the completed task before changing its assignment');
+            }
+            const technician = await tx.tECHNICIAN.findUnique({
+                where: { EmployeeID: employeeId }, select: { EmployeeID: true },
+            });
+            if (!technician) throw routeError(404, 'Technician not found');
+            const changed = employeeId !== existing.EmployeeID;
+            await tx.mAINTENANCE_TASK.update({
+                where: { TaskID: taskId },
+                data: {
+                    EmployeeID: employeeId,
+                    Deadline: new Date(deadline),
+                    ...(assignmentNotes !== undefined ? { AssignmentNotes: assignmentNotes } : {}),
+                    ...(changed ? { TaskStatus: 'Reassigned', CompletionDate: null } : {}),
+                },
+            });
+            // A rejected task remains Reopened until the new assignee accepts it.
+            if (!['In Progress', 'Reopened'].includes(existing.report.CurrentStatus)) {
+                await tx.hAZARD_REPORT.update({
+                    where: { ReportID: existing.ReportID },
+                    data: { CurrentStatus: 'In Progress', statusHistory: {
+                        create: { StatusName: 'In Progress' },
+                    } },
+                });
+            }
+            return tx.mAINTENANCE_TASK.findUnique({ where: { TaskID: taskId }, include: taskInclude });
+        }, transactionOptions);
+        return res.status(200).json({ message: 'Assignment updated', task });
+    } catch (error) {
+        return handleError(res, error, 'Failed to edit assignment');
+    }
+});
+
 // ==========================================
 // 3. Update or Complete Maintenance Task
-// Technician Team or Supervisor
+// Assigned technician only
 // ==========================================
 
 router.patch(
     '/tasks/:taskId/complete',
-    authorizeRoles('technician', 'supervisor'),
+    authorizeRoles('technician'),
     async (req, res) => {
         try {
             const { taskId } = parseInput(
@@ -737,6 +863,10 @@ router.post(
                 partsVerified,
                 finalDecision,
                 rejectionNotes,
+                inspectionNotes,
+                evidence,
+                reassignEmployeeId,
+                reassignmentDeadline,
             } = parseInput(inspectTaskSchema, req.body);
 
             const isApproved =
@@ -785,6 +915,17 @@ router.post(
                         );
                     }
 
+                    if (!isApproved) {
+                        const technician = await tx.tECHNICIAN.findUnique({
+                            where: { EmployeeID: reassignEmployeeId },
+                            select: { EmployeeID: true },
+                        });
+                        if (!technician) throw routeError(404, 'Technician not found');
+                        if (new Date(reassignmentDeadline) <= new Date()) {
+                            throw routeError(400, 'Reassignment deadline must be in the future');
+                        }
+                    }
+
                     const createdInspection =
                         await tx.iNSPECTION.create({
                             data: {
@@ -800,7 +941,13 @@ router.post(
                                 RejectionNotes: isApproved
                                     ? null
                                     : rejectionNotes.trim(),
+                                InspectionNotes: inspectionNotes || null,
+                                InspectedEmployeeID: task.EmployeeID,
+                                ReassignedEmployeeID: isApproved ? null : reassignEmployeeId,
+                                EvidenceMime: evidence.mimeType,
+                                evidence: { create: { PhotoBase64: evidence.base64 } },
                             },
+                            select: inspectionSelect,
                         });
 
                     await tx.cONSUMED_PART.updateMany({
@@ -829,7 +976,11 @@ router.post(
                         data: {
                             TaskStatus: nextTaskStatus,
                             ...(!isApproved
-                                ? { CompletionDate: null }
+                                ? {
+                                    CompletionDate: null,
+                                    EmployeeID: reassignEmployeeId,
+                                    Deadline: new Date(reassignmentDeadline),
+                                }
                                 : {}),
                         },
                     });
@@ -888,5 +1039,27 @@ router.post(
         }
     }
 );
+
+// Return one authenticated evidence image instead of embedding all images in lists.
+router.get('/tasks/:taskId/inspections/:inspectionId/photo',
+    authorizeRoles('supervisor'), async (req, res) => {
+        try {
+            const { taskId } = parseInput(taskIdParamsSchema, { taskId: req.params.taskId });
+            const inspectionId = Number(req.params.inspectionId);
+            if (!Number.isInteger(inspectionId) || inspectionId <= 0 || inspectionId > 2147483647) {
+                throw routeError(400, 'Invalid inspection ID');
+            }
+            const inspection = await prisma.iNSPECTION.findFirst({
+                where: { TaskID: taskId, InspectionID: inspectionId },
+                select: { EvidenceMime: true, evidence: { select: { PhotoBase64: true } } },
+            });
+            if (!inspection?.evidence?.PhotoBase64) throw routeError(404, 'Inspection photo not found');
+            return res.status(200).json({
+                mimeType: inspection.EvidenceMime, base64: inspection.evidence.PhotoBase64,
+            });
+        } catch (error) {
+            return handleError(res, error, 'Failed to fetch inspection photo');
+        }
+    });
 
 module.exports = router;
