@@ -79,9 +79,12 @@ class SupervisorReport {
         .toString()
         .toLowerCase();
     var normalizedStatus = 'pending';
-    if (rawStatus == 'assigned' || rawStatus.contains('progress') || rawStatus == 'in_progress') {
+    if (rawStatus == 'assigned' ||
+        rawStatus.contains('progress') ||
+        rawStatus == 'in_progress') {
       normalizedStatus = 'in_progress';
-    } else if (rawStatus == 'closed' || rawStatus.contains('resolv') ||
+    } else if (rawStatus == 'closed' ||
+        rawStatus.contains('resolv') ||
         rawStatus == 'completed' ||
         rawStatus == 'resolved') {
       normalizedStatus = 'resolved';
@@ -220,7 +223,6 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   String? _backendNotice;
 
   final List<SupervisorWorkerOption> _workersList = [];
-
   final List<SupervisorReport> _reports = [];
 
   @override
@@ -240,7 +242,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   static List<dynamic> _extractReportList(dynamic res) {
     if (res is List) return res;
     if (res is Map) {
-      for (final key in ['reports', 'data', 'items', 'tasks']) {
+      for (final key in ['reports', 'data', 'items', 'tasks', 'technicians']) {
         final val = res[key];
         if (val is List) return val;
       }
@@ -256,7 +258,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
     try {
       await Future.wait([
-        if(!ApiService.usesCatalog) _loadWorkersFromTasksApi(),
+        _loadTechniciansFromApi(),
         _loadReportsFromApi(),
       ]);
     } finally {
@@ -266,32 +268,39 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     }
   }
 
-  Future<void> _loadWorkersFromTasksApi() async {
+  /// يجلب كل الفنيين من جدول TECHNICIAN عبر ApiService.getTechnicians()
+  Future<void> _loadTechniciansFromApi() async {
     try {
-      final dynamic res = await ApiService.getMaintenanceWorkers();
-      final tasks = _extractReportList(res);
-      if (!mounted || tasks.isEmpty) return;
+      final items = await ApiService.getTechnicians();
+      if (!mounted || items.isEmpty) return;
 
       final Map<String, SupervisorWorkerOption> discovered = {
         for (final w in _workersList) w.employeeId: w,
       };
 
-      for (final raw in tasks) {
-        if (raw is! Map) continue;
-        final tMap = Map<String, dynamic>.from(raw);
-        final empId =
-        (tMap['EmployeeID'] ?? tMap['employeeId'])?.toString().trim();
+      for (final raw in items) {
+        final map = Map<String, dynamic>.from(raw);
+
+        final techMap = map['technician'] is Map
+            ? Map<String, dynamic>.from(map['technician'] as Map)
+            : map;
+
+        final empId = (techMap['EmployeeID'] ??
+            techMap['employeeId'] ??
+            map['EmployeeID'] ??
+            map['employeeId'])
+            ?.toString()
+            .trim();
         if (empId == null || empId.isEmpty) continue;
 
-        final tech = tMap['technician'] is Map
-            ? Map<String, dynamic>.from(tMap['technician'] as Map)
+        final teamMap = techMap['team'] is Map
+            ? Map<String, dynamic>.from(techMap['team'] as Map)
             : <String, dynamic>{};
-        final team = tech['team'] is Map
-            ? Map<String, dynamic>.from(tech['team'] as Map)
-            : <String, dynamic>{};
+
         final fullName =
-        (tech['FullName'] ?? tech['fullName'] ?? empId).toString();
-        final teamName = (team['TeamName'] ?? team['teamName'])?.toString() ?? '';
+        (techMap['FullName'] ?? techMap['fullName'] ?? empId).toString();
+        final teamName =
+            (teamMap['TeamName'] ?? teamMap['teamName'])?.toString() ?? '';
         final label = teamName.isNotEmpty
             ? '$fullName ($teamName - $empId)'
             : '$fullName ($empId)';
@@ -303,13 +312,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         );
       }
 
+      final sorted = discovered.values.toList()
+        ..sort((a, b) => a.employeeId.compareTo(b.employeeId));
+
       setState(() {
         _workersList
           ..clear()
-          ..addAll(discovered.values);
+          ..addAll(sorted);
       });
     } catch (_) {
-      // الإبقاء على القائمة الافتراضية عند تعذر جلب المهام
+      // الإبقاء على أي فنيين تم اكتشافهم من البلاغات
     }
   }
 
@@ -348,10 +360,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         }
       }
 
+      final sortedWorkers = discoveredWorkers.values.toList()
+        ..sort((a, b) => a.employeeId.compareTo(b.employeeId));
+
       setState(() {
         _workersList
           ..clear()
-          ..addAll(discoveredWorkers.values);
+          ..addAll(sortedWorkers);
         _reports
           ..clear()
           ..addAll(parsed);
@@ -390,6 +405,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     String? selectedEmployeeId =
     hasCurrentInList ? report.assignedEmployeeId : null;
     final notesController = TextEditingController();
+    final manualIdController = TextEditingController(
+      text: selectedEmployeeId ?? '',
+    );
 
     showDialog(
       context: context,
@@ -403,54 +421,75 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               t('إسناد البلاغ لفني صيانة', 'Assign Report to Worker'),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${t('اختر الفني المسؤول عن إصلاح:', 'Select technician for:')} ${report.displayTitle(_isAr)}',
-                  style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-                ),
-                const SizedBox(height: 14),
-                if (_workersList.isNotEmpty)
-                DropdownButtonFormField<String>(
-                  initialValue: _workersList.any((w)=>w.employeeId==selectedEmployeeId)?selectedEmployeeId:null,
-                  hint: Text(t('اختر الفني المناسب', 'Select worker')),
-                  isExpanded: true,
-                  items: _workersList.map((worker) {
-                    return DropdownMenuItem(
-                      value: worker.employeeId,
-                      child: Text(
-                        _isAr ? worker.labelAr : worker.labelEn,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${t('اختر الفني المسؤول عن إصلاح:', 'Select technician for:')} ${report.displayTitle(_isAr)}',
+                    style:
+                    const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
+                  ),
+                  const SizedBox(height: 14),
+                  if (_workersList.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      value: _workersList
+                          .any((w) => w.employeeId == selectedEmployeeId)
+                          ? selectedEmployeeId
+                          : null,
+                      hint: Text(t('اختر الفني المناسب', 'Select worker')),
+                      isExpanded: true,
+                      items: _workersList.map((worker) {
+                        return DropdownMenuItem(
+                          value: worker.employeeId,
+                          child: Text(
+                            _isAr ? worker.labelAr : worker.labelEn,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          selectedEmployeeId = val;
+                          manualIdController.text = val ?? '';
+                        });
+                      },
+                      decoration: InputDecoration(
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
                       ),
-                    );
-                  }).toList(),
-                  onChanged: (val) =>
-                      setDialogState(() => selectedEmployeeId = val),
-                  decoration: InputDecoration(
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: manualIdController,
+                    decoration: InputDecoration(
+                      labelText: t('أو اكتب رقم الفني الوظيفي',
+                          'Or enter technician ID'),
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: (text) => setDialogState(() {
+                      final trimmed = text.trim();
+                      selectedEmployeeId = trimmed.isEmpty ? null : trimmed;
+                    }),
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  decoration: InputDecoration(labelText:t('أو اكتب رقم الفني الوظيفي','Or enter technician ID')),
-                  onChanged:(text)=>setDialogState(()=>selectedEmployeeId=text.trim().isEmpty?null:text.trim()),
-                ),
-                if(!ApiService.usesCatalog)
-                TextField(
-                  controller: notesController,
-                  decoration: InputDecoration(
-                    labelText:
-                    t('ملاحظات الإسناد (اختياري)', 'Notes (optional)'),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                ),
-              ],
+                  if (!ApiService.usesCatalog) ...[
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: notesController,
+                      decoration: InputDecoration(
+                        labelText: t(
+                            'ملاحظات الإسناد (اختياري)', 'Notes (optional)'),
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -464,20 +503,23 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     : () async {
                   final chosen = _workersList.firstWhere(
                         (w) => w.employeeId == selectedEmployeeId,
-                        orElse:()=>SupervisorWorkerOption(employeeId:selectedEmployeeId!,labelAr:selectedEmployeeId!,labelEn:selectedEmployeeId!),
+                    orElse: () => SupervisorWorkerOption(
+                      employeeId: selectedEmployeeId!,
+                      labelAr: selectedEmployeeId!,
+                      labelEn: selectedEmployeeId!,
+                    ),
                   );
                   try {
                     if (!_isUsingFallback) {
                       await ApiService.assignMaintenanceTask(
                         reportId: report.backendReportId,
                         employeeId: chosen.employeeId,
-                        supervisorId: _effectiveSupervisorId,
                         deadlineIso: DateTime.now()
                             .add(const Duration(days: 2))
                             .toIso8601String(),
                         maintenanceNotes:
                         notesController.text.trim().isEmpty
-                            ? null
+                            ? ''
                             : notesController.text.trim(),
                       );
                     }
@@ -522,8 +564,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         ),
       ),
     ).whenComplete(() {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => notesController.dispose());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        notesController.dispose();
+        manualIdController.dispose();
+      });
     });
   }
 
@@ -823,8 +867,8 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
-                          border:
-                          Border.all(color: const Color(0xFFE5ECE8)),
+                          border: Border.all(
+                              color: const Color(0xFFE5ECE8)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

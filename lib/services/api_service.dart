@@ -41,8 +41,7 @@ class ApiService {
 
   static Json _report(Json r) => {
     ...r,
-    'location':
-    r['location'] ??
+    'location': r['location'] ??
         {
           for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
             f: r[f],
@@ -142,6 +141,13 @@ class ApiService {
     );
   }
 
+  static Future<List<Json>> getTechnicians() async {
+    if (api.legacy) {
+      return api.fetchRows('/maintenance/technicians');
+    }
+    return getMaintenanceTasks();
+  }
+
   static Future<List<Json>> getMaintenanceTasks({
     String? employeeId,
     String? supervisorId,
@@ -149,9 +155,8 @@ class ApiService {
   }) async {
     final owner = api.user;
     if (api.legacy) {
-      final employee = owner?.role == CampusRole.technician
-          ? owner!.id
-          : employeeId;
+      final employee =
+      owner?.role == CampusRole.technician ? owner!.id : employeeId;
       return api.fetchRows(
         '/maintenance/tasks',
         query: {
@@ -209,12 +214,12 @@ class ApiService {
     ];
   }
 
-  static Future<List<Json>> getMaintenanceWorkers() => getMaintenanceTasks();
+  static Future<List<Json>> getMaintenanceWorkers() => getTechnicians();
 
   static Future<Object?> assignMaintenanceTask({
     required String reportId,
     required String employeeId,
-    required String supervisorId,
+    String? supervisorId,
     required String deadlineIso,
     String? maintenanceNotes,
   }) {
@@ -231,9 +236,8 @@ class ApiService {
       body: {
         'reportId': reportId,
         'employeeId': employeeId,
-        'supervisorId': api.user!.id,
         'deadline': deadlineIso,
-        'maintenanceNotes': maintenanceNotes,
+        'maintenanceNotes': maintenanceNotes ?? '',
       },
     );
   }

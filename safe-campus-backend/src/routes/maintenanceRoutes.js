@@ -110,6 +110,7 @@ const idSchema = z.string().trim().min(1).max(100);
 const notesSchema = z.string()
     .trim()
     .max(5000)
+    .nullable()
     .optional();
 
 const taskIdParamsSchema = z.object({
@@ -235,6 +236,44 @@ function parseInput(schema, value) {
         ).join('; ')
     );
 }
+
+// ==========================================
+// 0. Get Technicians List (Supervisor Only)
+// ==========================================
+
+router.get(
+    '/technicians',
+    authorizeRoles('supervisor'),
+    async (req, res) => {
+        try {
+            const technicians = await prisma.tECHNICIAN.findMany({
+                select: {
+                    EmployeeID: true,
+                    FullName: true,
+                    TeamID: true,
+                    CompletedTasksCount: true,
+                    team: {
+                        select: {
+                            TeamID: true,
+                            TeamName: true,
+                        },
+                    },
+                },
+                orderBy: {
+                    EmployeeID: 'asc',
+                },
+            });
+
+            return res.status(200).json(technicians);
+        } catch (error) {
+            return handleError(
+                res,
+                error,
+                'Failed to fetch technicians'
+            );
+        }
+    }
+);
 
 // ==========================================
 // 1. Get Maintenance Tasks
