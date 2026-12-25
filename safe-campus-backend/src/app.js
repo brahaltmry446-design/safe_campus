@@ -10,6 +10,7 @@ const reportRoutes = require('./routes/reportRoutes');
 const maintenanceRoutes = require('./routes/maintenanceRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const operationsRoutes = require('./routes/operationsRoutes');
+const sosRoutes = require('./routes/sosRoutes');
 
 const app = express();
 
@@ -136,6 +137,13 @@ app.use(
     '/api/operations',
     authenticateToken,
     operationsRoutes
+);
+
+// SOS Emergency Alerts
+app.use(
+    '/api/sos',
+    authenticateToken,
+    sosRoutes
 );
 
 

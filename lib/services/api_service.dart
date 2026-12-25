@@ -406,8 +406,9 @@ class ApiService {
       'GET',
       '/maintenance/tasks/${_clean(taskId)}/inspections/$inspectionId/photo',
     );
-    if (data is! Json)
+    if (data is! Json) {
       throw const ApiException('Invalid inspection photo response');
+    }
     return data;
   }
 
@@ -526,5 +527,46 @@ class ApiService {
       );
     }
     return api.getNotifications(unreadOnly: unreadOnly);
+  }
+
+  // ==========================================
+  // SOS Emergency Alerts
+  // ==========================================
+
+  static Future<Object?> sendSosAlert(
+    String alertType, {
+    double? latitude,
+    double? longitude,
+  }) {
+    return api.request(
+      'POST',
+      '/sos',
+      body: {
+        'alertType': alertType,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      },
+    );
+  }
+
+  static Future<List<Json>> getActiveSosAlerts() async {
+    final res = await api.request('GET', '/sos');
+    if (res is Map && res['alerts'] is List) {
+      return (res['alerts'] as List)
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (res is List) {
+      return res
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  static Future<Object?> acknowledgeSosAlert(String id) {
+    return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }

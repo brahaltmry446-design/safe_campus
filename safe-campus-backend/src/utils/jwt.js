@@ -1,13 +1,15 @@
 const jwt = require('jsonwebtoken');
 
+const MIN_SECRET_LENGTH = 32;
+
 function getSecret() {
   const secret = process.env.JWT_SECRET;
 
-  if (!secret || secret.length < 64) {
+  if (!secret || secret.trim().length < MIN_SECRET_LENGTH) {
     throw new Error('JWT_SECRET is missing or too short');
   }
 
-  return secret;
+  return secret.trim();
 }
 
 function generateToken(user) {

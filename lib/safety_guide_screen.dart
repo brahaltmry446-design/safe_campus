@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
 import 'widgets/emergency_alert_box.dart';
 
 class SafetyGuideScreen extends StatelessWidget {
@@ -119,7 +120,17 @@ class SafetyGuideScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // 1. بطاقة التنبيه الطارئ الفوري المربوطة بالموقع
-                EmergencyAlertCard(isArabic: isArabic, attachLocation: true),
+                EmergencyAlertCard(
+                  isArabic: isArabic,
+                  attachLocation: true,
+                  onSendEmergency: (alertType, {latitude, longitude}) async {
+                    await ApiService.sendSosAlert(
+                      alertType,
+                      latitude: latitude,
+                      longitude: longitude,
+                    );
+                  },
+                ),
 
                 const SizedBox(height: 18),
 
