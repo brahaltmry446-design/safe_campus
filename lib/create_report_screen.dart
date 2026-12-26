@@ -5,6 +5,8 @@ import 'location_service.dart';
 import 'services/api_service.dart';
 import 'widgets/camera_capture_box.dart';
 
+import 'dart:io';
+
 class CreateReportScreen extends StatefulWidget {
   final String categoryName;
   final IconData categoryIcon;
@@ -127,7 +129,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       if (mounted) setState(() => _isFetchingLocation = false);
     }
   }
-
+  
   String _mapRiskLevel(String severity) {
     switch (severity) {
       case 'low':
@@ -141,7 +143,22 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _submitReport() async {
-    if (_isSubmitting || _loadingLocations || !_formKey.currentState!.validate()) {
+    
+      if (_isSubmitting || _loadingLocations || !_formKey.currentState!.validate()) {
+      return;
+    }
+
+    if (_latitude == null || _longitude == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'يرجى تحديد موقعك الحالي باستخدام GPS قبل إرسال البلاغ.',
+              'Please capture your current GPS location before submitting.',
+            ),
+          ),
+        ),
+      );
       return;
     }
 
@@ -179,6 +196,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ? (selectedLocation?['BuildingName']?.toString() ?? _selectedBuilding ?? '')
           : (_selectedBuilding ?? '');
 
+          final List<String> imageUrls = [];
+
+      if (_reportImage != null) {
+        final imageUrl = await ApiService.uploadImage(
+          _reportImage as File,
+        );
+        imageUrls.add(imageUrl);
+      }
+
       await ApiService.createReport(
         locationId: _locationId,
         categoryId: widget.categoryId,
@@ -190,9 +216,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         problemDescription: fullDescription,
         riskLevel: _mapRiskLevel(_severity),
         isEmergency: _severity == 'high',
-        latitude: _latitude ?? 0.0,
-        longitude: _longitude ?? 0.0,
-        imageUrls: const [],
+        latitude: _latitude!,
+        longitude: _longitude!,
+        imageUrls: imageUrls,
       );
 
       if (!mounted) return;
@@ -239,21 +265,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: _textMuted),
                 ),
-                if (_reportImage != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    t(
-                      'ملاحظة: تم اختيار صورة محلياً (سيتم ربط رفع الصور لاحقاً).',
-                      'Note: A photo was selected locally (upload will be wired later).',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF15803D),
-                    ),
-                  ),
-                ],
+                
+
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,

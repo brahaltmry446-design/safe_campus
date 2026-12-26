@@ -1,11 +1,17 @@
 import 'campus_client.dart';
 import 'session.dart';
 
+import 'dart:io';
+
 // تبقى واجهة الشاشات موحّدة. المسارات والحقول تختلف بين نسختَي الخادم.
 class ApiService {
   static String get baseUrl => api.baseUrl;
   static bool get usesCatalog => !api.legacy;
   static Future<Json> checkHealth() => api.checkHealth();
+
+  static Future<String> uploadImage(File imageFile) {
+    return api.uploadImage(imageFile);
+  }
 
   static Future<Json> login({
     required String identifier,
@@ -97,8 +103,8 @@ class ApiService {
     required String problemDescription,
     String riskLevel = 'Medium',
     bool isEmergency = false,
-    double latitude = 0,
-    double longitude = 0,
+    required double latitude,
+    required double longitude,
     List<String> imageUrls = const [],
   }) {
     if (api.user?.role != CampusRole.student) {
@@ -310,50 +316,23 @@ class ApiService {
         },
       );
     }
+
     final owner = api.user;
-    final desired = <String, int>{};
-    if (!noPartsConsumed) {
-      for (final part in consumedParts) {
-        final name = part['partName']?.toString().trim() ?? '';
-        final count = int.tryParse(part['quantity'].toString()) ?? 0;
-        if (name.isEmpty || count < 1 || count > 100000) {
-          throw const ApiException('تحقق من اسم القطعة والكمية');
-        }
-        desired[name] = (desired[name] ?? 0) + count;
-      }
-    }
-    if (desired.isNotEmpty || noPartsConsumed) {
-      final existing = await api.fetchRows('/tasks/$id/parts');
-      for (final row in existing) {
-        final name = row['PartName'].toString();
-        final qty = int.parse(row['Quantity'].toString());
-        if (noPartsConsumed ||
-            (desired.containsKey(name) && desired[name]! < qty)) {
-          throw const ApiException(
-            'توجد قطع مسجلة على الخادم. راجع الكميات قبل الحفظ.',
-          );
-        }
-        if (desired.containsKey(name)) desired[name] = desired[name]! - qty;
-      }
-      for (final item in desired.entries.where((p) => p.value > 0)) {
-        _ensureSame(owner);
-        await api.request(
-          'POST',
-          '/tasks/$id/parts',
-          body: {'name': item.key, 'quantity': item.value},
-        );
-      }
-    }
     _ensureSame(owner);
+
     return api.request(
       'PATCH',
-      '/tasks/$id',
+      '/maintenance/tasks/$id/complete',
       body: {
-        'status': status,
-        if (maintenanceNotes != null) 'notes': maintenanceNotes,
+        'taskStatus': status,
         'noPartsUsed': noPartsConsumed,
+        if (maintenanceNotes != null)
+          'maintenanceNotes': maintenanceNotes,
+        'consumedParts': noPartsConsumed ? [] : consumedParts,
+        'photoUrls': photoUrls,
       },
     );
+
   }
 
   static Future<Object?> inspectMaintenanceTask({
