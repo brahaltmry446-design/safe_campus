@@ -41,19 +41,43 @@ class IncidentReportData {
     this.repairPhotoUrl = '',
   });
 
+  static String _formatDateOnly(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty || trimmed == '—' || trimmed == '-') return '—';
+    final isoPart = trimmed.split('T').first.split(' ').first;
+    return isoPart.isEmpty ? '—' : isoPart;
+  }
+
   factory IncidentReportData.fromApiJson(
       Map<String, dynamic> json, {
         String fallbackSupervisor = 'مشرف السلامة العامة',
       }) {
-    final loc = json['location'] is Map
-        ? Map<String, dynamic>.from(json['location'] as Map)
+    final inc = json['incident'] is Map
+        ? Map<String, dynamic>.from(json['incident'] as Map)
         : <String, dynamic>{};
-    final cat = json['category'] is Map
-        ? Map<String, dynamic>.from(json['category'] as Map)
+    final rep = json['report'] is Map
+        ? Map<String, dynamic>.from(json['report'] as Map)
         : <String, dynamic>{};
 
-    final rawId =
-    (json['ReportID'] ?? json['reportId'] ?? json['id'] ?? 'INC-0')
+    final locSource = json['location'] is Map
+        ? json['location']
+        : (rep['location'] is Map ? rep['location'] : null);
+    final loc = locSource is Map
+        ? Map<String, dynamic>.from(locSource)
+        : <String, dynamic>{};
+
+    final catSource = json['category'] is Map
+        ? json['category']
+        : (rep['category'] is Map ? rep['category'] : null);
+    final cat = catSource is Map
+        ? Map<String, dynamic>.from(catSource)
+        : <String, dynamic>{};
+
+    final rawId = (json['ReportID'] ??
+        json['reportId'] ??
+        rep['ReportID'] ??
+        json['id'] ??
+        'INC-0')
         .toString();
     final cleanId = rawId.replaceFirst('#', '');
 
@@ -64,7 +88,8 @@ class IncidentReportData {
     final locText =
     [building, room].where((e) => e.trim().isNotEmpty).join(' - ');
 
-    final rawStatus = (json['ReportStatus'] ??
+    final rawStatus = (inc['ReportStatus'] ??
+        json['ReportStatus'] ??
         json['reportStatus'] ??
         json['status'] ??
         json['CurrentStatus'] ??
@@ -81,38 +106,73 @@ class IncidentReportData {
         ? partsRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
         : const <String>[];
 
+    final rawHazardType = (cat['CategoryName'] ??
+        cat['categoryName'] ??
+        json['CategoryName'] ??
+        json['categoryName'] ??
+        rep['CategoryName'] ??
+        json['hazardCategory'] ??
+        json['HazardType'] ??
+        json['hazardType'] ??
+        json['ProblemDescription'] ??
+        'بلاغ سلامة')
+        .toString()
+        .trim();
+
+    final rawReportDate = (json['reportDate'] ??
+        json['SubmissionDate'] ??
+        rep['SubmissionDate'] ??
+        json['createdAt'] ??
+        '—')
+        .toString();
+
+    final rawClosingDate = (inc['ApprovedAt'] ??
+        json['ApprovedAt'] ??
+        json['closingDate'] ??
+        json['ClosedAt'] ??
+        json['ResolvedAt'] ??
+        json['updatedAt'] ??
+        '—')
+        .toString();
+
     return IncidentReportData(
       id: '#$cleanId',
       backendId: cleanId,
-      hazardType: (json['hazardType'] ??
-          cat['CategoryName'] ??
-          json['ProblemDescription'] ??
-          'بلاغ سلامة')
-          .toString(),
+      hazardType: rawHazardType.isEmpty ? 'بلاغ سلامة' : rawHazardType,
       location: locText.isEmpty ? 'الموقع الجامعي' : locText,
-      closingDate:
-      (json['closingDate'] ?? json['updatedAt'] ?? '—').toString(),
-      rootCause: (json['RootCause'] ?? json['rootCause'] ?? '').toString(),
-      summaryActions: (json['ActionsTaken'] ??
+      closingDate: _formatDateOnly(rawClosingDate),
+      rootCause: (inc['RootCause'] ??
+          json['RootCause'] ??
+          json['rootCause'] ??
+          '')
+          .toString(),
+      summaryActions: (inc['ActionsTaken'] ??
+          json['ActionsTaken'] ??
           json['actionsTaken'] ??
           json['summaryActions'] ??
           '')
           .toString(),
-      impactAssessment:
-      (json['ImpactAssessment'] ?? json['impactAssessment'] ?? '')
+      impactAssessment: (inc['ImpactAssessment'] ??
+          json['ImpactAssessment'] ??
+          json['impactAssessment'] ??
+          '')
           .toString(),
-      preventiveRecommendations: (json['PreventiveRecommendations'] ??
+      preventiveRecommendations: (inc['PreventiveRecommendations'] ??
+          json['PreventiveRecommendations'] ??
           json['preventiveRecommendations'] ??
           '')
           .toString(),
       assignedWorker: (json['assignedWorker'] ?? 'غير محدد').toString(),
-      approvingSupervisor:
-      (json['approvingSupervisor'] ?? fallbackSupervisor).toString(),
-      reportDate: (json['reportDate'] ?? json['createdAt'] ?? '—').toString(),
+      approvingSupervisor: (inc['supervisor']?['FullName'] ??
+          json['approvingSupervisor'] ??
+          fallbackSupervisor)
+          .toString(),
+      reportDate: _formatDateOnly(rawReportDate),
       status: normalizedStatus,
       consumedPartsList: parts.isEmpty ? const <String>[] : parts,
-      maintenanceReasonNotes:
-      (json['maintenanceReasonNotes'] ?? json['maintenanceNotes'] ?? '')
+      maintenanceReasonNotes: (json['maintenanceReasonNotes'] ??
+          json['maintenanceNotes'] ??
+          '')
           .toString(),
       repairPhotoUrl:
       (json['repairPhotoUrl'] ?? json['afterRepairPhoto'] ?? '').toString(),
@@ -207,15 +267,31 @@ class _SupervisorIncidentReportMainScreenState
     _loadArchiveFromApi();
   }
 
+  String _todayIsoDate() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
   void _hydrateInitialReport() {
     final init = widget.initialReport;
     if (init == null) return;
     try {
       final dynamic d = init;
+      final categoryText = (d.categoryNameAr ??
+          d.categoryName ??
+          d.hazardType ??
+          (_isAr ? d.titleAr : d.titleEn) ??
+          'بلاغ سلامة')
+          .toString()
+          .trim();
+      final rawDate = (d.date ?? d.createdAt ?? d.reportDate ?? '').toString();
       final mapped = IncidentReportData(
         id: (d.id ?? '#RPT').toString(),
         backendId: (d.backendReportId ?? '').toString(),
-        hazardType: (_isAr ? d.titleAr : d.titleEn).toString(),
+        hazardType: categoryText.isEmpty ? 'بلاغ سلامة' : categoryText,
         location: (_isAr ? d.locationAr : d.locationEn).toString(),
         closingDate: '—',
         rootCause: (d.maintenanceNote ?? '').toString(),
@@ -224,7 +300,7 @@ class _SupervisorIncidentReportMainScreenState
         preventiveRecommendations: '',
         assignedWorker: (d.assignedWorker ?? 'غير محدد').toString(),
         approvingSupervisor: widget.userName,
-        reportDate: '—',
+        reportDate: IncidentReportData._formatDateOnly(rawDate),
         status: 'draft',
         consumedPartsList: (d.consumedParts is List<String> &&
             (d.consumedParts as List<String>).isNotEmpty)
@@ -249,8 +325,19 @@ class _SupervisorIncidentReportMainScreenState
       final selected = _reportsArchive.firstOrNull;
       if (selected != null) {
         final i = remote.indexWhere((r) => r.backendId == selected.backendId);
-        final first = i < 0 ? selected : remote.removeAt(i);
-        remote.insert(0, first);
+        if (i >= 0) {
+          final apiItem = remote.removeAt(i);
+          if (apiItem.hazardType == 'بلاغ سلامة' &&
+              selected.hazardType != 'بلاغ سلامة') {
+            apiItem.hazardType = selected.hazardType;
+          }
+          if (apiItem.reportDate == '—' && selected.reportDate != '—') {
+            apiItem.reportDate = selected.reportDate;
+          }
+          remote.insert(0, apiItem);
+        } else {
+          remote.insert(0, selected);
+        }
       }
       _reportsArchive
         ..clear()
@@ -269,7 +356,12 @@ class _SupervisorIncidentReportMainScreenState
         _effectiveSupervisorId,
       );
       if (!mounted) return;
-      setState(() => report.status = 'approved');
+      setState(() {
+        report.status = 'approved';
+        if (report.closingDate == '—' || report.closingDate == '-') {
+          report.closingDate = _todayIsoDate();
+        }
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(t(
@@ -585,6 +677,11 @@ class _CreateIncidentReportScreenState
                             fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
                     Text(
+                        '${t('تاريخ البلاغ:', 'Report Date:')} ${widget.reportData.reportDate}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
+                    const SizedBox(height: 4),
+                    Text(
                         '${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}',
                         style: const TextStyle(
                             fontSize: 13, color: Color(0xFF4A5D52))),
@@ -814,42 +911,115 @@ class PreviewIncidentReportScreen extends StatefulWidget {
 
 class _PreviewIncidentReportScreenState
     extends State<PreviewIncidentReportScreen> {
+  static const Color _primaryGreen = Color(0xFF1A5D3A);
+  static const Color _bgSoft = Color(0xFFF4F7F5);
+  static const Color _surfaceCard = Color(0xFFF9FBFA);
+  static const Color _borderSoft = Color(0xFFE1EAE4);
+  static const Color _textDark = Color(0xFF1A2E22);
+  static const Color _textMuted = Color(0xFF5D6F65);
+
   bool _isExporting = false;
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
+
+  String _todayIsoDate() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  String _formatReportId(String raw) {
+    final clean = raw.trim();
+    if (clean.isEmpty) return '-';
+    return clean.startsWith('#') ? clean : '#$clean';
+  }
+
+  String _resolveClosingDate(
+      IncidentReportData data, {
+        required bool isApproved,
+      }) {
+    final clean = IncidentReportData._formatDateOnly(data.closingDate);
+    if (clean != '—') return clean;
+    if (isApproved) return _todayIsoDate();
+    final reportDate = IncidentReportData._formatDateOnly(data.reportDate);
+    return reportDate == '—' ? '-' : reportDate;
+  }
 
   Future<void> _approveAndExportPdf() async {
     if (!isSupervisor || _isExporting) return;
     setState(() => _isExporting = true);
 
-    try {
-      widget.onApproved();
+    final data = widget.reportData;
+    final wasApproved = data.status == 'approved';
 
-      final data = widget.reportData;
+    if (!wasApproved) {
+      try {
+        widget.onApproved();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                t(
+                  'تعذر مزامنة الاعتماد، وسيتم فتح التقرير للمعاينة: $e',
+                  'Sync failed, opening report preview: $e',
+                ),
+              ),
+              backgroundColor: const Color(0xFFB45309),
+            ),
+          );
+        }
+      }
+    }
+
+    try {
+      final isNowApproved = wasApproved || data.status == 'approved';
+      final closingDate = _resolveClosingDate(data, isApproved: isNowApproved);
+      final reportDate = IncidentReportData._formatDateOnly(data.reportDate);
+      final effectiveDate = closingDate != '-'
+          ? closingDate
+          : (reportDate == '—' ? _todayIsoDate() : reportDate);
+      final statusLabel = isNowApproved ? 'معتمد' : 'مسودة';
+      final hazardLabel =
+      data.hazardType.trim().isEmpty ? 'بلاغ سلامة' : data.hazardType.trim();
+
       final summary = <String, dynamic>{
-        'رقم البلاغ': data.id,
-        'نوع الخطر': data.hazardType,
-        'الموقع': data.location,
-        'تاريخ الإغلاق': data.closingDate,
-        'المشرف المعتمد': data.approvingSupervisor,
+        'رقم البلاغ': _formatReportId(data.id),
+        'نوع الخطر': hazardLabel,
+        'الموقع': data.location.trim().isEmpty ? '-' : data.location,
+        'تاريخ البلاغ': reportDate == '—' ? effectiveDate : reportDate,
+        'تاريخ الإغلاق': closingDate,
+        'المشرف المعتمد': data.approvingSupervisor.trim().isEmpty
+            ? '-'
+            : data.approvingSupervisor,
       };
 
       final incidents = [
         {
-          'status': data.status == 'approved' ? 'معتمد' : 'مسودة',
-          'category': data.hazardType,
+          'status': statusLabel,
+          'category': hazardLabel,
           'location': data.location,
-          'date': data.closingDate,
+          'date': effectiveDate,
         },
       ];
 
       await IncidentReportPdfService.exportReport(
         title: t(
-          'تقرير حادث رسمي - نظام USHRS',
-          'Official Incident Report - USHRS',
+          'تقرير حادث رسمي - نظام السلامة الجامعية',
+          'Official Incident Report',
         ),
         summary: summary,
         incidents: incidents,
+        rootCause: data.rootCause,
+        actionsTaken: data.summaryActions,
+        impactAssessment: data.impactAssessment,
+        preventiveRecommendations: data.preventiveRecommendations,
+        consumedParts: data.consumedPartsList,
+        maintenanceNotes: data.maintenanceReasonNotes,
+        fileName:
+        'incident_report_${data.backendId.isEmpty ? "draft" : data.backendId}.pdf',
       );
     } catch (e) {
       if (!mounted) return;
@@ -870,64 +1040,75 @@ class _PreviewIncidentReportScreenState
 
   void _showExportOptionsModal(BuildContext context) {
     if (!isSupervisor) return;
+    final isApproved = widget.reportData.status == 'approved';
+
     showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Directionality(
         textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1DBD5),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
               Text(
-                t('تصدير التقرير الرسمي', 'Export Official Report'),
+                isApproved
+                    ? t('تصدير التقرير المعتمد', 'Export Approved Report')
+                    : t('اعتماد وتصدير التقرير', 'Approve & Export Report'),
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
+                  color: _textDark,
                 ),
               ),
-              const SizedBox(height: 20),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.picture_as_pdf_rounded,
-                    color: Color(0xFFDC2626),
-                  ),
+              const SizedBox(height: 6),
+              Text(
+                t(
+                  'اختر طريقة إخراج النسخة الرسمية للتقرير',
+                  'Choose how to generate the official report',
                 ),
-                title: Text(
-                  t('تصدير كـ ملف PDF رقمي', 'Export as PDF File'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(fontSize: 13, color: _textMuted),
+              ),
+              const SizedBox(height: 16),
+              _exportTile(
+                icon: Icons.picture_as_pdf_rounded,
+                iconBg: const Color(0xFFFEE2E2),
+                iconColor: const Color(0xFFDC2626),
+                title: t('حفظ كملف مستند رقمي', 'Save as Digital Document'),
+                subtitle: t(
+                  'معاينة ومشاركة النسخة المعتمدة',
+                  'Preview and share approved copy',
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
                   _approveAndExportPdf();
                 },
               ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFE0E7FF),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.print_rounded,
-                    color: Color(0xFF4338CA),
-                  ),
-                ),
-                title: Text(
-                  t('طباعة ورقية مباشرة', 'Direct Print'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+              const SizedBox(height: 10),
+              _exportTile(
+                icon: Icons.print_rounded,
+                iconBg: const Color(0xFFE3ECE6),
+                iconColor: _primaryGreen,
+                title: t('طباعة مباشرة', 'Direct Print'),
+                subtitle: t(
+                  'إرسال التقرير إلى الطابعة المتاحة',
+                  'Send report to available printer',
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
@@ -941,173 +1122,457 @@ class _PreviewIncidentReportScreenState
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final reportData = widget.reportData;
-
-    return Scaffold(
-      backgroundColor: const Color(0xFFF4F7F5),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A5D3A),
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
-          onPressed: () =>
-          Navigator.canPop(context) ? Navigator.pop(context) : null,
+  Widget _exportTile({
+    required IconData icon,
+    required Color iconBg,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _borderSoft),
         ),
-        title: Text(
-          t('معاينة التقرير', 'Preview Report'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: Column(
+        child: Row(
           children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: iconBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 22),
+            ),
+            const SizedBox(width: 12),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE5ECE8)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14.5,
+                      color: _textDark,
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Center(
-                        child: Text(
-                          t(
-                            'تقرير حادث رسمي - نظام USHRS',
-                            'Official Incident Report - USHRS',
-                          ),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF1A2E22),
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 24),
-                      _docRow(
-                        t('رقم البلاغ:', 'Report ID:'),
-                        reportData.id,
-                        isBold: true,
-                      ),
-                      const SizedBox(height: 6),
-                      _docRow(
-                        t('نوع الخطر:', 'Hazard Type:'),
-                        reportData.hazardType,
-                      ),
-                      const SizedBox(height: 6),
-                      _docRow(
-                        t('الموقع:', 'Location:'),
-                        reportData.location,
-                      ),
-                      const SizedBox(height: 6),
-                      _docRow(
-                        t('تاريخ الإغلاق:', 'Closing Date:'),
-                        reportData.closingDate,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        t('السبب الجذري', 'Root Cause'),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      Text(
-                        reportData.rootCause.isEmpty ? '—' : reportData.rootCause,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        t(
-                          'القطع والمواد المستهلكة الموثقة',
-                          'Documented Consumed Materials',
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                      if (reportData.consumedPartsList.isEmpty)
-                        Text(t('لا توجد قطع مسجلة', 'No parts recorded'))
-                      else
-                        ...reportData.consumedPartsList.map((p) => Text('• $p')),
-                    ],
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: _textMuted),
                   ),
-                ),
+                ],
               ),
             ),
-            if (isSupervisor)
-              Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: SizedBox(
-                  height: 52,
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _isExporting
-                        ? null
-                        : () => _showExportOptionsModal(context),
-                    icon: _isExporting
-                        ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                        : const Icon(Icons.picture_as_pdf_outlined, size: 22),
-                    label: Text(
-                      _isExporting
-                          ? t('جاري التصدير...', 'Exporting...')
-                          : t('اعتماد وتصدير PDF', 'Approve & Export PDF'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1A5D3A),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            const Icon(Icons.chevron_left_rounded, color: _textMuted),
           ],
         ),
       ),
     );
   }
 
-  Widget _docRow(String label, String val, {bool isBold = false}) {
-    return Row(
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-        ),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            val,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-              color: const Color(0xFF1A2E22),
+  @override
+  Widget build(BuildContext context) {
+    final reportData = widget.reportData;
+    final isApproved = reportData.status == 'approved';
+    final closingDate = _resolveClosingDate(reportData, isApproved: isApproved);
+    final reportDate = IncidentReportData._formatDateOnly(reportData.reportDate);
+    final hazardLabel = reportData.hazardType.trim().isEmpty
+        ? 'بلاغ سلامة'
+        : reportData.hazardType.trim();
+
+    return Directionality(
+      textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: _bgSoft,
+        appBar: AppBar(
+          backgroundColor: _primaryGreen,
+          elevation: 0,
+          centerTitle: true,
+          leading: IconButton(
+            icon: const Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+            onPressed: () =>
+            Navigator.canPop(context) ? Navigator.pop(context) : null,
+          ),
+          title: Text(
+            t('معاينة التقرير', 'Preview Report'),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ),
-      ],
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: _borderSoft),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    t(
+                                      'تقرير حادث رسمي',
+                                      'Official Incident Report',
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold,
+                                      color: _textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    t(
+                                      'نظام السلامة الجامعية',
+                                      'Campus Safety System',
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: _textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isApproved
+                                    ? const Color(0xFFDCFCE7)
+                                    : const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                isApproved
+                                    ? t('معتمد', 'Approved')
+                                    : t('مسودة', 'Draft'),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: isApproved
+                                      ? const Color(0xFF15803D)
+                                      : const Color(0xFFB45309),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 16),
+                          child: Divider(height: 1, color: _borderSoft),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: _surfaceCard,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: _borderSoft),
+                          ),
+                          child: Column(
+                            children: [
+                              _metaRow(
+                                label: t('رقم البلاغ', 'Report ID'),
+                                value: _formatReportId(reportData.id),
+                                isLtrCode: true,
+                                isBold: true,
+                              ),
+                              _metaRow(
+                                label: t('نوع الخطر', 'Hazard Type'),
+                                value: hazardLabel,
+                              ),
+                              _metaRow(
+                                label: t('الموقع', 'Location'),
+                                value: reportData.location.isEmpty
+                                    ? '-'
+                                    : reportData.location,
+                              ),
+                              _metaRow(
+                                label: t('تاريخ البلاغ', 'Report Date'),
+                                value: reportDate == '—' ? '-' : reportDate,
+                              ),
+                              _metaRow(
+                                label: t('تاريخ الإغلاق', 'Closing Date'),
+                                value: closingDate,
+                              ),
+                              _metaRow(
+                                label: t('المشرف المعتمد', 'Supervisor'),
+                                value: reportData.approvingSupervisor.isEmpty
+                                    ? '-'
+                                    : reportData.approvingSupervisor,
+                                isLast: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _sectionCard(
+                          title: t('السبب الجذري', 'Root Cause'),
+                          body: reportData.rootCause.trim().isEmpty
+                              ? t('غير محدد', 'Not specified')
+                              : reportData.rootCause.trim(),
+                        ),
+                        if (reportData.summaryActions.trim().isNotEmpty)
+                          _sectionCard(
+                            title: t(
+                              'ملخص الإجراءات المتخذة',
+                              'Actions Taken',
+                            ),
+                            body: reportData.summaryActions.trim(),
+                          ),
+                        if (reportData.impactAssessment.trim().isNotEmpty)
+                          _sectionCard(
+                            title: t(
+                              'تقييم الأثر والضرر',
+                              'Impact Assessment',
+                            ),
+                            body: reportData.impactAssessment.trim(),
+                          ),
+                        if (reportData.preventiveRecommendations
+                            .trim()
+                            .isNotEmpty)
+                          _sectionCard(
+                            title: t(
+                              'التوصيات الوقائية',
+                              'Preventive Recommendations',
+                            ),
+                            body: reportData.preventiveRecommendations.trim(),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: _surfaceCard,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: _borderSoft),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                t(
+                                  'القطع والمواد المستهلكة الموثقة',
+                                  'Documented Consumed Materials',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _primaryGreen,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              if (reportData.consumedPartsList.isEmpty)
+                                Text(
+                                  t('لا توجد قطع مسجلة', 'No parts recorded'),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: _textMuted,
+                                  ),
+                                )
+                              else
+                                ...reportData.consumedPartsList.map(
+                                      (part) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Text(
+                                      '- $part',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        color: _textDark,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              if (reportData.maintenanceReasonNotes
+                                  .trim()
+                                  .isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  '${t('ملاحظات الصيانة:', 'Maintenance notes:')} ${reportData.maintenanceReasonNotes.trim()}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: _textMuted,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (isSupervisor)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(top: BorderSide(color: _borderSoft)),
+                  ),
+                  child: SizedBox(
+                    height: 52,
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _isExporting
+                          ? null
+                          : () => _showExportOptionsModal(context),
+                      icon: _isExporting
+                          ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                          : const Icon(Icons.verified_outlined, size: 22),
+                      label: Text(
+                        _isExporting
+                            ? t('جاري التصدير...', 'Exporting...')
+                            : isApproved
+                            ? t('تصدير التقرير', 'Export Report')
+                            : t(
+                          'اعتماد وتصدير التقرير',
+                          'Approve & Export',
+                        ),
+                        style: const TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryGreen,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _metaRow({
+    required String label,
+    required String value,
+    bool isLtrCode = false,
+    bool isBold = false,
+    bool isLast = false,
+  }) {
+    return Container(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      decoration: BoxDecoration(
+        border: isLast
+            ? null
+            : const Border(bottom: BorderSide(color: _borderSoft, width: 0.7)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 108,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 12.5, color: _textMuted),
+            ),
+          ),
+          Expanded(
+            child: Directionality(
+              textDirection:
+              isLtrCode ? TextDirection.ltr : TextDirection.rtl,
+              child: Text(
+                value,
+                textAlign: isLtrCode ? TextAlign.left : TextAlign.right,
+                softWrap: true,
+                style: TextStyle(
+                  fontSize: isLtrCode ? 11.5 : 13,
+                  fontFamily: isLtrCode ? 'monospace' : null,
+                  fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+                  color: _textDark,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionCard({required String title, required String body}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.bold,
+              color: _primaryGreen,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.5,
+              color: _textDark,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

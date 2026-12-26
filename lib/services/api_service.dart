@@ -39,15 +39,24 @@ class ApiService {
     }
   }
 
-  static Json _report(Json r) => {
-    ...r,
-    'location': r['location'] ??
-        {
-          for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
-            f: r[f],
-        },
-    'category': r['category'] ?? {'CategoryName': r['CategoryName']},
-  };
+  static Json _report(Json r) {
+    final categoryName = (r['category'] is Map
+        ? (r['category'] as Map)['CategoryName']
+        : null) ??
+        r['CategoryName'] ??
+        r['categoryName'];
+
+    return {
+      ...r,
+      if (categoryName != null) 'CategoryName': categoryName,
+      'location': r['location'] ??
+          {
+            for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
+              f: r[f],
+          },
+      'category': r['category'] ?? {'CategoryName': categoryName},
+    };
+  }
 
   static Future<List<Json>> getReports({
     String? studentId,
@@ -434,15 +443,20 @@ class ApiService {
           final list = detail['incidentReports'] as List;
           final task = (detail['tasks'] as List).firstOrNull;
           final incident = list.firstOrNull;
+          final categoryName = r['CategoryName'] ??
+              (r['category'] is Map ? (r['category'] as Map)['CategoryName'] : null);
+          final approvedAt = incident?['ApprovedAt'];
           return <String, dynamic>{
             ...r,
+            if (categoryName != null) 'CategoryName': categoryName,
             'status': incident?['ReportStatus'] ?? 'Draft',
             'rootCause': incident?['RootCause'],
             'summaryActions': incident?['ActionsTaken'],
             'impactAssessment': incident?['ImpactAssessment'],
             'preventiveRecommendations': incident?['PreventiveRecommendations'],
             'reportDate': r['SubmissionDate'],
-            'closingDate': incident?['ApprovedAt'] ?? '—',
+            'closingDate': approvedAt ?? '—',
+            'ApprovedAt': approvedAt,
             'maintenanceNotes': task?['MaintenanceNotes'] ?? '',
             'assignedWorker': task?['EmployeeID'],
             'consumedParts': [
@@ -506,11 +520,13 @@ class ApiService {
     required String reportId,
     required String supervisorId,
   }) async {
+    final effectiveSupervisorId =
+    supervisorId.trim().isNotEmpty ? supervisorId.trim() : api.user!.id;
     if (api.legacy) {
       return api.request(
         'PATCH',
         '/operations/incidents/${_clean(reportId)}/approve',
-        body: {'supervisorId': api.user!.id},
+        body: {'supervisorId': effectiveSupervisorId},
       );
     }
     final owner = api.user;

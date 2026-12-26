@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -9,6 +10,34 @@ class IncidentReportPdfService {
   static const PdfColor _borderColor = PdfColor.fromInt(0xFFD3E0D7);
   static const PdfColor _textDark = PdfColor.fromInt(0xFF1A2E22);
   static const PdfColor _textMuted = PdfColor.fromInt(0xFF5A6B61);
+
+  static Future<pw.Font> _loadArabicFont() async {
+    final fontData =
+    await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf');
+    debugPrint('Arabic font bytes: ${fontData.lengthInBytes}');
+    if (fontData.lengthInBytes == 0) {
+      throw StateError('NotoNaskhArabic-Regular.ttf is empty');
+    }
+    return pw.Font.ttf(fontData);
+  }
+
+  static String _sanitizeText(Object? value) {
+    final raw = (value ?? '').toString().trim();
+    if (raw.isEmpty) return '-';
+    return raw
+        .replaceAll('\u2014', '-') // —
+        .replaceAll('\u2013', '-') // –
+        .replaceAll('\u2022', '-') // •
+        .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u0000-\u001f]'), '');
+  }
+
+  static bool _isCodeOrId(String key, String value) {
+    final k = key.toLowerCase();
+    if (k.contains('رقم') || k.contains('id') || k.contains('code')) {
+      return true;
+    }
+    return RegExp(r'^[#A-Za-z0-9\-_]+$').hasMatch(value.trim());
+  }
 
   static Future<void> exportReport({
     required String title,
@@ -22,8 +51,10 @@ class IncidentReportPdfService {
     String maintenanceNotes = '',
     String fileName = 'safe_campus_report.pdf',
   }) async {
-    final fontData = await rootBundle.load('assets/fonts/Cairo-Regular.ttf');
-    final arabicFont = pw.Font.ttf(fontData);
+    final arabicFont = await _loadArabicFont();
+    final latinFallback = pw.Font.helvetica();
+    final monoFallback = pw.Font.courier();
+    final fallbacks = <pw.Font>[latinFallback, monoFallback];
 
     final doc = pw.Document(
       theme: pw.ThemeData.withFont(
@@ -31,18 +62,21 @@ class IncidentReportPdfService {
         bold: arabicFont,
         italic: arabicFont,
         boldItalic: arabicFont,
+        fontFallback: fallbacks,
       ),
     );
 
     final baseStyle = pw.TextStyle(
       font: arabicFont,
-      fontSize: 10.5,
+      fontFallback: fallbacks,
+      fontSize: 10,
       color: _textDark,
     );
 
     final boldStyle = pw.TextStyle(
       font: arabicFont,
-      fontSize: 11,
+      fontFallback: fallbacks,
+      fontSize: 10.5,
       fontWeight: pw.FontWeight.bold,
       color: _textDark,
     );
@@ -62,21 +96,26 @@ class IncidentReportPdfService {
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text(
-                title,
-                textDirection: pw.TextDirection.rtl,
-                style: pw.TextStyle(
-                  font: arabicFont,
-                  fontSize: 15,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
+              pw.Expanded(
+                child: pw.Text(
+                  _sanitizeText(title),
+                  textDirection: pw.TextDirection.rtl,
+                  style: pw.TextStyle(
+                    font: arabicFont,
+                    fontFallback: fallbacks,
+                    fontSize: 14,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.white,
+                  ),
                 ),
               ),
+              pw.SizedBox(width: 12),
               pw.Text(
                 'Safe Campus',
                 textDirection: pw.TextDirection.ltr,
                 style: pw.TextStyle(
-                  font: arabicFont,
+                  font: latinFallback,
+                  fontFallback: fallbacks,
                   fontSize: 10,
                   color: PdfColors.white,
                 ),
@@ -92,63 +131,32 @@ class IncidentReportPdfService {
             textDirection: pw.TextDirection.rtl,
             style: pw.TextStyle(
               font: arabicFont,
+              fontFallback: fallbacks,
               fontSize: 9,
               color: _textMuted,
             ),
           ),
         ),
         build: (context) {
-          final widgets = <pw.Widget>[
-            // بطاقات الملخص
-            if (summary.isNotEmpty)
-              pw.Container(
-                width: double.infinity,
-                padding: const pw.EdgeInsets.all(12),
-                decoration: pw.BoxDecoration(
-                  color: _softBg,
-                  borderRadius: pw.BorderRadius.circular(8),
-                  border: pw.Border.all(color: _borderColor),
-                ),
-                child: pw.Wrap(
-                  direction: pw.Axis.horizontal,
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: summary.entries.map((e) {
-                    final key = e.key.toString();
-                    final val = (e.value ?? '—').toString();
-                    return pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: pw.BoxDecoration(
-                        color: PdfColors.white,
-                        borderRadius: pw.BorderRadius.circular(6),
-                        border: pw.Border.all(color: _borderColor),
-                      ),
-                      child: pw.RichText(
-                        textDirection: pw.TextDirection.rtl,
-                        text: pw.TextSpan(
-                          children: [
-                            pw.TextSpan(text: '$key: ', style: boldStyle),
-                            pw.TextSpan(text: val, style: baseStyle),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
+          return <pw.Widget>[
+            if (summary.isNotEmpty) ...[
+              _buildSummaryTable(
+                summary,
+                baseStyle,
+                boldStyle,
+                arabicFont,
+                monoFallback,
+                fallbacks,
               ),
-
-            pw.SizedBox(height: 14),
-
-            // جدول البلاغات / الحالة
+              pw.SizedBox(height: 14),
+            ],
             if (incidents.isNotEmpty) ...[
               pw.Text(
                 'ملخص البلاغ والحالة',
                 textDirection: pw.TextDirection.rtl,
                 style: pw.TextStyle(
                   font: arabicFont,
+                  fontFallback: fallbacks,
                   fontSize: 12.5,
                   fontWeight: pw.FontWeight.bold,
                   color: _brandGreen,
@@ -156,10 +164,17 @@ class IncidentReportPdfService {
               ),
               pw.SizedBox(height: 6),
               pw.TableHelper.fromTextArray(
-                headers: const ['الحالة', 'النوع', 'الموقع', 'التاريخ'],
+                headers: const ['التاريخ', 'الموقع', 'النوع', 'الحالة'],
+                columnWidths: const {
+                  0: pw.FlexColumnWidth(1.4),
+                  1: pw.FlexColumnWidth(2.2),
+                  2: pw.FlexColumnWidth(1.5),
+                  3: pw.FlexColumnWidth(1.2),
+                },
                 headerStyle: pw.TextStyle(
                   font: arabicFont,
-                  fontSize: 10.5,
+                  fontFallback: fallbacks,
+                  fontSize: 10,
                   fontWeight: pw.FontWeight.bold,
                   color: PdfColors.white,
                 ),
@@ -175,38 +190,41 @@ class IncidentReportPdfService {
                 data: incidents
                     .map(
                       (item) => [
-                    (item['status'] ?? '').toString(),
-                    (item['category'] ?? '').toString(),
-                    (item['location'] ?? '').toString(),
-                    (item['date'] ?? '').toString(),
+                    _sanitizeText(item['date']),
+                    _sanitizeText(item['location']),
+                    _sanitizeText(item['category']),
+                    _sanitizeText(item['status']),
                   ],
                 )
                     .toList(),
               ),
               pw.SizedBox(height: 14),
             ],
-
-            // التفاصيل الفنية للتقرير
-            ..._buildSection('السبب الجذري للحادث', rootCause, arabicFont),
+            ..._buildSection(
+              'السبب الجذري للحادث',
+              rootCause,
+              arabicFont,
+              fallbacks,
+            ),
             ..._buildSection(
               'ملخص الإجراءات المتخذة',
               actionsTaken,
               arabicFont,
+              fallbacks,
             ),
             ..._buildSection(
               'تقييم الأثر والضرر',
               impactAssessment,
               arabicFont,
+              fallbacks,
             ),
             ..._buildSection(
               'التوصيات الوقائية',
               preventiveRecommendations,
               arabicFont,
+              fallbacks,
             ),
-
-            // القطع المستهلكة وملاحظات الصيانة
-            if (consumedParts.isNotEmpty || maintenanceNotes.trim().isNotEmpty) ...[
-              pw.SizedBox(height: 4),
+            if (consumedParts.isNotEmpty || maintenanceNotes.trim().isNotEmpty)
               pw.Container(
                 width: double.infinity,
                 padding: const pw.EdgeInsets.all(12),
@@ -223,6 +241,7 @@ class IncidentReportPdfService {
                       textDirection: pw.TextDirection.rtl,
                       style: pw.TextStyle(
                         font: arabicFont,
+                        fontFallback: fallbacks,
                         fontSize: 12,
                         fontWeight: pw.FontWeight.bold,
                         color: _brandGreen,
@@ -240,7 +259,7 @@ class IncidentReportPdfService {
                             (part) => pw.Padding(
                           padding: const pw.EdgeInsets.only(bottom: 3),
                           child: pw.Text(
-                            '• $part',
+                            '- ${_sanitizeText(part)}',
                             textDirection: pw.TextDirection.rtl,
                             style: baseStyle,
                           ),
@@ -249,10 +268,11 @@ class IncidentReportPdfService {
                     if (maintenanceNotes.trim().isNotEmpty) ...[
                       pw.SizedBox(height: 6),
                       pw.Text(
-                        'ملاحظات الصيانة: ${maintenanceNotes.trim()}',
+                        'ملاحظات الصيانة: ${_sanitizeText(maintenanceNotes)}',
                         textDirection: pw.TextDirection.rtl,
                         style: pw.TextStyle(
                           font: arabicFont,
+                          fontFallback: fallbacks,
                           fontSize: 9.8,
                           color: _textMuted,
                         ),
@@ -261,10 +281,7 @@ class IncidentReportPdfService {
                   ],
                 ),
               ),
-            ],
           ];
-
-          return widgets;
         },
       ),
     );
@@ -275,10 +292,119 @@ class IncidentReportPdfService {
     );
   }
 
+  static pw.Widget _buildSummaryTable(
+      Map<String, dynamic> summary,
+      pw.TextStyle baseStyle,
+      pw.TextStyle boldStyle,
+      pw.Font arabicFont,
+      pw.Font monoFallback,
+      List<pw.Font> fallbacks,
+      ) {
+    final entries = summary.entries.toList();
+    final rows = <pw.TableRow>[];
+
+    for (var i = 0; i < entries.length; i += 2) {
+      final first = entries[i];
+      final second = (i + 1 < entries.length) ? entries[i + 1] : null;
+      rows.add(
+        pw.TableRow(
+          children: [
+            _summaryCell(
+              first.key.toString(),
+              first.value,
+              baseStyle,
+              boldStyle,
+              arabicFont,
+              monoFallback,
+              fallbacks,
+            ),
+            if (second != null)
+              _summaryCell(
+                second.key.toString(),
+                second.value,
+                baseStyle,
+                boldStyle,
+                arabicFont,
+                monoFallback,
+                fallbacks,
+              )
+            else
+              pw.SizedBox(),
+          ],
+        ),
+      );
+    }
+
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.all(8),
+      decoration: pw.BoxDecoration(
+        color: _softBg,
+        borderRadius: pw.BorderRadius.circular(8),
+        border: pw.Border.all(color: _borderColor),
+      ),
+      child: pw.Table(
+        columnWidths: const {
+          0: pw.FlexColumnWidth(1),
+          1: pw.FlexColumnWidth(1),
+        },
+        children: rows,
+      ),
+    );
+  }
+
+  static pw.Widget _summaryCell(
+      String key,
+      dynamic value,
+      pw.TextStyle baseStyle,
+      pw.TextStyle boldStyle,
+      pw.Font arabicFont,
+      pw.Font monoFallback,
+      List<pw.Font> fallbacks,
+      ) {
+    final cleanVal = _sanitizeText(value);
+    final isCode = _isCodeOrId(key, cleanVal);
+
+    return pw.Container(
+      margin: const pw.EdgeInsets.all(4),
+      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: pw.BoxDecoration(
+        color: PdfColors.white,
+        borderRadius: pw.BorderRadius.circular(6),
+        border: pw.Border.all(color: _borderColor),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            _sanitizeText(key),
+            textDirection: pw.TextDirection.rtl,
+            style: boldStyle,
+          ),
+          pw.SizedBox(height: 2),
+          pw.Text(
+            cleanVal,
+            textDirection: isCode ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+            softWrap: true,
+            style: isCode
+                ? pw.TextStyle(
+              font: monoFallback,
+              fontFallback: fallbacks,
+              fontSize: 8.5,
+              color: _textDark,
+            )
+                : baseStyle,
+          ),
+        ],
+      ),
+    );
+  }
+
   static List<pw.Widget> _buildSection(
       String label,
       String value,
       pw.Font arabicFont,
+      List<pw.Font> fallbacks,
       ) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return const [];
@@ -300,6 +426,7 @@ class IncidentReportPdfService {
               textDirection: pw.TextDirection.rtl,
               style: pw.TextStyle(
                 font: arabicFont,
+                fontFallback: fallbacks,
                 fontSize: 11.5,
                 fontWeight: pw.FontWeight.bold,
                 color: _brandGreen,
@@ -307,11 +434,12 @@ class IncidentReportPdfService {
             ),
             pw.SizedBox(height: 4),
             pw.Text(
-              trimmed,
+              _sanitizeText(trimmed),
               textDirection: pw.TextDirection.rtl,
               style: pw.TextStyle(
                 font: arabicFont,
-                fontSize: 10.2,
+                fontFallback: fallbacks,
+                fontSize: 10,
                 color: _textDark,
               ),
             ),
