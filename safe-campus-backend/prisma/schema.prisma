@@ -95,6 +95,10 @@ model HAZARD_REPORT {
   ProblemDescription String
   RiskLevel          String
   IsEmergency        Boolean                    @default(false)
+  AudioURL           String?
+  Transcript         String?
+  AiConfidence       Float?
+  TriageSource       String                     @default("MANUAL")
   Latitude           Decimal                    @db.Decimal(10, 6)
   Longitude          Decimal                    @db.Decimal(10, 6)
   CurrentStatus      String                     @default("Pending")
