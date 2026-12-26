@@ -11,9 +11,9 @@ const { authorizeRoles } = require('../middleware/roleMiddleware');
 // ==========================================
 
 const transactionOptions = {
-    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    maxWait: 5000,
-    timeout: 10000,
+  isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+  maxWait: 10000,
+  timeout: 15000,
 };
 
 function routeError(status, message) {
@@ -676,6 +676,13 @@ router.patch(
             // Completion must be explicit. A draft update cannot close the task.
             const finalStatus = taskStatus || 'In Progress';
             const photos = [...new Set(photoUrls || [])];
+
+            if (finalStatus === 'Completed' && photos.length === 0) {
+              throw routeError(
+                400,
+                'An after-repair photo is required before completing the task',
+              );
+            }
 
             const updatedTask = await prisma.$transaction(
                 async (tx) => {

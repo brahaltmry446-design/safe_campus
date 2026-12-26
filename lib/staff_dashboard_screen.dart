@@ -4,6 +4,9 @@ import 'services/session.dart';
 import 'maintenance_parts_screen.dart';
 import 'services/api_service.dart';
 
+import 'dart:io';
+import 'package:image_picker/image_picker.dart';
+
 class StaffReport {
   final String id;
   final String? reportCode;
@@ -899,6 +902,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
   late bool _noPartsConsumed;
 
   bool _isSubmitting = false;
+  File? _afterRepairImage;
 
   bool get _isCompletedOrSubmitted =>
       widget.report.isLockedAfterCompletion ||
@@ -1103,104 +1107,154 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     );
   }
 
-  Future<void> _saveReportChanges() async {
-    if (_isSubmitting || _isCompletedOrSubmitted || !_isAccepted) return;
+  Future<void> _pickAfterRepairImage() async {
+  final pickedFile = await ImagePicker().pickImage(
+    source: ImageSource.camera,
+    imageQuality: 85,
+  );
 
-    final taskId = widget.report.backendTaskId;
-    if (taskId == null || taskId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t('معرّف المهمة غير موجود', 'Missing task ID'))),
-      );
-      return;
-    }
+  if (pickedFile == null || !mounted) return;
 
-    // اختيار "تم الإصلاح" لا يقفل المهمة. الحفظ فقط يغير حالتها في السيرفر.
-    final isCompleting = _selectedWorkStatus == 'completed';
-    if (isCompleting && !_noPartsConsumed && _consumedParts.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'أضف القطع المستخدمة أو اختر أنه لم يتم استهلاك أي قطع.',
-              'Add the used parts or confirm that no parts were consumed.',
-            ),
+  setState(() {
+    _afterRepairImage = File(pickedFile.path);
+  });
+}
+
+  
+Future<void> _saveReportChanges() async {
+  if (_isSubmitting || _isCompletedOrSubmitted || !_isAccepted) return;
+
+  final taskId = widget.report.backendTaskId;
+  if (taskId == null || taskId.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(t('معرّف المهمة غير موجود', 'Missing task ID'))),
+    );
+    return;
+  }
+
+  final isCompleting = _selectedWorkStatus == 'completed';
+
+  if (isCompleting && _afterRepairImage == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t(
+            'التقط صورة بعد الإصلاح قبل إكمال المهمة.',
+            'Capture an after-repair photo before completing the task.',
           ),
-          backgroundColor: const Color(0xFFDC2626),
         ),
-      );
-      return;
-    }
+        backgroundColor: const Color(0xFFDC2626),
+      ),
+    );
+    return;
+  }
 
-    final partsPayload = <Map<String, dynamic>>[
-      if (!_noPartsConsumed)
-        for (final p in _consumedParts)
-          {'partName': p.name.trim(), 'quantity': p.quantity},
-    ];
-    final noteText = _noteController.text.trim();
-    final backendTaskStatus = isCompleting ? 'Completed' : 'In Progress';
-
-    setState(() => _isSubmitting = true);
-    try {
-      await ApiService.completeMaintenanceTask(
-        taskId: taskId,
-        status: backendTaskStatus,
-        maintenanceNotes: noteText,
-        noPartsConsumed: _noPartsConsumed,
-        consumedParts: partsPayload,
-        // لا نرسل رابط صورة تجريبية إلى قاعدة البيانات.
-        photoUrls: const <String>[],
-      );
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t('تعذر حفظ التحديث على الخادم: $e', 'Failed to save changes: $e'),
+  if (isCompleting && !_noPartsConsumed && _consumedParts.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          t(
+            'أضف القطع المستخدمة أو اختر أنه لم يتم استهلاك أي قطع.',
+            'Add the used parts or confirm that no parts were consumed.',
           ),
-          backgroundColor: const Color(0xFFDC2626),
         ),
-      );
-      return;
+        backgroundColor: const Color(0xFFDC2626),
+      ),
+    );
+    return;
+  }
+
+  final partsPayload = <Map<String, dynamic>>[
+    if (!_noPartsConsumed)
+      for (final p in _consumedParts)
+        {'partName': p.name.trim(), 'quantity': p.quantity},
+  ];
+
+  final noteText = _noteController.text.trim();
+  final backendTaskStatus = isCompleting ? 'Completed' : 'In Progress';
+
+  String? afterRepairPhotoUrl;
+
+  setState(() => _isSubmitting = true);
+
+  try {
+    if (isCompleting) {
+      afterRepairPhotoUrl =
+          await ApiService.uploadImage(_afterRepairImage!);
     }
 
+    await ApiService.completeMaintenanceTask(
+      taskId: taskId,
+      status: backendTaskStatus,
+      maintenanceNotes: noteText,
+      noPartsConsumed: _noPartsConsumed,
+      consumedParts: partsPayload,
+      photoUrls: afterRepairPhotoUrl == null
+          ? const <String>[]
+          : <String>[afterRepairPhotoUrl],
+    );
+  } catch (e) {
     if (!mounted) return;
-    final nextUiStatus = isCompleting ? 'awaiting_inspection' : 'in_progress';
-    setState(() {
-      _isSubmitting = false;
-      _currentStatus = nextUiStatus;
-      widget.report.status = nextUiStatus;
-      widget.report.rawTaskStatus = backendTaskStatus;
-      widget.report.maintenanceNote = noteText;
-      widget.report.noPartsConsumed = _noPartsConsumed;
-      widget.report.consumedParts = _noPartsConsumed
-          ? []
-          : _consumedParts
-                .map(
-                  (p) => ConsumedPartItem(name: p.name, quantity: p.quantity),
-                )
-                .toList();
-    });
-    widget.onReportUpdated();
+
+    setState(() => _isSubmitting = false);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          isCompleting
-              ? t(
-                  'تم إرسال الإصلاح وتوثيق القطع. المهمة بانتظار اعتماد المشرف.',
-                  'Repair submitted! Task is awaiting supervisor verification.',
-                )
-              : t(
-                  'تم حفظ تقدم العمل والقطع بنجاح.',
-                  'Work progress and parts saved successfully.',
-                ),
+          t('تعذر حفظ التحديث على الخادم: $e', 'Failed to save changes: $e'),
         ),
-        backgroundColor: const Color(0xFF1A5D3A),
+        backgroundColor: const Color(0xFFDC2626),
       ),
     );
-    Navigator.pop(context);
+    return;
   }
+
+  if (!mounted) return;
+
+  final nextUiStatus = isCompleting ? 'awaiting_inspection' : 'in_progress';
+
+  setState(() {
+    _isSubmitting = false;
+    _currentStatus = nextUiStatus;
+    widget.report.status = nextUiStatus;
+    widget.report.rawTaskStatus = backendTaskStatus;
+    widget.report.maintenanceNote = noteText;
+    widget.report.noPartsConsumed = _noPartsConsumed;
+    widget.report.consumedParts = _noPartsConsumed
+        ? []
+        : _consumedParts
+            .map(
+              (p) => ConsumedPartItem(name: p.name, quantity: p.quantity),
+            )
+            .toList();
+
+    if (afterRepairPhotoUrl != null) {
+      widget.report.afterRepairPhoto = afterRepairPhotoUrl;
+    }
+  });
+
+  widget.onReportUpdated();
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        isCompleting
+            ? t(
+                'تم إرسال الإصلاح وتوثيق القطع. المهمة بانتظار اعتماد المشرف.',
+                'Repair submitted! Task is awaiting supervisor verification.',
+              )
+            : t(
+                'تم حفظ تقدم العمل والقطع بنجاح.',
+                'Work progress and parts saved successfully.',
+              ),
+      ),
+      backgroundColor: const Color(0xFF1A5D3A),
+    ),
+  );
+
+  Navigator.pop(context);
+}
+
 
   @override
   Widget build(BuildContext context) {
@@ -1732,11 +1786,34 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ],
                         const SizedBox(height: 14),
-                        Text(
-                          t(
-                            'رفع صورة الإصلاح غير متاح حالياً.',
-                            'Repair photo upload is not available yet.',
-                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _isSubmitting ? null : _pickAfterRepairImage,
+                              icon: const Icon(Icons.camera_alt_outlined),
+                              label: Text(
+                                t('التقاط صورة بعد الإصلاح', 'Capture After-Repair Photo'),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF1A5D3A),
+                                side: const BorderSide(color: Color(0xFF1A5D3A)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                            if (_afterRepairImage != null) ...[
+                              const SizedBox(height: 10),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.file(
+                                  _afterRepairImage!,
+                                  height: 180,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 20),
                         Container(

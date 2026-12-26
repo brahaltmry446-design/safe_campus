@@ -53,6 +53,7 @@ class SupervisorReport {
   List<String>? consumedParts; // القطع المستهلكة المرفوعة من الصيانة
   String? maintenanceNote; // سبب وملاحظات الاستخدام
   String? afterRepairPhoto; // صورة بعد الإصلاح
+  String? hazardPhoto;
 
   SupervisorReport({
     required this.id,
@@ -76,6 +77,7 @@ class SupervisorReport {
     this.consumedParts,
     this.maintenanceNote,
     this.afterRepairPhoto,
+    this.hazardPhoto,
   });
 
   String displayTitle(bool isArabic) {
@@ -253,6 +255,31 @@ class SupervisorReport {
           .toList();
     }
 
+          String? extractPhotoUrl(dynamic raw) {
+        if (raw is! List || raw.isEmpty) return null;
+
+        final photo = raw.first;
+
+        if (photo is Map) {
+          return (photo['ImageURL'] ??
+                  photo['imageUrl'] ??
+                  photo['url'])
+              ?.toString();
+        }
+
+        return photo?.toString();
+      }
+
+      final hazardPhoto = extractPhotoUrl(
+        json['photos'] ?? json['imageUrls'],
+      );
+
+      final taskPhotos = currentTask?['taskPhotos'] ?? json['taskPhotos'];
+
+      final afterRepairPhoto =
+          json['afterRepairPhoto']?.toString() ??
+          extractPhotoUrl(taskPhotos);
+
     return SupervisorReport(
       id: '#$cleanId',
       backendReportId: cleanId,
@@ -279,7 +306,8 @@ class SupervisorReport {
       assignedEmployeeId: workerId,
       consumedParts: parsedParts,
       maintenanceNote: note ?? json['maintenanceNotes']?.toString(),
-      afterRepairPhoto: json['afterRepairPhoto']?.toString(),
+      afterRepairPhoto: afterRepairPhoto,
+      hazardPhoto: hazardPhoto,
     );
   }
 }
@@ -851,6 +879,48 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 Text(
                   '${t('ملاحظات الإصلاح', 'Repair notes')}: ${report.maintenanceNote}',
                 ),
+
+                if ((report.hazardPhoto ?? '').isNotEmpty) ...[
+                    Text(
+                      t('صورة البلاغ الأصلية', 'Original report photo'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        report.hazardPhoto!,
+                        height: 200,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => Text(
+                          t('تعذر تحميل صورة البلاغ', 'Failed to load report photo'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if ((report.afterRepairPhoto ?? '').isNotEmpty) ...[
+                    Text(
+                      t('صورة ما بعد الإصلاح', 'After-repair photo'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        report.afterRepairPhoto!,
+                        height: 200,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => Text(
+                          t('تعذر تحميل صورة الإصلاح', 'Failed to load repair photo'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+
               const SizedBox(height: 12),
               Text(
                 t('القطع المستهلكة', 'Consumed parts'),
