@@ -26,14 +26,15 @@ String get _server {
 class DeviceTokenStore implements TokenStore {
   // لا تُرسل جلسة محفوظة لمضيف مختلف عند تغيير عنوان السيرفر.
   DeviceTokenStore(String baseUrl)
-    : _key = 'salamtak.v1.${base64Url.encode(utf8.encode(baseUrl))}';
+      : _key = 'salamtak.v1.${base64Url.encode(utf8.encode(baseUrl))}';
   final String _key;
   final _storage = const FlutterSecureStorage();
 
   // تخزين احتياطي للويب عبر HTTP (مثل 192.168.1.160) أثناء التطوير فقط.
   static final Map<String, String> _memoryFallback = <String, String>{};
 
-  bool get _useMemoryFallback => kIsWeb && Uri.base.scheme != 'https';
+  bool get _useMemoryFallback =>
+      kIsWeb && Uri.base.scheme != 'https';
 
   @override
   Future<String?> read() async {
@@ -83,6 +84,16 @@ Future<void> signOut() async {
     await api.logout();
   } catch (_) {
     sessionWarning.value =
-        'تعذّر مسح الجلسة من الجهاز. أعد المحاولة قبل مشاركة الجهاز.';
+    'تعذّر مسح الجلسة من الجهاز. أعد المحاولة قبل مشاركة الجهاز.';
   }
 }
+
+CampusUser? get activeUser => currentUser.value ?? api.user;
+
+String get currentUserRole =>
+    (activeUser?.role?.toString() ?? '').trim().toLowerCase();
+
+bool get isSupervisor =>
+    activeUser?.role == CampusRole.supervisor ||
+        currentUserRole.contains('supervisor') ||
+        currentUserRole.contains('admin');

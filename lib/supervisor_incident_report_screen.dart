@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-
 import 'services/api_service.dart';
+import 'services/incident_report_pdf_service.dart';
 import 'services/session.dart';
 
 // نموذج بيانات تقرير الحادث المكتمل
@@ -42,9 +42,9 @@ class IncidentReportData {
   });
 
   factory IncidentReportData.fromApiJson(
-    Map<String, dynamic> json, {
-    String fallbackSupervisor = 'مشرف السلامة العامة',
-  }) {
+      Map<String, dynamic> json, {
+        String fallbackSupervisor = 'مشرف السلامة العامة',
+      }) {
     final loc = json['location'] is Map
         ? Map<String, dynamic>.from(json['location'] as Map)
         : <String, dynamic>{};
@@ -53,24 +53,26 @@ class IncidentReportData {
         : <String, dynamic>{};
 
     final rawId =
-        (json['ReportID'] ?? json['reportId'] ?? json['id'] ?? 'INC-0')
-            .toString();
+    (json['ReportID'] ?? json['reportId'] ?? json['id'] ?? 'INC-0')
+        .toString();
     final cleanId = rawId.replaceFirst('#', '');
 
-    final building = (loc['BuildingName'] ?? loc['buildingName'] ?? '')
-        .toString();
-    final room = (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '')
-        .toString();
-    final locText = [
-      building,
-      room,
-    ].where((e) => e.trim().isNotEmpty).join(' - ');
+    final building =
+    (loc['BuildingName'] ?? loc['buildingName'] ?? '').toString();
+    final room =
+    (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
+    final locText =
+    [building, room].where((e) => e.trim().isNotEmpty).join(' - ');
 
-    final rawStatus = (json['status'] ?? json['CurrentStatus'] ?? 'draft')
+    final rawStatus = (json['ReportStatus'] ??
+        json['reportStatus'] ??
+        json['status'] ??
+        json['CurrentStatus'] ??
+        'draft')
         .toString()
         .toLowerCase();
     final normalizedStatus =
-        (rawStatus.contains('approv') || rawStatus.contains('resolv'))
+    (rawStatus.contains('approv') || rawStatus.contains('resolv'))
         ? 'approved'
         : 'draft';
 
@@ -82,88 +84,79 @@ class IncidentReportData {
     return IncidentReportData(
       id: '#$cleanId',
       backendId: cleanId,
-      hazardType:
-          (json['hazardType'] ??
-                  cat['CategoryName'] ??
-                  json['ProblemDescription'] ??
-                  'بلاغ سلامة')
-              .toString(),
+      hazardType: (json['hazardType'] ??
+          cat['CategoryName'] ??
+          json['ProblemDescription'] ??
+          'بلاغ سلامة')
+          .toString(),
       location: locText.isEmpty ? 'الموقع الجامعي' : locText,
-      closingDate: (json['closingDate'] ?? json['updatedAt'] ?? '—').toString(),
-      rootCause: (json['rootCause'] ?? '').toString(),
-      summaryActions: (json['summaryActions'] ?? '').toString(),
-      impactAssessment: (json['impactAssessment'] ?? '').toString(),
-      preventiveRecommendations: (json['preventiveRecommendations'] ?? '')
+      closingDate:
+      (json['closingDate'] ?? json['updatedAt'] ?? '—').toString(),
+      rootCause: (json['RootCause'] ?? json['rootCause'] ?? '').toString(),
+      summaryActions: (json['ActionsTaken'] ??
+          json['actionsTaken'] ??
+          json['summaryActions'] ??
+          '')
+          .toString(),
+      impactAssessment:
+      (json['ImpactAssessment'] ?? json['impactAssessment'] ?? '')
+          .toString(),
+      preventiveRecommendations: (json['PreventiveRecommendations'] ??
+          json['preventiveRecommendations'] ??
+          '')
           .toString(),
       assignedWorker: (json['assignedWorker'] ?? 'غير محدد').toString(),
-      approvingSupervisor: (json['approvingSupervisor'] ?? fallbackSupervisor)
-          .toString(),
+      approvingSupervisor:
+      (json['approvingSupervisor'] ?? fallbackSupervisor).toString(),
       reportDate: (json['reportDate'] ?? json['createdAt'] ?? '—').toString(),
       status: normalizedStatus,
       consumedPartsList: parts.isEmpty ? const <String>[] : parts,
       maintenanceReasonNotes:
-          (json['maintenanceReasonNotes'] ?? json['maintenanceNotes'] ?? '')
-              .toString(),
-      repairPhotoUrl: (json['repairPhotoUrl'] ?? json['afterRepairPhoto'] ?? '')
+      (json['maintenanceReasonNotes'] ?? json['maintenanceNotes'] ?? '')
           .toString(),
+      repairPhotoUrl:
+      (json['repairPhotoUrl'] ?? json['afterRepairPhoto'] ?? '').toString(),
     );
   }
 
   Map<String, dynamic> toApiJson(String supervisorId) {
+    final cleanStatus =
+    status.toLowerCase() == 'approved' ? 'Approved' : 'Draft';
+
     return {
       'reportId': backendId.isNotEmpty ? backendId : id.replaceFirst('#', ''),
-      'supervisorId': supervisorId,
-      'hazardType': hazardType,
-      'location': location,
-      'closingDate': closingDate,
-      'rootCause': rootCause,
-      'summaryActions': summaryActions,
-      'impactAssessment': impactAssessment,
-      'preventiveRecommendations': preventiveRecommendations,
-      'assignedWorker': assignedWorker,
-      'approvingSupervisor': approvingSupervisor,
-      'reportDate': reportDate,
-      'status': status,
-      'consumedPartsList': consumedPartsList,
-      'maintenanceReasonNotes': maintenanceReasonNotes,
-      'repairPhotoUrl': repairPhotoUrl,
+      'rootCause': rootCause.trim(),
+      'actionsTaken': summaryActions.trim(),
+      'impactAssessment': impactAssessment.trim(),
+      'preventiveRecommendations': preventiveRecommendations.trim(),
+      'reportStatus': cleanStatus,
+      if (cleanStatus == 'Approved')
+        'supervisorSignature': approvingSupervisor.trim().isNotEmpty
+            ? approvingSupervisor.trim()
+            : 'Supervisor',
     };
   }
 }
 
 class _IncidentReportsApiBridge {
   static Future<List<IncidentReportData>> fetchArchive(
-    String supervisorId,
-    String fallbackSupervisor,
-  ) async {
-    final rows = await ApiService.getIncidentReports(
-      supervisorId: supervisorId,
-    );
+      String supervisorId, String fallbackSupervisor) async {
+    final rows = await ApiService.getIncidentReports(supervisorId: supervisorId);
     return rows
-        .map(
-          (e) => IncidentReportData.fromApiJson(
-            e,
-            fallbackSupervisor: fallbackSupervisor,
-          ),
-        )
+        .map((e) => IncidentReportData.fromApiJson(e,
+        fallbackSupervisor: fallbackSupervisor))
         .toList();
   }
 
   static Future<void> saveReport(
-    IncidentReportData data,
-    String supervisorId,
-  ) async {
+      IncidentReportData data, String supervisorId) async {
     await ApiService.saveIncidentReport(payload: data.toApiJson(supervisorId));
   }
 
   static Future<void> approveReport(
-    IncidentReportData data,
-    String supervisorId,
-  ) async {
+      IncidentReportData data, String supervisorId) async {
     await ApiService.approveIncidentReport(
-      reportId: data.backendId,
-      supervisorId: supervisorId,
-    );
+        reportId: data.backendId, supervisorId: supervisorId);
   }
 }
 
@@ -202,8 +195,8 @@ class _SupervisorIncidentReportMainScreenState
 
   String get _effectiveSupervisorId =>
       (widget.supervisorId != null && widget.supervisorId!.trim().isNotEmpty)
-      ? widget.supervisorId!.trim()
-      : api.user!.id;
+          ? widget.supervisorId!.trim()
+          : api.user!.id;
 
   @override
   void initState() {
@@ -233,9 +226,8 @@ class _SupervisorIncidentReportMainScreenState
         approvingSupervisor: widget.userName,
         reportDate: '—',
         status: 'draft',
-        consumedPartsList:
-            (d.consumedParts is List<String> &&
-                (d.consumedParts as List<String>).isNotEmpty)
+        consumedPartsList: (d.consumedParts is List<String> &&
+            (d.consumedParts as List<String>).isNotEmpty)
             ? List<String>.from(d.consumedParts as List<String>)
             : const <String>[],
         maintenanceReasonNotes: (d.maintenanceNote ?? '').toString(),
@@ -252,9 +244,7 @@ class _SupervisorIncidentReportMainScreenState
     });
     try {
       final remote = await _IncidentReportsApiBridge.fetchArchive(
-        _effectiveSupervisorId,
-        widget.userName,
-      );
+          _effectiveSupervisorId, widget.userName);
       if (!mounted) return;
       final selected = _reportsArchive.firstOrNull;
       if (selected != null) {
@@ -282,12 +272,10 @@ class _SupervisorIncidentReportMainScreenState
       setState(() => report.status = 'approved');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            t(
-              'تم اعتماد التقرير وتحديث حالته في قاعدة البيانات',
-              'Report approved and synced with database',
-            ),
-          ),
+          content: Text(t(
+            'تم اعتماد التقرير وتحديث حالته في قاعدة البيانات',
+            'Report approved and synced with database',
+          )),
           backgroundColor: const Color(0xFF1A5D3A),
         ),
       );
@@ -313,16 +301,14 @@ class _SupervisorIncidentReportMainScreenState
           child: _isLoadingArchive
               ? const CircularProgressIndicator()
               : TextButton(
-                  onPressed: _loadArchiveFromApi,
-                  child: Text(
-                    _archiveError
-                        ? t(
-                            'تعذّر تحميل التقارير. إعادة المحاولة',
-                            'Unable to load reports. Retry',
-                          )
-                        : t('لا توجد بلاغات. تحديث', 'No reports. Refresh'),
-                  ),
-                ),
+            onPressed: _loadArchiveFromApi,
+            child: Text(
+              _archiveError
+                  ? t('تعذّر تحميل التقارير. إعادة المحاولة',
+                  'Unable to load reports. Retry')
+                  : t('لا توجد بلاغات. تحديث', 'No reports. Refresh'),
+            ),
+          ),
         ),
       );
     }
@@ -445,10 +431,8 @@ class _SupervisorIncidentReportMainScreenState
         backgroundColor: const Color(0xFF1A5D3A),
         title: Text(
           t('الملف الشخصي للمشرف', 'Supervisor Profile'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
+          style:
+          const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
         actions: [
@@ -460,33 +444,29 @@ class _SupervisorIncidentReportMainScreenState
         ],
       ),
       body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const CircleAvatar(
-                radius: 40,
-                backgroundColor: Color(0xFF1A5D3A),
-                child: Icon(Icons.person, size: 50, color: Colors.white),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const CircleAvatar(
+              radius: 40,
+              backgroundColor: Color(0xFF1A5D3A),
+              child: Icon(Icons.person, size: 50, color: Colors.white),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              widget.userName,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF1A2E22),
               ),
-              const SizedBox(height: 14),
-              Text(
-                widget.userName,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                t('مشرف السلامة العامة - USHRS', 'Safety Supervisor - USHRS'),
-                style: const TextStyle(color: Color(0xFF6B7C72)),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t('مشرف السلامة العامة - USHRS', 'Safety Supervisor - USHRS'),
+              style: const TextStyle(color: Color(0xFF6B7C72)),
+            ),
+          ],
         ),
       ),
     );
@@ -521,18 +501,14 @@ class _CreateIncidentReportScreenState
   @override
   void initState() {
     super.initState();
-    _rootCauseController = TextEditingController(
-      text: widget.reportData.rootCause,
-    );
-    _summaryActionsController = TextEditingController(
-      text: widget.reportData.summaryActions,
-    );
-    _impactController = TextEditingController(
-      text: widget.reportData.impactAssessment,
-    );
+    _rootCauseController =
+        TextEditingController(text: widget.reportData.rootCause);
+    _summaryActionsController =
+        TextEditingController(text: widget.reportData.summaryActions);
+    _impactController =
+        TextEditingController(text: widget.reportData.impactAssessment);
     _recommendationsController = TextEditingController(
-      text: widget.reportData.preventiveRecommendations,
-    );
+        text: widget.reportData.preventiveRecommendations);
   }
 
   @override
@@ -555,21 +531,15 @@ class _CreateIncidentReportScreenState
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: Colors.white, size: 20),
           onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('إنشاء تقرير حادث', 'Create Incident Report'),
           style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ),
       body: SafeArea(
@@ -581,10 +551,9 @@ class _CreateIncidentReportScreenState
               Text(
                 t('بيانات البلاغ (تعبئة تلقائية)', 'Report Data (Auto-filled)'),
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
-                ),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 10),
               Container(
@@ -600,49 +569,36 @@ class _CreateIncidentReportScreenState
                     Text(
                       '${t('رقم البلاغ:', 'Report ID:')} ${widget.reportData.id}',
                       style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1A2E22),
-                      ),
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF1A2E22)),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${t('نوع الخطر:', 'Hazard Type:')} ${widget.reportData.hazardType}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF4A5D52),
-                      ),
-                    ),
+                        '${t('نوع الخطر:', 'Hazard Type:')} ${widget.reportData.hazardType}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
                     Text(
-                      '${t('الموقع:', 'Location:')} ${widget.reportData.location}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF4A5D52),
-                      ),
-                    ),
+                        '${t('الموقع:', 'Location:')} ${widget.reportData.location}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                     const SizedBox(height: 4),
                     Text(
-                      '${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Color(0xFF4A5D52),
-                      ),
-                    ),
+                        '${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
               Text(
-                t(
-                  'القطع والمواد المستهلكة (المرفوعة من فريق الصيانة)',
-                  'Consumed Parts & Materials (From Maintenance)',
-                ),
+                t('القطع والمواد المستهلكة (المرفوعة من فريق الصيانة)',
+                    'Consumed Parts & Materials (From Maintenance)'),
                 style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
-                ),
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 8),
               Container(
@@ -656,26 +612,18 @@ class _CreateIncidentReportScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ...widget.reportData.consumedPartsList.map(
-                      (part) => Padding(
+                          (part) => Padding(
                         padding: const EdgeInsets.only(bottom: 4.0),
                         child: Row(
                           children: [
-                            const Icon(
-                              Icons.check_circle_outline,
-                              size: 16,
-                              color: Color(0xFF15803D),
-                            ),
+                            const Icon(Icons.check_circle_outline,
+                                size: 16, color: Color(0xFF15803D)),
                             const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                part,
+                            Text(part,
                                 style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1A2E22),
-                                ),
-                              ),
-                            ),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A2E22))),
                           ],
                         ),
                       ),
@@ -684,9 +632,7 @@ class _CreateIncidentReportScreenState
                     Text(
                       '${t('ملاحظات وسيناريو الاستخدام من الصيانة:', 'Maintenance notes:')} ${widget.reportData.maintenanceReasonNotes}',
                       style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF6B7C72),
-                      ),
+                          fontSize: 12, color: Color(0xFF6B7C72)),
                     ),
                   ],
                 ),
@@ -695,108 +641,116 @@ class _CreateIncidentReportScreenState
               Text(
                 t('تفاصيل تقرير الحادث', 'Incident Report Details'),
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
-                ),
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1A2E22)),
               ),
               const SizedBox(height: 12),
-              _buildFieldLabel(
-                t('السبب الجذر للحادث', 'Root Cause of Incident'),
-              ),
+              _buildFieldLabel(t('السبب الجذر للحادث', 'Root Cause of Incident')),
               const SizedBox(height: 6),
-              _buildMultilineInput(
-                _rootCauseController,
-                t('أدخل السبب الجذري...', 'Enter root cause...'),
-              ),
+              _buildMultilineInput(_rootCauseController,
+                  t('أدخل السبب الجذري...', 'Enter root cause...')),
               const SizedBox(height: 14),
               _buildFieldLabel(
-                t('ملخص الإجراءات المتخذة', 'Summary of Actions Taken'),
-              ),
+                  t('ملخص الإجراءات المتخذة', 'Summary of Actions Taken')),
               const SizedBox(height: 6),
-              _buildMultilineInput(
-                _summaryActionsController,
-                t('أدخل الإجراءات المتخذة...', 'Enter actions taken...'),
-              ),
+              _buildMultilineInput(_summaryActionsController,
+                  t('أدخل الإجراءات المتخذة...', 'Enter actions taken...')),
               const SizedBox(height: 14),
               _buildFieldLabel(
-                t('تقييم الأثر والضرر', 'Impact & Damage Assessment'),
-              ),
+                  t('تقييم الأثر والضرر', 'Impact & Damage Assessment')),
               const SizedBox(height: 6),
-              _buildMultilineInput(
-                _impactController,
-                t('أدخل تقييم الضرر والأثر...', 'Enter impact assessment...'),
-              ),
+              _buildMultilineInput(_impactController,
+                  t('أدخل تقييم الضرر والأثر...', 'Enter impact assessment...')),
               const SizedBox(height: 14),
               _buildFieldLabel(
-                t('التوصيات الوقائية', 'Preventive Recommendations'),
-              ),
+                  t('التوصيات الوقائية', 'Preventive Recommendations')),
               const SizedBox(height: 6),
-              _buildMultilineInput(
-                _recommendationsController,
-                t(
-                  'أدخل التوصيات لتفادي التكرار...',
-                  'Enter recommendations...',
-                ),
-              ),
+              _buildMultilineInput(_recommendationsController,
+                  t('أدخل التوصيات لتفادي التكرار...', 'Enter recommendations...')),
               const SizedBox(height: 24),
-              Container(
-                constraints: const BoxConstraints(minHeight: 52),
+              SizedBox(
+                height: 52,
                 child: ElevatedButton(
                   onPressed: _isSaving
                       ? null
                       : () async {
-                          setState(() => _isSaving = true);
-                          final updated = IncidentReportData.fromApiJson({
-                            ...widget.reportData.toApiJson(api.user!.id),
-                            'location': {
-                              'BuildingName': widget.reportData.location,
-                            },
-                            'ReportID': widget.reportData.backendId,
-                          });
-                          updated.rootCause = _rootCauseController.text.trim();
-                          updated.summaryActions = _summaryActionsController
-                              .text
-                              .trim();
-                          updated.impactAssessment = _impactController.text
-                              .trim();
-                          updated.preventiveRecommendations =
-                              _recommendationsController.text.trim();
-                          try {
-                            await widget.onReportSaved(updated);
-                          } catch (e) {
-                            if (mounted)
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    t(
-                                      'تعذر حفظ التقرير: $e',
-                                      'Save failed: $e',
-                                    ),
-                                  ),
-                                ),
-                              );
-                          } finally {
-                            if (mounted) setState(() => _isSaving = false);
-                          }
-                        },
+                    final rootCause = _rootCauseController.text.trim();
+                    final summaryActions =
+                    _summaryActionsController.text.trim();
+                    final impact = _impactController.text.trim();
+                    final recommendations =
+                    _recommendationsController.text.trim();
+
+                    if (rootCause.isEmpty ||
+                        summaryActions.isEmpty ||
+                        impact.isEmpty ||
+                        recommendations.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            t(
+                              'يرجى تعبئة جميع حقول تقرير الحادث قبل الحفظ',
+                              'Please fill all incident report fields before saving',
+                            ),
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+
+                    setState(() => _isSaving = true);
+                    final updated = IncidentReportData(
+                      id: widget.reportData.id,
+                      backendId: widget.reportData.backendId,
+                      hazardType: widget.reportData.hazardType,
+                      location: widget.reportData.location,
+                      closingDate: widget.reportData.closingDate,
+                      rootCause: rootCause,
+                      summaryActions: summaryActions,
+                      impactAssessment: impact,
+                      preventiveRecommendations: recommendations,
+                      assignedWorker: widget.reportData.assignedWorker,
+                      approvingSupervisor:
+                      widget.reportData.approvingSupervisor,
+                      reportDate: widget.reportData.reportDate,
+                      status: widget.reportData.status,
+                      consumedPartsList:
+                      widget.reportData.consumedPartsList,
+                      maintenanceReasonNotes:
+                      widget.reportData.maintenanceReasonNotes,
+                      repairPhotoUrl: widget.reportData.repairPhotoUrl,
+                    );
+                    try {
+                      await widget.onReportSaved(updated);
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              t('تعذر حفظ التقرير: $e', 'Save failed: $e'),
+                            ),
+                          ),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isSaving = false);
+                    }
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1A5D3A),
                     foregroundColor: Colors.white,
                     elevation: 1,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                        borderRadius: BorderRadius.circular(14)),
                   ),
                   child: _isSaving
                       ? const CircularProgressIndicator(color: Colors.white)
                       : Text(
-                          t('حفظ ومعاينة التقرير', 'Save & Preview Report'),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                    t('حفظ ومعاينة التقرير', 'Save & Preview Report'),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
@@ -811,10 +765,9 @@ class _CreateIncidentReportScreenState
     return Text(
       label,
       style: const TextStyle(
-        fontSize: 13.5,
-        fontWeight: FontWeight.bold,
-        color: Color(0xFF1A2E22),
-      ),
+          fontSize: 13.5,
+          fontWeight: FontWeight.bold,
+          color: Color(0xFF1A2E22)),
     );
   }
 
@@ -842,7 +795,7 @@ class _CreateIncidentReportScreenState
   }
 }
 
-class PreviewIncidentReportScreen extends StatelessWidget {
+class PreviewIncidentReportScreen extends StatefulWidget {
   final IncidentReportData reportData;
   final bool isArabic;
   final VoidCallback onApproved;
@@ -854,19 +807,77 @@ class PreviewIncidentReportScreen extends StatelessWidget {
     required this.onApproved,
   });
 
-  String t(String ar, String en) => isArabic ? ar : en;
+  @override
+  State<PreviewIncidentReportScreen> createState() =>
+      _PreviewIncidentReportScreenState();
+}
+
+class _PreviewIncidentReportScreenState
+    extends State<PreviewIncidentReportScreen> {
+  bool _isExporting = false;
+
+  String t(String ar, String en) => widget.isArabic ? ar : en;
+
+  Future<void> _approveAndExportPdf() async {
+    if (!isSupervisor || _isExporting) return;
+    setState(() => _isExporting = true);
+
+    try {
+      widget.onApproved();
+
+      final data = widget.reportData;
+      final summary = <String, dynamic>{
+        'رقم البلاغ': data.id,
+        'نوع الخطر': data.hazardType,
+        'الموقع': data.location,
+        'تاريخ الإغلاق': data.closingDate,
+        'المشرف المعتمد': data.approvingSupervisor,
+      };
+
+      final incidents = [
+        {
+          'status': data.status == 'approved' ? 'معتمد' : 'مسودة',
+          'category': data.hazardType,
+          'location': data.location,
+          'date': data.closingDate,
+        },
+      ];
+
+      await IncidentReportPdfService.exportReport(
+        title: t(
+          'تقرير حادث رسمي - نظام USHRS',
+          'Official Incident Report - USHRS',
+        ),
+        summary: summary,
+        incidents: incidents,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t('تعذر تصدير التقرير: $e', 'Failed to export report: $e'),
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isExporting = false);
+      }
+    }
+  }
 
   void _showExportOptionsModal(BuildContext context) {
+    if (!isSupervisor) return;
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => Directionality(
-        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: SingleChildScrollView(
+        textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+        child: Padding(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -899,7 +910,7 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  onApproved();
+                  _approveAndExportPdf();
                 },
               ),
               ListTile(
@@ -920,7 +931,7 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  onApproved();
+                  _approveAndExportPdf();
                 },
               ),
             ],
@@ -932,6 +943,8 @@ class PreviewIncidentReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reportData = widget.reportData;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
       appBar: AppBar(
@@ -945,7 +958,7 @@ class PreviewIncidentReportScreen extends StatelessWidget {
             size: 20,
           ),
           onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('معاينة التقرير', 'Preview Report'),
@@ -997,7 +1010,10 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                         reportData.hazardType,
                       ),
                       const SizedBox(height: 6),
-                      _docRow(t('الموقع:', 'Location:'), reportData.location),
+                      _docRow(
+                        t('الموقع:', 'Location:'),
+                        reportData.location,
+                      ),
                       const SizedBox(height: 6),
                       _docRow(
                         t('تاريخ الإغلاق:', 'Closing Date:'),
@@ -1008,7 +1024,9 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                         t('السبب الجذري', 'Root Cause'),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      Text(reportData.rootCause),
+                      Text(
+                        reportData.rootCause.isEmpty ? '—' : reportData.rootCause,
+                      ),
                       const SizedBox(height: 16),
                       Text(
                         t(
@@ -1017,37 +1035,54 @@ class PreviewIncidentReportScreen extends StatelessWidget {
                         ),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
-                      ...reportData.consumedPartsList.map((p) => Text('• $p')),
+                      if (reportData.consumedPartsList.isEmpty)
+                        Text(t('لا توجد قطع مسجلة', 'No parts recorded'))
+                      else
+                        ...reportData.consumedPartsList.map((p) => Text('• $p')),
                     ],
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 52),
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => _showExportOptionsModal(context),
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 22),
-                  label: Text(
-                    t('اعتماد وتصدير PDF', 'Approve & Export PDF'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+            if (isSupervisor)
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: SizedBox(
+                  height: 52,
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _isExporting
+                        ? null
+                        : () => _showExportOptionsModal(context),
+                    icon: _isExporting
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Icon(Icons.picture_as_pdf_outlined, size: 22),
+                    label: Text(
+                      _isExporting
+                          ? t('جاري التصدير...', 'Exporting...')
+                          : t('اعتماد وتصدير PDF', 'Approve & Export PDF'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A5D3A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1A5D3A),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -1057,11 +1092,9 @@ class PreviewIncidentReportScreen extends StatelessWidget {
   Widget _docRow(String label, String val, {bool isBold = false}) {
     return Row(
       children: [
-        Flexible(
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-          ),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
         ),
         const SizedBox(width: 6),
         Expanded(
@@ -1116,13 +1149,11 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
     final list = q.isEmpty
         ? widget.archive
         : widget.archive
-              .where(
-                (r) =>
-                    r.hazardType.toLowerCase().contains(q) ||
-                    r.location.toLowerCase().contains(q) ||
-                    r.id.toLowerCase().contains(q),
-              )
-              .toList();
+        .where((r) =>
+    r.hazardType.toLowerCase().contains(q) ||
+        r.location.toLowerCase().contains(q) ||
+        r.id.toLowerCase().contains(q))
+        .toList();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
@@ -1131,21 +1162,15 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded,
+              color: Colors.white, size: 20),
           onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
+          Navigator.canPop(context) ? Navigator.pop(context) : null,
         ),
         title: Text(
           t('أرشيف التقارير', 'Reports Archive'),
           style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+              color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
         ),
         actions: [
           IconButton(
@@ -1164,10 +1189,8 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: t('البحث في التقارير...', 'Search reports...'),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    color: Color(0xFF1A5D3A),
-                  ),
+                  prefixIcon: const Icon(Icons.search_rounded,
+                      color: Color(0xFF1A5D3A)),
                   filled: true,
                   fillColor: Colors.white,
                   border: OutlineInputBorder(
@@ -1183,109 +1206,103 @@ class _ReportsArchiveScreenState extends State<ReportsArchiveScreen> {
                 color: const Color(0xFF1A5D3A),
                 child: widget.isLoading
                     ? const Center(
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF1A5D3A),
-                        ),
-                      )
+                  child: CircularProgressIndicator(
+                    color: Color(0xFF1A5D3A),
+                  ),
+                )
                     : list.isEmpty
                     ? Center(
-                        child: Text(
-                          t(
-                            'لا توجد تقارير في الأرشيف حالياً',
-                            'No reports found in archive',
-                          ),
-                          style: const TextStyle(color: Color(0xFF6B7C72)),
-                        ),
-                      )
+                  child: Text(
+                    t('لا توجد تقارير في الأرشيف حالياً',
+                        'No reports found in archive'),
+                    style: const TextStyle(color: Color(0xFF6B7C72)),
+                  ),
+                )
                     : ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        itemCount: list.length,
-                        itemBuilder: (context, index) {
-                          final item = list[index];
-                          final isApproved = item.status == 'approved';
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 14),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFE5ECE8),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        '${item.hazardType} - ${item.location.split('-').first.trim()}',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: isApproved
-                                            ? const Color(0xFFDCFCE7)
-                                            : const Color(0xFFFEF3C7),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Text(
-                                        isApproved
-                                            ? t('معتمد', 'Approved')
-                                            : t('مسودة', 'Draft'),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: isApproved
-                                              ? const Color(0xFF15803D)
-                                              : const Color(0xFFB45309),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${t('تاريخ التقرير:', 'Report Date:')} ${item.reportDate}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF6B7C72),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Container(
-                                  width: double.infinity,
-                                  constraints: const BoxConstraints(
-                                    minHeight: 40,
-                                  ),
-                                  child: ElevatedButton(
-                                    onPressed: () => widget.onViewReport(item),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFE3ECE6),
-                                      foregroundColor: const Color(0xFF1A5D3A),
-                                      elevation: 0,
-                                    ),
-                                    child: Text(
-                                      t('عرض التقرير', 'View Report'),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: list.length,
+                  itemBuilder: (context, index) {
+                    final item = list[index];
+                    final isApproved = item.status == 'approved';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: const Color(0xFFE5ECE8)),
                       ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment:
+                            MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${item.hazardType} - ${item.location.split('-').first.trim()}',
+                                  style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: isApproved
+                                      ? const Color(0xFFDCFCE7)
+                                      : const Color(0xFFFEF3C7),
+                                  borderRadius:
+                                  BorderRadius.circular(14),
+                                ),
+                                child: Text(
+                                  isApproved
+                                      ? t('معتمد', 'Approved')
+                                      : t('مسودة', 'Draft'),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: isApproved
+                                        ? const Color(0xFF15803D)
+                                        : const Color(0xFFB45309),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${t('تاريخ التقرير:', 'Report Date:')} ${item.reportDate}',
+                            style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF6B7C72)),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 40,
+                            child: ElevatedButton(
+                              onPressed: () =>
+                                  widget.onViewReport(item),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor:
+                                const Color(0xFFE3ECE6),
+                                foregroundColor:
+                                const Color(0xFF1A5D3A),
+                                elevation: 0,
+                              ),
+                              child: Text(
+                                  t('عرض التقرير', 'View Report')),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ],
