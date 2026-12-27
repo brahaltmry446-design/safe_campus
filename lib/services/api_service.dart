@@ -1,7 +1,7 @@
+import 'dart:io';
+
 import 'campus_client.dart';
 import 'session.dart';
-
-import 'dart:io';
 
 // تبقى واجهة الشاشات موحّدة. المسارات والحقول تختلف بين نسختَي الخادم.
 class ApiService {
@@ -45,16 +45,24 @@ class ApiService {
     }
   }
 
-  static Json _report(Json r) => {
-    ...r,
-    'location':
-        r['location'] ??
-        {
-          for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
-            f: r[f],
-        },
-    'category': r['category'] ?? {'CategoryName': r['CategoryName']},
-  };
+  static Json _report(Json r) {
+    final categoryName = (r['category'] is Map
+        ? (r['category'] as Map)['CategoryName']
+        : null) ??
+        r['CategoryName'] ??
+        r['categoryName'];
+
+    return {
+      ...r,
+      if (categoryName != null) 'CategoryName': categoryName,
+      'location': r['location'] ??
+          {
+            for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
+              f: r[f],
+          },
+      'category': r['category'] ?? {'CategoryName': categoryName},
+    };
+  }
 
   static Future<List<Json>> getReports({
     String? studentId,
@@ -74,11 +82,11 @@ class ApiService {
       );
       return rows
           .where((r) {
-            final owner = r['studentId'] ?? r['StudentID'];
-            return u?.role != CampusRole.student ||
-                owner == null ||
-                owner.toString() == u?.id;
-          })
+        final owner = r['studentId'] ?? r['StudentID'];
+        return u?.role != CampusRole.student ||
+            owner == null ||
+            owner.toString() == u?.id;
+      })
           .map(_report)
           .toList();
     }
@@ -155,9 +163,8 @@ class ApiService {
   }) async {
     final owner = api.user;
     if (api.legacy) {
-      final employee = owner?.role == CampusRole.technician
-          ? owner!.id
-          : employeeId;
+      final employee =
+      owner?.role == CampusRole.technician ? owner!.id : employeeId;
       return api.fetchRows(
         '/maintenance/tasks',
         query: {
@@ -301,8 +308,14 @@ class ApiService {
     bool noPartsConsumed = false,
     List<dynamic> consumedParts = const [],
     List<String> photoUrls = const [],
+    String? technicianSignature,
   }) async {
     final id = _clean(taskId);
+    final cleanSig =
+    (technicianSignature != null && technicianSignature.trim().isNotEmpty)
+        ? technicianSignature.trim()
+        : null;
+
     if (api.legacy) {
       return api.request(
         'PATCH',
@@ -313,10 +326,10 @@ class ApiService {
           if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
           'consumedParts': noPartsConsumed ? [] : consumedParts,
           'photoUrls': photoUrls,
+          if (cleanSig != null) 'technicianSignature': cleanSig,
         },
       );
     }
-
     final owner = api.user;
     _ensureSame(owner);
 
@@ -326,13 +339,12 @@ class ApiService {
       body: {
         'taskStatus': status,
         'noPartsUsed': noPartsConsumed,
-        if (maintenanceNotes != null)
-          'maintenanceNotes': maintenanceNotes,
+        if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
         'consumedParts': noPartsConsumed ? [] : consumedParts,
         'photoUrls': photoUrls,
+        if (cleanSig != null) 'technicianSignature': cleanSig,
       },
     );
-
   }
 
   static Future<Object?> inspectMaintenanceTask({
@@ -350,6 +362,7 @@ class ApiService {
     String? rejectionNotes,
     String? reassignEmployeeId,
     String? reassignmentDeadline,
+    String? supervisorSignature,
   }) {
     if (!api.legacy) {
       throw const ApiException(
@@ -367,6 +380,8 @@ class ApiService {
         'partsVerified': partsVerified,
         'finalDecision': finalDecision,
         'evidence': {'mimeType': evidenceMime, 'base64': evidenceBase64},
+        if (supervisorSignature != null)
+          'supervisorSignature': supervisorSignature,
         if (inspectionNotes != null) 'inspectionNotes': inspectionNotes,
         if (rejectionNotes != null) 'rejectionNotes': rejectionNotes,
         if (reassignEmployeeId != null)
@@ -385,8 +400,9 @@ class ApiService {
       'GET',
       '/maintenance/tasks/${_clean(taskId)}/inspections/$inspectionId/photo',
     );
-    if (data is! Json)
+    if (data is! Json) {
       throw const ApiException('Invalid inspection photo response');
+    }
     return data;
   }
 
@@ -414,17 +430,32 @@ class ApiService {
           final list = detail['incidentReports'] as List;
           final task = (detail['tasks'] as List).firstOrNull;
           final incident = list.firstOrNull;
+          final categoryName = r['CategoryName'] ??
+              (r['category'] is Map
+                  ? (r['category'] as Map)['CategoryName']
+                  : null);
+          final approvedAt = incident?['ApprovedAt'];
+          final techSig = (incident?['TechnicianSignature'] ??
+              task?['TechnicianSignature'])
+              ?.toString();
+          final supSig = incident?['SupervisorSignature']?.toString();
           return <String, dynamic>{
             ...r,
+            if (categoryName != null) 'CategoryName': categoryName,
             'status': incident?['ReportStatus'] ?? 'Draft',
             'rootCause': incident?['RootCause'],
             'summaryActions': incident?['ActionsTaken'],
             'impactAssessment': incident?['ImpactAssessment'],
             'preventiveRecommendations': incident?['PreventiveRecommendations'],
             'reportDate': r['SubmissionDate'],
-            'closingDate': incident?['ApprovedAt'] ?? '—',
+            'closingDate': approvedAt ?? task?['CompletionDate'] ?? '—',
+            'ApprovedAt': approvedAt,
             'maintenanceNotes': task?['MaintenanceNotes'] ?? '',
             'assignedWorker': task?['EmployeeID'],
+            if (techSig != null && techSig.trim().isNotEmpty)
+              'TechnicianSignature': techSig,
+            if (supSig != null && supSig.trim().isNotEmpty)
+              'SupervisorSignature': supSig,
             'consumedParts': [
               for (final p in (task?['parts'] ?? []))
                 "${p['PartName']} (${p['Quantity']})",
@@ -440,15 +471,40 @@ class ApiService {
   }
 
   static Future<Object?> saveIncidentReport({required Json payload}) async {
+    final techSig = payload['technicianSignature']?.toString().trim();
+    final supSig = payload['supervisorSignature']?.toString().trim();
+    final cleanBody = <String, dynamic>{
+      'reportId': payload['reportId'].toString(),
+      'rootCause': (payload['rootCause'] ?? '').toString().trim(),
+      'actionsTaken':
+      (payload['actionsTaken'] ?? payload['summaryActions'] ?? '')
+          .toString()
+          .trim(),
+      'impactAssessment':
+      (payload['impactAssessment'] ?? '').toString().trim(),
+      'preventiveRecommendations':
+      (payload['preventiveRecommendations'] ?? '').toString().trim(),
+      if (api.legacy && payload['reportStatus'] != null)
+        'reportStatus': payload['reportStatus'],
+      if (api.legacy && techSig != null && techSig.isNotEmpty)
+        'technicianSignature': techSig,
+      if (api.legacy &&
+          payload['reportStatus'] == 'Approved' &&
+          supSig != null &&
+          supSig.isNotEmpty)
+        'supervisorSignature': supSig,
+    };
+
     if (api.legacy) {
       return api.request(
         'POST',
         '/operations/incidents',
-        body: {...payload, 'supervisorId': api.user!.id},
+        body: cleanBody,
       );
     }
+
     final owner = api.user;
-    final reportId = payload['reportId'].toString();
+    final reportId = cleanBody['reportId'].toString();
     final data = await api.getReport(reportId);
     final row = (data['incidentReports'] as List).firstOrNull;
     if (row?['ReportStatus'] == 'Approved') {
@@ -458,13 +514,7 @@ class ApiService {
     return api.request(
       row == null ? 'POST' : 'PATCH',
       row == null ? '/incidents' : '/incidents/${row["IncidentReportID"]}',
-      body: {
-        'reportId': reportId,
-        'rootCause': payload['rootCause'] ?? '',
-        'actionsTaken': payload['summaryActions'] ?? '',
-        'impactAssessment': payload['impactAssessment'] ?? '',
-        'preventiveRecommendations': payload['preventiveRecommendations'] ?? '',
-      },
+      body: cleanBody,
     );
   }
 
@@ -472,11 +522,13 @@ class ApiService {
     required String reportId,
     required String supervisorId,
   }) async {
+    final effectiveSupervisorId =
+    supervisorId.trim().isNotEmpty ? supervisorId.trim() : api.user!.id;
     if (api.legacy) {
       return api.request(
         'PATCH',
         '/operations/incidents/${_clean(reportId)}/approve',
-        body: {'supervisorId': api.user!.id},
+        body: {'supervisorId': effectiveSupervisorId},
       );
     }
     final owner = api.user;
