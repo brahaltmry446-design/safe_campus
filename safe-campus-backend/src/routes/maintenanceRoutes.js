@@ -1,4 +1,4 @@
-﻿ const express = require('express');
+ const express = require('express');
  const router = express.Router();
  const prisma = require('../prisma');
  const { randomUUID } = require('crypto');
@@ -11,9 +11,9 @@
  // ==========================================
 
  const transactionOptions = {
-     isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-     maxWait: 5000,
-     timeout: 10000,
+   isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+   maxWait: 10000,
+   timeout: 15000,
  };
 
  function routeError(status, message) {
@@ -693,6 +693,13 @@
              // Completion must be explicit. A draft update cannot close the task.
              const finalStatus = taskStatus || 'In Progress';
              const photos = [...new Set(photoUrls || [])];
+
+             if (finalStatus === 'Completed' && photos.length === 0) {
+               throw routeError(
+                 400,
+                 'An after-repair photo is required before completing the task',
+               );
+             }
 
              if (finalStatus === 'Completed' && !technicianSignature) {
                  throw routeError(400, 'Technician signature is required');

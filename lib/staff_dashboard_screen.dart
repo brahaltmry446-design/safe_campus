@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -8,6 +9,9 @@ import 'package:flutter/rendering.dart';
 import 'services/session.dart';
 import 'maintenance_parts_screen.dart';
 import 'services/api_service.dart';
+
+import 'dart:io';
+import 'package:image_picker/image_picker.dart';
 
 class StaffReport {
   final String id;
@@ -52,8 +56,7 @@ class StaffReport {
     List<ConsumedPartItem>? consumedParts,
     this.noPartsConsumed = false,
     this.afterRepairPhoto,
-    this.hazardPhoto =
-    'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=400&h=250&fit=crop',
+    this.hazardPhoto = 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=400&h=250&fit=crop',
     this.technicianSignatureBase64,
   }) : consumedParts = consumedParts ?? [];
 
@@ -78,26 +81,28 @@ class StaffReport {
         ? reportObj['student'] as Map
         : {};
 
-    final taskIdStr =
-    (json['TaskID'] ?? json['id'] ?? json['taskId'])?.toString();
-    final reportIdStr = (reportObj['ReportID'] ??
-        reportObj['reportId'] ??
-        reportObj['id'])
+    final taskIdStr = (json['TaskID'] ?? json['id'] ?? json['taskId'])
+        ?.toString();
+    final reportIdStr =
+    (reportObj['ReportID'] ?? reportObj['reportId'] ?? reportObj['id'])
         ?.toString();
     final rawId = (taskIdStr ?? reportIdStr ?? '#TASK').toString();
 
-    final rawTaskStatusStr =
-    (json['TaskStatus'] ?? json['status'] ?? '').toString();
-    final rawStatus =
-    rawTaskStatusStr.trim().toLowerCase().replaceAll('_', ' ');
-    final reportStatus = (reportObj['CurrentStatus'] ??
-        reportObj['status'] ??
-        '')
+    final rawTaskStatusStr = (json['TaskStatus'] ?? json['status'] ?? '')
+        .toString();
+    final rawStatus = rawTaskStatusStr.trim().toLowerCase().replaceAll(
+      '_',
+      ' ',
+    );
+    final reportStatus =
+    (reportObj['CurrentStatus'] ?? reportObj['status'] ?? '')
         .toString()
         .trim()
         .toLowerCase()
         .replaceAll('_', ' ');
 
+    // حالة المهمة من السيرفر هي المرجع، وليس حالة البلاغ العامة.
+    // Assigned و Reassigned تحتاجان إلى القبول حتى لو كان البلاغ قيد العمل.
     var normalizedStatus = 'pending';
     if (rawStatus == 'verified' || rawStatus == 'resolved') {
       normalizedStatus = 'resolved';
@@ -106,6 +111,7 @@ class StaffReport {
     } else if (rawStatus == 'in progress') {
       normalizedStatus = 'in_progress';
     } else if (rawStatus.isEmpty) {
+      // توافق مع الردود القديمة التي لا تحتوي على حالة المهمة.
       if (reportStatus == 'resolved') {
         normalizedStatus = 'resolved';
       } else if (reportStatus == 'awaiting inspection') {
@@ -115,7 +121,8 @@ class StaffReport {
       }
     }
 
-    final rawSeverity = (reportObj['RiskLevel'] ??
+    final rawSeverity =
+    (reportObj['RiskLevel'] ??
         reportObj['riskLevel'] ??
         reportObj['severity'] ??
         json['severity'] ??
@@ -175,12 +182,11 @@ class StaffReport {
     if (partsRaw is List) {
       for (final p in partsRaw) {
         if (p is Map) {
-          final pName =
-          (p['PartName'] ?? p['partName'] ?? p['name'] ?? 'قطعة')
+          final pName = (p['PartName'] ?? p['partName'] ?? p['name'] ?? 'قطعة')
               .toString();
-          final pQty = int.tryParse(
-              (p['Quantity'] ?? p['quantity'] ?? 1).toString()) ??
-              1;
+          final pQty =
+              int.tryParse((p['Quantity'] ?? p['quantity'] ?? 1).toString()) ??
+                  1;
           parsedParts.add(ConsumedPartItem(name: pName, quantity: pQty));
         }
       }
@@ -206,7 +212,8 @@ class StaffReport {
           : firstTaskPhoto?.toString();
     }
 
-    final reporterStr = (studentObj['FullName'] ??
+    final reporterStr =
+    (studentObj['FullName'] ??
         studentObj['fullName'] ??
         reportObj['reporterName'] ??
         '')
@@ -247,12 +254,13 @@ class StaffReport {
       reporterName: reporterStr.isNotEmpty ? reporterStr : 'مُبلّغ جامعي',
       severity: normalizedSeverity,
       status: normalizedStatus,
-      isAccepted: (rawStatus.isEmpty && json['isAccepted'] == true) ||
+      isAccepted:
+      (rawStatus.isEmpty && json['isAccepted'] == true) ||
           normalizedStatus == 'in_progress' ||
           normalizedStatus == 'awaiting_inspection' ||
           normalizedStatus == 'resolved',
-      maintenanceNote:
-      (json['MaintenanceNotes'] ?? json['maintenanceNotes'])?.toString(),
+      maintenanceNote: (json['MaintenanceNotes'] ?? json['maintenanceNotes'])
+          ?.toString(),
       assignmentNotes: json['AssignmentNotes']?.toString(),
       rejectionNotes: rejectionNotes,
       consumedParts: parsedParts,
@@ -378,8 +386,9 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final pendingCount = _reports.where((r) => r.status == 'pending').length;
-    final progressCount =
-        _reports.where((r) => r.status == 'in_progress').length;
+    final progressCount = _reports
+        .where((r) => r.status == 'in_progress')
+        .length;
     final resolvedCount = _reports
         .where(
           (r) => r.status == 'resolved' || r.status == 'awaiting_inspection',
@@ -552,8 +561,7 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                       ],
                     )
                         : ListView.builder(
-                      padding:
-                      const EdgeInsets.symmetric(horizontal: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       itemCount: _filteredList.length,
                       itemBuilder: (context, index) {
                         final item = _filteredList[index];
@@ -568,15 +576,15 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isHigh &&
+                                color:
+                                isHigh &&
                                     !item.isLockedAfterCompletion
                                     ? const Color(0xFFFCA5A5)
                                     : const Color(0xFFE5ECE8),
                               ),
                               boxShadow: [
                                 BoxShadow(
-                                  color:
-                                  Colors.black.withOpacity(0.02),
+                                  color: Colors.black.withOpacity(0.02),
                                   blurRadius: 8,
                                   offset: const Offset(0, 3),
                                 ),
@@ -676,14 +684,12 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                                         style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.bold,
-                                          color: item
-                                              .isLockedAfterCompletion
+                                          color:
+                                          item.isLockedAfterCompletion
                                               ? const Color(0xFF15803D)
                                               : item.isAccepted
-                                              ? const Color(
-                                              0xFF1D4ED8)
-                                              : const Color(
-                                              0xFFD97706),
+                                              ? const Color(0xFF1D4ED8)
+                                              : const Color(0xFFD97706),
                                         ),
                                       ),
                                     ),
@@ -909,9 +915,10 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
   late TextEditingController _noteController;
   late List<ConsumedPartItem> _consumedParts;
   late bool _noPartsConsumed;
-  String? _technicianSignatureBase64;
 
   bool _isSubmitting = false;
+  File? _afterRepairImage;
+  String? _technicianSignatureBase64;
 
   bool get _isCompletedOrSubmitted =>
       widget.report.isLockedAfterCompletion ||
@@ -1008,8 +1015,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => Directionality(
-          textDirection:
-          widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+          textDirection: widget.isArabic
+              ? TextDirection.rtl
+              : TextDirection.ltr,
           child: AlertDialog(
             scrollable: true,
             shape: RoundedRectangleBorder(
@@ -1047,8 +1055,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          onPressed:
-                          qty > 1 ? () => setDialogState(() => qty--) : null,
+                          onPressed: qty > 1
+                              ? () => setDialogState(() => qty--)
+                              : null,
                           icon: const Icon(
                             Icons.remove_circle_outline,
                             color: Color(0xFF1A5D3A),
@@ -1115,6 +1124,20 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     );
   }
 
+  Future<void> _pickAfterRepairImage() async {
+    final pickedFile = await ImagePicker().pickImage(
+      source: ImageSource.camera,
+      imageQuality: 85,
+    );
+
+    if (pickedFile == null || !mounted) return;
+
+    setState(() {
+      _afterRepairImage = File(pickedFile.path);
+    });
+  }
+
+
   Future<void> _saveReportChanges() async {
     if (_isSubmitting || _isCompletedOrSubmitted || !_isAccepted) return;
 
@@ -1127,6 +1150,22 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     }
 
     final isCompleting = _selectedWorkStatus == 'completed';
+
+    if (isCompleting && _afterRepairImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'التقط صورة بعد الإصلاح قبل إكمال المهمة.',
+              'Capture an after-repair photo before completing the task.',
+            ),
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
     if (isCompleting && !_noPartsConsumed && _consumedParts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -1159,28 +1198,41 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       return;
     }
 
-    final partsPayload = [
+    final partsPayload = <Map<String, dynamic>>[
       if (!_noPartsConsumed)
         for (final p in _consumedParts)
           {'partName': p.name.trim(), 'quantity': p.quantity},
     ];
+
     final noteText = _noteController.text.trim();
     final backendTaskStatus = isCompleting ? 'Completed' : 'In Progress';
 
+    String? afterRepairPhotoUrl;
+
     setState(() => _isSubmitting = true);
+
     try {
+      if (isCompleting) {
+        afterRepairPhotoUrl =
+        await ApiService.uploadImage(_afterRepairImage!);
+      }
+
       await ApiService.completeMaintenanceTask(
         taskId: taskId,
         status: backendTaskStatus,
         maintenanceNotes: noteText,
         noPartsConsumed: _noPartsConsumed,
         consumedParts: partsPayload,
-        photoUrls: const <String>[],
+        photoUrls: afterRepairPhotoUrl == null
+            ? const <String>[]
+            : <String>[afterRepairPhotoUrl],
         technicianSignature: isCompleting ? _technicianSignatureBase64 : null,
       );
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _isSubmitting = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1193,7 +1245,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     }
 
     if (!mounted) return;
+
     final nextUiStatus = isCompleting ? 'awaiting_inspection' : 'in_progress';
+
     setState(() {
       _isSubmitting = false;
       _currentStatus = nextUiStatus;
@@ -1209,7 +1263,12 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
             (p) => ConsumedPartItem(name: p.name, quantity: p.quantity),
       )
           .toList();
+
+      if (afterRepairPhotoUrl != null) {
+        widget.report.afterRepairPhoto = afterRepairPhotoUrl;
+      }
     });
+
     widget.onReportUpdated();
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1218,7 +1277,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
           isCompleting
               ? t(
             'تم إرسال الإصلاح وتوثيق القطع والتوقيع. المهمة بانتظار اعتماد المشرف.',
-            'Repair, parts, and signature submitted! Awaiting supervisor approval.',
+            'Repair submitted! Task is awaiting supervisor verification.',
           )
               : t(
             'تم حفظ تقدم العمل والقطع بنجاح.',
@@ -1228,8 +1287,10 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
         backgroundColor: const Color(0xFF1A5D3A),
       ),
     );
+
     Navigator.pop(context);
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -1349,13 +1410,17 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         borderRadius: BorderRadius.circular(14),
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child: (widget.report.afterRepairPhoto ??
+                          child:
+                          (widget.report.afterRepairPhoto ??
                               widget.report.hazardPhoto ??
                               '')
                               .isEmpty
                               ? Center(
                             child: Text(
-                              t('لا توجد صورة مرفقة', 'No photo attached'),
+                              t(
+                                'لا توجد صورة مرفقة',
+                                'No photo attached',
+                              ),
                             ),
                           )
                               : Image.network(
@@ -1643,8 +1708,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                             ),
                             Flexible(
                               child: TextButton.icon(
-                                onPressed:
-                                _isSubmitting ? null : _addPartDialog,
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : _addPartDialog,
                                 icon: const Icon(
                                   Icons.add_circle_outline,
                                   size: 18,
@@ -1756,6 +1822,43 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ],
                         const SizedBox(height: 14),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: _isSubmitting ? null : _pickAfterRepairImage,
+                              icon: const Icon(Icons.camera_alt_outlined),
+                              label: Text(
+                                t('التقاط صورة بعد الإصلاح', 'Capture After-Repair Photo'),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF1A5D3A),
+                                side: const BorderSide(color: Color(0xFF1A5D3A)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                            if (_afterRepairImage != null) ...[
+                              const SizedBox(height: 10),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: kIsWeb
+                                    ? Image.network(
+                                  _afterRepairImage!.path,
+                                  height: 180,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                )
+                                    : Image.file(
+                                  _afterRepairImage!,
+                                  height: 180,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 14),
                         Visibility(
                           visible: _selectedWorkStatus == 'completed',
                           maintainState: true,
@@ -1765,22 +1868,18 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                               'Technician Signature (Repair Completion)',
                             ),
                             initialBase64: _technicianSignatureBase64,
-                            onChanged: (val) =>
-                                setState(() => _technicianSignatureBase64 = val),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          t(
-                            'رفع صورة الإصلاح غير متاح حالياً.',
-                            'Repair photo upload is not available yet.',
+                            onChanged: (val) => setState(
+                                  () => _technicianSignatureBase64 = val,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 20),
                         Container(
                           constraints: const BoxConstraints(minHeight: 50),
                           child: ElevatedButton.icon(
-                            onPressed: _isSubmitting ? null : _saveReportChanges,
+                            onPressed: _isSubmitting
+                                ? null
+                                : _saveReportChanges,
                             icon: const Icon(
                               Icons.check_circle_outline_rounded,
                               size: 20,

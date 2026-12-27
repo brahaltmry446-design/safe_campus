@@ -3,6 +3,9 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'dart:io';
+import 'package:http_parser/http_parser.dart';
+
 typedef Json = Map<String, dynamic>;
 
 enum CampusRole { student, technician, supervisor }
@@ -393,6 +396,102 @@ class CampusClient {
     }
     return data;
   }
+  
+Future<String> uploadImage(File imageFile) async {
+  final token = _token;
+
+  if (token == null || _user == null) {
+    throw const ApiException('Please sign in', 401);
+  }
+
+  final uri = Uri.parse('$baseUrl/upload');
+
+  final isAllowedLocalHttp =
+      allowLocalHttp &&
+      uri.scheme == 'http' &&
+      (const {'localhost', '127.0.0.1', '10.0.2.2'}
+              .contains(uri.host) ||
+          _isPrivateLanHost(uri.host));
+
+  if (uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      !(uri.scheme == 'https' || isAllowedLocalHttp)) {
+    throw const ApiException('A valid server URL is required');
+  }
+
+  final request = http.MultipartRequest('POST', uri);
+
+  request.headers['Accept'] = 'application/json';
+  request.headers['Authorization'] = 'Bearer $token';
+
+  if (_legacy) {
+    request.headers['x-user-role'] = _user!.role.name;
+  }
+
+  request.files.add(
+    await http.MultipartFile.fromPath(
+      'image',
+      imageFile.path,
+      contentType: MediaType('image', _imageSubtype(imageFile.path)),
+    ),
+  );
+
+  try {
+    final streamedResponse = await _client
+        .send(request)
+        .timeout(const Duration(seconds: 60));
+
+    final response = await http.Response.fromStream(streamedResponse);
+
+    if (token != _token) {
+      throw const ApiException('Session changed');
+    }
+
+    if (response.statusCode == 401) {
+      await _clear();
+    }
+
+    final data = response.body.isNotEmpty
+        ? jsonDecode(response.body)
+        : null;
+
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300) {
+      final message =
+          data is Map ? data['message'] : null;
+
+      throw ApiException(
+        message is String ? message : 'Image upload failed',
+        response.statusCode,
+      );
+    }
+
+    if (data is! Map || data['imageUrl'] is! String) {
+      throw const ApiException('Invalid image upload response');
+    }
+
+    return data['imageUrl'] as String;
+  } on TimeoutException {
+    throw const ApiException('Image upload timed out');
+  } on http.ClientException {
+    throw const ApiException('Cannot reach the server');
+  }
+}
+
+String _imageSubtype(String path) {
+  final extension = path.split('.').last.toLowerCase();
+
+  switch (extension) {
+    case 'png':
+      return 'png';
+    case 'webp':
+      return 'webp';
+    case 'jpg':
+    case 'jpeg':
+    default:
+      return 'jpeg';
+  }
+}
 
   void close() => _client.close();
 }
