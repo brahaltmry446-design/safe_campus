@@ -26,6 +26,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
 
     try {
       await IncidentReportPdfService.exportReport(
+        context: context,
         title: 'تقرير إحصائيات البلاغات',
         summary: {
           'إجمالي البلاغات': widget.incidents.length,

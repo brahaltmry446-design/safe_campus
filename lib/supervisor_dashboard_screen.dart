@@ -144,11 +144,11 @@ class SupervisorReport {
     final floor = (loc['FloorLevel'] ?? loc['floorLevel'] ?? '').toString();
     final room = (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '')
         .toString();
-    final locText = [
+    final locText = {
       building,
       floor,
       room,
-    ].where((e) => e.trim().isNotEmpty).join(' - ');
+    }.where((e) => e.trim().isNotEmpty).join(' - ');
 
     final phone =
     (json['ReporterPhone'] ??
@@ -259,30 +259,30 @@ class SupervisorReport {
           .toList();
     }
 
-          String? extractPhotoUrl(dynamic raw) {
-        if (raw is! List || raw.isEmpty) return null;
+    String? extractPhotoUrl(dynamic raw) {
+      if (raw is! List || raw.isEmpty) return null;
 
-        final photo = raw.first;
+      final photo = raw.first;
 
-        if (photo is Map) {
-          return (photo['ImageURL'] ??
-                  photo['imageUrl'] ??
-                  photo['url'])
-              ?.toString();
-        }
-
-        return photo?.toString();
+      if (photo is Map) {
+        return (photo['ImageURL'] ??
+            photo['imageUrl'] ??
+            photo['url'])
+            ?.toString();
       }
 
-      final hazardPhoto = extractPhotoUrl(
-        json['photos'] ?? json['imageUrls'],
-      );
+      return photo?.toString();
+    }
 
-      final taskPhotos = currentTask?['taskPhotos'] ?? json['taskPhotos'];
+    final hazardPhoto = extractPhotoUrl(
+      json['photos'] ?? json['imageUrls'],
+    );
 
-      final afterRepairPhoto =
-          json['afterRepairPhoto']?.toString() ??
-          extractPhotoUrl(taskPhotos);
+    final taskPhotos = currentTask?['taskPhotos'] ?? json['taskPhotos'];
+
+    final afterRepairPhoto =
+        json['afterRepairPhoto']?.toString() ??
+            extractPhotoUrl(taskPhotos);
 
     return SupervisorReport(
       id: '#$cleanId',
@@ -886,46 +886,46 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                   '${t('ملاحظات الإصلاح', 'Repair notes')}: ${report.maintenanceNote}',
                 ),
 
-                if ((report.hazardPhoto ?? '').isNotEmpty) ...[
-                    Text(
-                      t('صورة البلاغ الأصلية', 'Original report photo'),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+              if ((report.hazardPhoto ?? '').isNotEmpty) ...[
+                Text(
+                  t('صورة البلاغ الأصلية', 'Original report photo'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    report.hazardPhoto!,
+                    height: 200,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Text(
+                      t('تعذر تحميل صورة البلاغ', 'Failed to load report photo'),
                     ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        report.hazardPhoto!,
-                        height: 200,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => Text(
-                          t('تعذر تحميل صورة البلاغ', 'Failed to load report photo'),
-                        ),
-                      ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if ((report.afterRepairPhoto ?? '').isNotEmpty) ...[
+                Text(
+                  t('صورة ما بعد الإصلاح', 'After-repair photo'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    report.afterRepairPhoto!,
+                    height: 200,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Text(
+                      t('تعذر تحميل صورة الإصلاح', 'Failed to load repair photo'),
                     ),
-                    const SizedBox(height: 16),
-                  ],
-                  if ((report.afterRepairPhoto ?? '').isNotEmpty) ...[
-                    Text(
-                      t('صورة ما بعد الإصلاح', 'After-repair photo'),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        report.afterRepairPhoto!,
-                        height: 200,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => Text(
-                          t('تعذر تحميل صورة الإصلاح', 'Failed to load repair photo'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
 
               const SizedBox(height: 12),
               Text(
@@ -1047,11 +1047,6 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         }
       }
 
-      String text(Object? value) {
-        final result = (value ?? '').toString().trim();
-        return result.isEmpty ? 'لم يكتمل بعد' : result;
-      }
-
       String date(Object? value) {
         final parsed = DateTime.tryParse((value ?? '').toString());
         return parsed == null ? '-' : _dateText(parsed.toLocal());
@@ -1066,7 +1061,29 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       }
       final latestInspection =
       inspections is List && inspections.isNotEmpty ? inspections.first : null;
-      final taskReport = task?['report'];
+      // بيانات البلاغ نفسه (الوصف والخطورة والصور).
+      final reportRows =
+      (await ApiService.getReports()).where(sameReport).toList();
+      final Map? source = reportRows.isEmpty
+          ? task == null
+          ? null
+          : task['report'] as Map?
+          : reportRows.first;
+      final category = source?['category'];
+
+      final photos = IncidentReportPdfService.photosOf(source, task);
+      if (task != null && latestInspection is Map) {
+        try {
+          final evidence = await ApiService.getInspectionPhoto(
+            taskId: task['TaskID'].toString(),
+            inspectionId:
+            int.parse(latestInspection['InspectionID'].toString()),
+          );
+          photos['صورة الفحص الميداني'] = evidence['base64'].toString();
+        } catch (_) {
+          // التقرير يصدر حتى لو تعذّرت صورة الفحص.
+        }
+      }
 
       var supervisorName = '-';
       final incidentSupervisor = incident?['supervisor'];
@@ -1079,10 +1096,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
       final status = _statusLabel(report);
       await IncidentReportPdfService.exportReport(
+        context: context,
         title: 'تقرير بلاغ - نظام السلامة الجامعية',
         summary: {
           'رقم البلاغ': report.id,
           'الحالة': status,
+          'نوع الخطر': category is Map
+              ? (category['CategoryName'] ?? '-').toString()
+              : '-',
+          'مستوى الخطورة': (source?['RiskLevel'] ?? '-').toString(),
+          'الفني': report.assignedWorker ?? '-',
           'الموقع': report.locationAr,
           'المُبلّغ': report.reporterName,
           'تاريخ البلاغ': date(report.submissionDate),
@@ -1092,20 +1115,21 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           {
             'date': date(report.submissionDate),
             'location': report.locationAr,
-            'category': report.titleAr,
+            'category': '-',
             'status': status,
           },
         ],
-        problemDescription: taskReport is Map
-            ? (taskReport['ProblemDescription'] ?? '').toString()
-            : '',
+        problemDescription:
+        (source?['ProblemDescription'] ?? '').toString(),
+        photos: photos,
         inspectionSummary: latestInspection is Map
             ? IncidentReportPdfService.describeInspection(latestInspection)
-            : 'لم يكتمل بعد',
-        rootCause: text(incident?['RootCause']),
-        actionsTaken: text(incident?['ActionsTaken']),
-        impactAssessment: text(incident?['ImpactAssessment']),
-        preventiveRecommendations: text(incident?['PreventiveRecommendations']),
+            : '',
+        rootCause: (incident?['RootCause'] ?? '').toString(),
+        actionsTaken: (incident?['ActionsTaken'] ?? '').toString(),
+        impactAssessment: (incident?['ImpactAssessment'] ?? '').toString(),
+        preventiveRecommendations:
+        (incident?['PreventiveRecommendations'] ?? '').toString(),
         consumedParts: parts,
         maintenanceNotes: (task?['MaintenanceNotes'] ?? '').toString(),
         technicianName: report.assignedWorker ?? '-',
@@ -1645,7 +1669,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                                       Icons.picture_as_pdf_outlined,
                                       size: 16,
                                     ),
-                                    label: const Text('PDF'),
+                                    label: Text(t('عرض PDF', 'View PDF')),
                                   ),
                                   if (item.status == 'resolved')
                                     OutlinedButton.icon(

@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import 'dart:io';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:http_parser/http_parser.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -31,12 +31,12 @@ class CampusUser {
           CampusRole.student => user['StudentID'] ?? user['studentId'],
           CampusRole.technician => user['EmployeeID'] ?? user['employeeId'],
           CampusRole.supervisor =>
-            user['SupervisorID'] ??
-                user['supervisorId'] ??
-                user['EmployeeID'] ??
-                user['employeeId'],
+          user['SupervisorID'] ??
+              user['supervisorId'] ??
+              user['EmployeeID'] ??
+              user['employeeId'],
         } ??
-        user['id'];
+            user['id'];
     final name = user['name'] ?? user['fullName'] ?? user['FullName'];
     return CampusUser(_text(id is int ? id.toString() : id), _text(name), role);
   }
@@ -100,10 +100,10 @@ class CampusClient {
       'legacy' => true,
       'v2' => false,
       'auto' =>
-        !(record is Json &&
-            record['id'] != null &&
-            record['name'] != null &&
-            data['role'] != null),
+      !(record is Json &&
+          record['id'] != null &&
+          record['name'] != null &&
+          data['role'] != null),
       _ => throw const ApiException('Invalid API_MODE'),
     };
   }
@@ -289,24 +289,24 @@ class CampusClient {
       'Rejected',
     ];
     return valid.firstWhere(
-      (s) => s.toLowerCase() == key,
+          (s) => s.toLowerCase() == key,
       orElse: () => throw const ApiException('Invalid status'),
     );
   }
 
   Future<List<Json>> fetchRows(
-    String path, {
-    Map<String, String>? query,
-  }) async {
+      String path, {
+        Map<String, String>? query,
+      }) async {
     final data = await request('GET', path, query: query);
     if (data is Json) {
       final values =
           data['reports'] ??
-          data['tasks'] ??
-          data['incidentReports'] ??
-          data['incidents'] ??
-          data['items'] ??
-          data['data'];
+              data['tasks'] ??
+              data['incidentReports'] ??
+              data['incidents'] ??
+              data['items'] ??
+              data['data'];
       if (values is List && values.every((e) => e is Json)) {
         return values.cast<Json>();
       }
@@ -318,23 +318,23 @@ class CampusClient {
   }
 
   Future<Json> _object(
-    String method,
-    String path, {
-    Json? body,
-    bool public = false,
-  }) async {
+      String method,
+      String path, {
+        Json? body,
+        bool public = false,
+      }) async {
     final data = await request(method, path, body: body, public: public);
     if (data is! Json) throw const ApiException('Expected a JSON object');
     return data;
   }
 
   Future<Object?> request(
-    String method,
-    String path, {
-    Json? body,
-    Map<String, String>? query,
-    bool public = false,
-  }) async {
+      String method,
+      String path, {
+        Json? body,
+        Map<String, String>? query,
+        bool public = false,
+      }) async {
     final token = public ? null : _token;
     if (token != null && _user == null && path != '/auth/me') {
       throw const ApiException('Session not verified');
@@ -347,9 +347,9 @@ class CampusClient {
     ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final isAllowedLocalHttp =
         allowLocalHttp &&
-        uri.scheme == 'http' &&
-        (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
-            _isPrivateLanHost(uri.host));
+            uri.scheme == 'http' &&
+            (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+                _isPrivateLanHost(uri.host));
     if (uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         !(uri.scheme == 'https' || isAllowedLocalHttp)) {
@@ -396,102 +396,108 @@ class CampusClient {
     }
     return data;
   }
-  
-Future<String> uploadImage(File imageFile) async {
-  final token = _token;
 
-  if (token == null || _user == null) {
-    throw const ApiException('Please sign in', 401);
-  }
+  Future<String> uploadImage(XFile imageFile) async {
+    final token = _token;
 
-  final uri = Uri.parse('$baseUrl/upload');
-
-  final isAllowedLocalHttp =
-      allowLocalHttp &&
-      uri.scheme == 'http' &&
-      (const {'localhost', '127.0.0.1', '10.0.2.2'}
-              .contains(uri.host) ||
-          _isPrivateLanHost(uri.host));
-
-  if (uri.host.isEmpty ||
-      uri.userInfo.isNotEmpty ||
-      !(uri.scheme == 'https' || isAllowedLocalHttp)) {
-    throw const ApiException('A valid server URL is required');
-  }
-
-  final request = http.MultipartRequest('POST', uri);
-
-  request.headers['Accept'] = 'application/json';
-  request.headers['Authorization'] = 'Bearer $token';
-
-  if (_legacy) {
-    request.headers['x-user-role'] = _user!.role.name;
-  }
-
-  request.files.add(
-    await http.MultipartFile.fromPath(
-      'image',
-      imageFile.path,
-      contentType: MediaType('image', _imageSubtype(imageFile.path)),
-    ),
-  );
-
-  try {
-    final streamedResponse = await _client
-        .send(request)
-        .timeout(const Duration(seconds: 60));
-
-    final response = await http.Response.fromStream(streamedResponse);
-
-    if (token != _token) {
-      throw const ApiException('Session changed');
+    if (token == null || _user == null) {
+      throw const ApiException('Please sign in', 401);
     }
 
-    if (response.statusCode == 401) {
-      await _clear();
+    final uri = Uri.parse('$baseUrl/upload');
+
+    final isAllowedLocalHttp =
+        allowLocalHttp &&
+            uri.scheme == 'http' &&
+            (const {'localhost', '127.0.0.1', '10.0.2.2'}
+                .contains(uri.host) ||
+                _isPrivateLanHost(uri.host));
+
+    if (uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        !(uri.scheme == 'https' || isAllowedLocalHttp)) {
+      throw const ApiException('A valid server URL is required');
     }
 
-    final data = response.body.isNotEmpty
-        ? jsonDecode(response.body)
-        : null;
+    final request = http.MultipartRequest('POST', uri);
 
-    if (response.statusCode < 200 ||
-        response.statusCode >= 300) {
-      final message =
-          data is Map ? data['message'] : null;
+    request.headers['Accept'] = 'application/json';
+    request.headers['Authorization'] = 'Bearer $token';
 
-      throw ApiException(
-        message is String ? message : 'Image upload failed',
-        response.statusCode,
-      );
+    if (_legacy) {
+      request.headers['x-user-role'] = _user!.role.name;
     }
 
-    if (data is! Map || data['imageUrl'] is! String) {
-      throw const ApiException('Invalid image upload response');
-    }
+    // القراءة كـ bytes تعمل على الويب والموبايل (fromPath لا يعمل على الويب).
+    final mime = imageFile.mimeType ?? '';
+    final subtype = mime.startsWith('image/')
+        ? mime.substring(6)
+        : _imageSubtype(imageFile.name);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'image',
+        await imageFile.readAsBytes(),
+        filename: 'upload.$subtype',
+        contentType: MediaType('image', subtype),
+      ),
+    );
 
-    return data['imageUrl'] as String;
-  } on TimeoutException {
-    throw const ApiException('Image upload timed out');
-  } on http.ClientException {
-    throw const ApiException('Cannot reach the server');
+    try {
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (token != _token) {
+        throw const ApiException('Session changed');
+      }
+
+      if (response.statusCode == 401) {
+        await _clear();
+      }
+
+      final data = response.body.isNotEmpty
+          ? jsonDecode(response.body)
+          : null;
+
+      if (response.statusCode < 200 ||
+          response.statusCode >= 300) {
+        final message =
+        data is Map ? data['message'] : null;
+
+        throw ApiException(
+          message is String ? message : 'Image upload failed',
+          response.statusCode,
+        );
+      }
+
+      if (data is! Map || data['imageUrl'] is! String) {
+        throw const ApiException('Invalid image upload response');
+      }
+
+      return data['imageUrl'] as String;
+    } on TimeoutException {
+      throw const ApiException('Image upload timed out');
+    } on http.ClientException {
+      throw const ApiException('Cannot reach the server');
+    }
   }
-}
 
-String _imageSubtype(String path) {
-  final extension = path.split('.').last.toLowerCase();
+  String _imageSubtype(String path) {
+    final extension = path.split('.').last.toLowerCase();
 
-  switch (extension) {
-    case 'png':
-      return 'png';
-    case 'webp':
-      return 'webp';
-    case 'jpg':
-    case 'jpeg':
-    default:
-      return 'jpeg';
+    switch (extension) {
+      case 'png':
+        return 'png';
+      case 'webp':
+        return 'webp';
+      case 'jpg':
+      case 'jpeg':
+      default:
+        return 'jpeg';
+    }
   }
-}
 
   void close() => _client.close();
 }

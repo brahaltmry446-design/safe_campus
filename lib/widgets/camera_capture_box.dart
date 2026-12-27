@@ -1,10 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 class CameraCaptureBox extends StatefulWidget {
-  final ValueChanged<File?> onImagePicked;
+  final ValueChanged<XFile?> onImagePicked;
 
   const CameraCaptureBox({super.key, required this.onImagePicked});
 
@@ -14,7 +15,7 @@ class CameraCaptureBox extends StatefulWidget {
 
 class _CameraCaptureBoxState extends State<CameraCaptureBox> {
   final ImagePicker _picker = ImagePicker();
-  File? _capturedImage;
+  XFile? _capturedImage;
   bool _isLoading = false;
 
   Future<void> _takePhoto() async {
@@ -31,9 +32,8 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
       if (!mounted) return;
 
       if (photo != null) {
-        final File imageFile = File(photo.path);
-        setState(() => _capturedImage = imageFile);
-        widget.onImagePicked(imageFile);
+        setState(() => _capturedImage = photo);
+        widget.onImagePicked(photo);
       }
     } catch (e) {
       if (!mounted) return;
@@ -64,8 +64,15 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
         if (_capturedImage != null) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.file(
-              _capturedImage!,
+            child: kIsWeb
+                ? Image.network(
+              _capturedImage!.path,
+              height: 200,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            )
+                : Image.file(
+              File(_capturedImage!.path),
               height: 200,
               width: double.infinity,
               fit: BoxFit.cover,
@@ -96,10 +103,10 @@ class _CameraCaptureBoxState extends State<CameraCaptureBox> {
             onPressed: _isLoading ? null : _takePhoto,
             icon: _isLoading
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
                 : const Icon(Icons.camera_alt),
             label: Text(
               _isLoading ? 'جاري فتح الكاميرا...' : 'التقاط صورة بالكاميرا',

@@ -917,7 +917,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
   late bool _noPartsConsumed;
 
   bool _isSubmitting = false;
-  File? _afterRepairImage;
+  XFile? _afterRepairImage;
   String? _technicianSignatureBase64;
 
   bool get _isCompletedOrSubmitted =>
@@ -1133,7 +1133,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
     if (pickedFile == null || !mounted) return;
 
     setState(() {
-      _afterRepairImage = File(pickedFile.path);
+      _afterRepairImage = pickedFile;
     });
   }
 
@@ -1849,7 +1849,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                                   fit: BoxFit.cover,
                                 )
                                     : Image.file(
-                                  _afterRepairImage!,
+                                  File(_afterRepairImage!.path),
                                   height: 180,
                                   width: double.infinity,
                                   fit: BoxFit.cover,

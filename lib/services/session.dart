@@ -13,6 +13,8 @@ String get _server {
   }
 
   if (kIsWeb) {
+    // على https يقدّم الخادم الموقع والواجهة البرمجية من نفس العنوان.
+    if (Uri.base.scheme == 'https') return '${Uri.base.origin}/api';
     return 'http://${Uri.base.host}:5000/api';
   }
 
@@ -78,6 +80,10 @@ final api = CampusClient(
 );
 
 final sessionWarning = ValueNotifier<String?>(null);
+
+Future<String?> getSessionToken() async {
+  return DeviceTokenStore(_server).read();
+}
 
 Future<void> signOut() async {
   try {

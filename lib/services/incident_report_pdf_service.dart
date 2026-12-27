@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart'
+    show BuildContext, MaterialPageRoute, Navigator;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+
+import '../widgets/pdf_preview_screen.dart';
 
 class IncidentReportPdfService {
   static const PdfColor _brandGreen = PdfColor.fromInt(0xFF1A5D3A);
@@ -27,6 +31,25 @@ class IncidentReportPdfService {
       RegExp(r'[\u0600-\u06FF]').hasMatch(value)
           ? pw.TextDirection.rtl
           : pw.TextDirection.ltr;
+
+  /// أول صورة للبلاغ وأول صورة بعد الإصلاح من بيانات الخادم.
+  static Map<String, String> photosOf(Map? report, Map? task) {
+    String? first(Object? list) {
+      if (list is! List) return null;
+      for (final row in list.reversed) {
+        final url = row is Map ? row['ImageURL']?.toString() : null;
+        if (url != null && url.startsWith('http')) return url;
+      }
+      return null;
+    }
+
+    final before = first(report?['photos']);
+    final after = first(task?['taskPhotos']);
+    return {
+      if (before != null) 'صورة البلاغ': before,
+      if (after != null) 'صورة بعد الإصلاح': after,
+    };
+  }
 
   static String describeInspection(Map inspection) {
     String mark(Object? v) => v == true ? 'نعم' : 'لا';
@@ -85,9 +108,11 @@ class IncidentReportPdfService {
   }
 
   static Future<void> exportReport({
+    required BuildContext context,
     required String title,
     required Map<String, dynamic> summary,
     required List<Map<String, dynamic>> incidents,
+    Map<String, String> photos = const {},
     String problemDescription = '',
     String inspectionSummary = '',
     String rootCause = '',
@@ -106,6 +131,19 @@ class IncidentReportPdfService {
     final latinFallback = pw.Font.helvetica();
     final monoFallback = pw.Font.courier();
     final fallbacks = <pw.Font>[latinFallback, monoFallback];
+
+    // صور البلاغ الفعلية: رابط Cloudinary أو base64. الصورة المتعذرة تُتخطى.
+    final images = <String, pw.ImageProvider>{};
+    for (final entry in photos.entries) {
+      try {
+        images[entry.key] = entry.value.startsWith('http')
+            ? await networkImage(entry.value)
+            .timeout(const Duration(seconds: 15))
+            : pw.MemoryImage(base64Decode(entry.value));
+      } catch (e) {
+        debugPrint('PDF photo skipped: $e');
+      }
+    }
 
     final doc = pw.Document(
       theme: pw.ThemeData.withFont(
@@ -322,6 +360,34 @@ class IncidentReportPdfService {
                   ],
                 ),
               ),
+            if (images.isNotEmpty) ...[
+              pw.SizedBox(height: 10),
+              pw.Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (final entry in images.entries)
+                    pw.Column(
+                      children: [
+                        pw.Container(
+                          width: 170,
+                          height: 120,
+                          decoration: pw.BoxDecoration(
+                            border: pw.Border.all(color: _borderColor),
+                          ),
+                          child: pw.Image(entry.value, fit: pw.BoxFit.contain),
+                        ),
+                        pw.SizedBox(height: 3),
+                        pw.Text(
+                          entry.key,
+                          textDirection: pw.TextDirection.rtl,
+                          style: baseStyle,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
             pw.SizedBox(height: 16),
             _buildSignaturesSection(
               technicianName: technicianName,
@@ -336,14 +402,13 @@ class IncidentReportPdfService {
       ),
     );
 
-    // طباعة الويب على الآيفون تعرض الصفحة الأولى فقط، لذلك ننزّل الملف كاملاً.
-    if (kIsWeb) {
-      await Printing.sharePdf(bytes: await doc.save(), filename: fileName);
-      return;
-    }
-    await Printing.layoutPdf(
-      onLayout: (format) async => doc.save(),
-      name: fileName,
+    final bytes = await doc.save();
+    if (!context.mounted) return;
+    // لا ننتظر إغلاق شاشة العرض حتى تتوقف مؤشرات التحميل.
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PdfPreviewScreen(bytes: bytes, fileName: fileName),
+      ),
     );
   }
 
