@@ -1,9 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'services/api_service.dart';
 import 'services/incident_report_pdf_service.dart';
 import 'services/session.dart';
 
-// نموذج بيانات تقرير الحادث المكتمل
 class IncidentReportData {
   String id;
   String backendId;
@@ -18,9 +21,11 @@ class IncidentReportData {
   String approvingSupervisor;
   String reportDate;
   String status; // 'approved' (معتمد) or 'draft' (مسودة)
-  List<String> consumedPartsList; // القطع المستهلكة المرفوعة من الصيانة
-  String maintenanceReasonNotes; // سبب الاستخدام وملاحظات الفني
-  String repairPhotoUrl; // صورة بعد الإصلاح
+  List<String> consumedPartsList;
+  String maintenanceReasonNotes;
+  String repairPhotoUrl;
+  String? technicianSignatureBase64;
+  String? supervisorSignatureBase64;
 
   IncidentReportData({
     required this.id,
@@ -39,6 +44,8 @@ class IncidentReportData {
     this.consumedPartsList = const <String>[],
     this.maintenanceReasonNotes = '',
     this.repairPhotoUrl = '',
+    this.technicianSignatureBase64,
+    this.supervisorSignatureBase64,
   });
 
   static String _formatDateOnly(String raw) {
@@ -52,9 +59,16 @@ class IncidentReportData {
       Map<String, dynamic> json, {
         String fallbackSupervisor = 'مشرف السلامة العامة',
       }) {
+    final incList = json['incidentReports'] is List
+        ? (json['incidentReports'] as List)
+        : const <dynamic>[];
+    final incFromList = incList.isNotEmpty && incList.first is Map
+        ? Map<String, dynamic>.from(incList.first as Map)
+        : <String, dynamic>{};
+
     final inc = json['incident'] is Map
         ? Map<String, dynamic>.from(json['incident'] as Map)
-        : <String, dynamic>{};
+        : incFromList;
     final rep = json['report'] is Map
         ? Map<String, dynamic>.from(json['report'] as Map)
         : <String, dynamic>{};
@@ -83,8 +97,7 @@ class IncidentReportData {
 
     final building =
     (loc['BuildingName'] ?? loc['buildingName'] ?? '').toString();
-    final room =
-    (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
+    final room = (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
     final locText =
     [building, room].where((e) => e.trim().isNotEmpty).join(' - ');
 
@@ -102,9 +115,53 @@ class IncidentReportData {
         : 'draft';
 
     final partsRaw = json['consumedPartsList'] ?? json['consumedParts'];
-    final parts = partsRaw is List
-        ? partsRaw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
-        : const <String>[];
+    final parts = <String>[];
+    if (partsRaw is List) {
+      for (final e in partsRaw) {
+        if (e is Map) {
+          final name = (e['PartName'] ?? e['partName'] ?? '').toString().trim();
+          final qty = (e['Quantity'] ?? e['quantity'] ?? '').toString().trim();
+          if (name.isNotEmpty) {
+            parts.add(qty.isNotEmpty ? '$name (x$qty)' : name);
+          }
+        } else if (e.toString().trim().isNotEmpty) {
+          parts.add(e.toString().trim());
+        }
+      }
+    }
+
+    String assignedWorker = (json['assignedWorker'] ?? '').toString().trim();
+    String maintenanceNotes =
+    (json['maintenanceReasonNotes'] ?? json['maintenanceNotes'] ?? '')
+        .toString()
+        .trim();
+    String? taskTechSig;
+    String? taskCompletionDate;
+
+    final tasksRaw = json['maintenanceTasks'];
+    if (tasksRaw is List && tasksRaw.isNotEmpty && tasksRaw.first is Map) {
+      final t0 = Map<String, dynamic>.from(tasksRaw.first as Map);
+      if (assignedWorker.isEmpty) {
+        assignedWorker = (t0['technician']?['FullName'] ?? '').toString().trim();
+      }
+      if (maintenanceNotes.isEmpty) {
+        maintenanceNotes = (t0['MaintenanceNotes'] ?? '').toString().trim();
+      }
+      taskTechSig = (t0['TechnicianSignature'] ?? '').toString().trim();
+      taskCompletionDate = (t0['CompletionDate'] ?? '').toString().trim();
+
+      if (parts.isEmpty && t0['consumedParts'] is List) {
+        for (final p in (t0['consumedParts'] as List)) {
+          if (p is Map) {
+            final name = (p['PartName'] ?? '').toString().trim();
+            final qty = (p['Quantity'] ?? '').toString().trim();
+            if (name.isNotEmpty) {
+              parts.add(qty.isNotEmpty ? '$name (x$qty)' : name);
+            }
+          }
+        }
+      }
+    }
 
     final rawHazardType = (cat['CategoryName'] ??
         cat['categoryName'] ??
@@ -126,14 +183,24 @@ class IncidentReportData {
         '—')
         .toString();
 
-    final rawClosingDate = (inc['ApprovedAt'] ??
-        json['ApprovedAt'] ??
-        json['closingDate'] ??
-        json['ClosedAt'] ??
-        json['ResolvedAt'] ??
-        json['updatedAt'] ??
-        '—')
+    final rawClosingDate = (normalizedStatus == 'approved'
+        ? (inc['ApprovedAt'] ?? taskCompletionDate ?? '—')
+        : (taskCompletionDate ?? '—'))
         .toString();
+
+    final techSig = (inc['TechnicianSignature'] ??
+        json['TechnicianSignature'] ??
+        json['technicianSignature'] ??
+        taskTechSig ??
+        '')
+        .toString()
+        .trim();
+    final supSig = (inc['SupervisorSignature'] ??
+        json['SupervisorSignature'] ??
+        json['supervisorSignature'] ??
+        '')
+        .toString()
+        .trim();
 
     return IncidentReportData(
       id: '#$cleanId',
@@ -162,7 +229,7 @@ class IncidentReportData {
           json['preventiveRecommendations'] ??
           '')
           .toString(),
-      assignedWorker: (json['assignedWorker'] ?? 'غير محدد').toString(),
+      assignedWorker: assignedWorker.isEmpty ? 'غير محدد' : assignedWorker,
       approvingSupervisor: (inc['supervisor']?['FullName'] ??
           json['approvingSupervisor'] ??
           fallbackSupervisor)
@@ -170,12 +237,11 @@ class IncidentReportData {
       reportDate: _formatDateOnly(rawReportDate),
       status: normalizedStatus,
       consumedPartsList: parts.isEmpty ? const <String>[] : parts,
-      maintenanceReasonNotes: (json['maintenanceReasonNotes'] ??
-          json['maintenanceNotes'] ??
-          '')
-          .toString(),
+      maintenanceReasonNotes: maintenanceNotes,
       repairPhotoUrl:
       (json['repairPhotoUrl'] ?? json['afterRepairPhoto'] ?? '').toString(),
+      technicianSignatureBase64: techSig.isEmpty ? null : techSig,
+      supervisorSignatureBase64: supSig.isEmpty ? null : supSig,
     );
   }
 
@@ -190,7 +256,13 @@ class IncidentReportData {
       'impactAssessment': impactAssessment.trim(),
       'preventiveRecommendations': preventiveRecommendations.trim(),
       'reportStatus': cleanStatus,
-      if (cleanStatus == 'Approved')
+      if (technicianSignatureBase64 != null &&
+          technicianSignatureBase64!.trim().isNotEmpty)
+        'technicianSignature': technicianSignatureBase64!.trim(),
+      if (supervisorSignatureBase64 != null &&
+          supervisorSignatureBase64!.trim().isNotEmpty)
+        'supervisorSignature': supervisorSignatureBase64!.trim()
+      else if (cleanStatus == 'Approved')
         'supervisorSignature': approvingSupervisor.trim().isNotEmpty
             ? approvingSupervisor.trim()
             : 'Supervisor',
@@ -220,10 +292,10 @@ class _IncidentReportsApiBridge {
   }
 }
 
-// الشاشة الرئيسية للمشرف مع شريط التنقل السفلي (Bottom Navigation)
 class SupervisorIncidentReportMainScreen extends StatefulWidget {
   final String userName;
   final String? supervisorId;
+  final String? selectedReportId;
   final bool isArabic;
   final int initialTabIndex;
   final dynamic initialReport;
@@ -233,6 +305,7 @@ class SupervisorIncidentReportMainScreen extends StatefulWidget {
     super.key,
     required this.userName,
     this.supervisorId,
+    this.selectedReportId,
     this.isArabic = true,
     this.initialTabIndex = 0,
     this.initialReport,
@@ -249,6 +322,7 @@ class _SupervisorIncidentReportMainScreenState
   late int _currentIndex;
   late bool _isAr;
   bool _isLoadingArchive = false;
+  String? _activeReportId;
 
   final List<IncidentReportData> _reportsArchive = [];
   bool _archiveError = false;
@@ -263,6 +337,7 @@ class _SupervisorIncidentReportMainScreenState
     super.initState();
     _currentIndex = widget.initialTabIndex;
     _isAr = widget.isArabic;
+    _activeReportId = widget.selectedReportId?.replaceFirst('#', '').trim();
     _hydrateInitialReport();
     _loadArchiveFromApi();
   }
@@ -273,6 +348,32 @@ class _SupervisorIncidentReportMainScreenState
     final m = now.month.toString().padLeft(2, '0');
     final d = now.day.toString().padLeft(2, '0');
     return '$y-$m-$d';
+  }
+
+  List<IncidentReportData> _dedupeReports(List<IncidentReportData> items) {
+    final map = <String, IncidentReportData>{};
+    for (final r in items) {
+      final key = (r.backendId.isNotEmpty ? r.backendId : r.id)
+          .replaceFirst('#', '')
+          .trim();
+      if (key.isEmpty) continue;
+      final existing = map[key];
+      if (existing == null) {
+        map[key] = r;
+        continue;
+      }
+      final existingApproved = existing.status == 'approved';
+      final currentApproved = r.status == 'approved';
+      if (currentApproved && !existingApproved) {
+        r.technicianSignatureBase64 ??= existing.technicianSignatureBase64;
+        r.supervisorSignatureBase64 ??= existing.supervisorSignatureBase64;
+        map[key] = r;
+      } else {
+        existing.technicianSignatureBase64 ??= r.technicianSignatureBase64;
+        existing.supervisorSignatureBase64 ??= r.supervisorSignatureBase64;
+      }
+    }
+    return map.values.toList();
   }
 
   void _hydrateInitialReport() {
@@ -288,9 +389,13 @@ class _SupervisorIncidentReportMainScreenState
           .toString()
           .trim();
       final rawDate = (d.date ?? d.createdAt ?? d.reportDate ?? '').toString();
+      final backendId = (d.backendReportId ?? '').toString().trim();
+      if ((_activeReportId ?? '').isEmpty && backendId.isNotEmpty) {
+        _activeReportId = backendId;
+      }
       final mapped = IncidentReportData(
         id: (d.id ?? '#RPT').toString(),
-        backendId: (d.backendReportId ?? '').toString(),
+        backendId: backendId,
         hazardType: categoryText.isEmpty ? 'بلاغ سلامة' : categoryText,
         location: (_isAr ? d.locationAr : d.locationEn).toString(),
         closingDate: '—',
@@ -322,26 +427,10 @@ class _SupervisorIncidentReportMainScreenState
       final remote = await _IncidentReportsApiBridge.fetchArchive(
           _effectiveSupervisorId, widget.userName);
       if (!mounted) return;
-      final selected = _reportsArchive.firstOrNull;
-      if (selected != null) {
-        final i = remote.indexWhere((r) => r.backendId == selected.backendId);
-        if (i >= 0) {
-          final apiItem = remote.removeAt(i);
-          if (apiItem.hazardType == 'بلاغ سلامة' &&
-              selected.hazardType != 'بلاغ سلامة') {
-            apiItem.hazardType = selected.hazardType;
-          }
-          if (apiItem.reportDate == '—' && selected.reportDate != '—') {
-            apiItem.reportDate = selected.reportDate;
-          }
-          remote.insert(0, apiItem);
-        } else {
-          remote.insert(0, selected);
-        }
-      }
+      final deduped = _dedupeReports([...remote, ..._reportsArchive]);
       _reportsArchive
         ..clear()
-        ..addAll(remote);
+        ..addAll(deduped);
     } catch (_) {
       _archiveError = true;
     } finally {
@@ -349,12 +438,30 @@ class _SupervisorIncidentReportMainScreenState
     }
   }
 
+  IncidentReportData get _activeReport {
+    if ((_activeReportId ?? '').isNotEmpty) {
+      final match = _reportsArchive.where((r) =>
+      (r.backendId.isNotEmpty ? r.backendId : r.id)
+          .replaceFirst('#', '')
+          .trim() ==
+          _activeReportId);
+      if (match.isNotEmpty) return match.first;
+    }
+    return _reportsArchive.first;
+  }
+
   Future<void> _approveAndPersist(IncidentReportData report) async {
     try {
-      await _IncidentReportsApiBridge.approveReport(
-        report,
-        _effectiveSupervisorId,
-      );
+      if (report.status != 'approved') {
+        await _IncidentReportsApiBridge.saveReport(
+          report,
+          _effectiveSupervisorId,
+        );
+        await _IncidentReportsApiBridge.approveReport(
+          report,
+          _effectiveSupervisorId,
+        );
+      }
       if (!mounted) return;
       setState(() {
         report.status = 'approved';
@@ -404,7 +511,7 @@ class _SupervisorIncidentReportMainScreenState
         ),
       );
     }
-    final activeReport = _reportsArchive.first;
+    final activeReport = _activeReport;
 
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
@@ -422,7 +529,23 @@ class _SupervisorIncidentReportMainScreenState
                   _effectiveSupervisorId,
                 );
                 if (!mounted) return;
-                setState(() => _reportsArchive[0] = updatedData);
+                setState(() {
+                  _activeReportId = (updatedData.backendId.isNotEmpty
+                      ? updatedData.backendId
+                      : updatedData.id)
+                      .replaceFirst('#', '')
+                      .trim();
+                  final idx = _reportsArchive.indexWhere((r) =>
+                  (r.backendId.isNotEmpty ? r.backendId : r.id)
+                      .replaceFirst('#', '')
+                      .trim() ==
+                      _activeReportId);
+                  if (idx >= 0) {
+                    _reportsArchive[idx] = updatedData;
+                  } else {
+                    _reportsArchive.insert(0, updatedData);
+                  }
+                });
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -452,6 +575,13 @@ class _SupervisorIncidentReportMainScreenState
               onRefresh: _loadArchiveFromApi,
               isArabic: _isAr,
               onViewReport: (report) {
+                setState(() {
+                  _activeReportId = (report.backendId.isNotEmpty
+                      ? report.backendId
+                      : report.id)
+                      .replaceFirst('#', '')
+                      .trim();
+                });
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -590,9 +720,24 @@ class _CreateIncidentReportScreenState
   late TextEditingController _recommendationsController;
   bool _isSaving = false;
 
+  bool get _isApproved => widget.reportData.status == 'approved';
+
   @override
   void initState() {
     super.initState();
+    _syncFromReport();
+  }
+
+  @override
+  void didUpdateWidget(covariant CreateIncidentReportScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.reportData.backendId != widget.reportData.backendId ||
+        oldWidget.reportData.id != widget.reportData.id) {
+      _syncFromReport();
+    }
+  }
+
+  void _syncFromReport() {
     _rootCauseController =
         TextEditingController(text: widget.reportData.rootCause);
     _summaryActionsController =
@@ -708,26 +853,33 @@ class _CreateIncidentReportScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ...widget.reportData.consumedPartsList.map(
-                          (part) => Padding(
-                        padding: const EdgeInsets.only(bottom: 4.0),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.check_circle_outline,
-                                size: 16, color: Color(0xFF15803D)),
-                            const SizedBox(width: 6),
-                            Text(part,
-                                style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1A2E22))),
-                          ],
+                    if (widget.reportData.consumedPartsList.isEmpty)
+                      Text(
+                        t('لا توجد قطع مسجلة', 'No parts recorded'),
+                        style: const TextStyle(
+                            fontSize: 12.5, color: Color(0xFF6B7C72)),
+                      )
+                    else
+                      ...widget.reportData.consumedPartsList.map(
+                            (part) => Padding(
+                          padding: const EdgeInsets.only(bottom: 4.0),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.check_circle_outline,
+                                  size: 16, color: Color(0xFF15803D)),
+                              const SizedBox(width: 6),
+                              Text(part,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1A2E22))),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 6),
                     Text(
-                      '${t('ملاحظات وسيناريو الاستخدام من الصيانة:', 'Maintenance notes:')} ${widget.reportData.maintenanceReasonNotes}',
+                      '${t('ملاحظات وسيناريو الاستخدام من الصيانة:', 'Maintenance notes:')} ${widget.reportData.maintenanceReasonNotes.isEmpty ? '—' : widget.reportData.maintenanceReasonNotes}',
                       style: const TextStyle(
                           fontSize: 12, color: Color(0xFF6B7C72)),
                     ),
@@ -765,11 +917,28 @@ class _CreateIncidentReportScreenState
               const SizedBox(height: 6),
               _buildMultilineInput(_recommendationsController,
                   t('أدخل التوصيات لتفادي التكرار...', 'Enter recommendations...')),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Text(
+                  t(
+                    'يتم توثيق توقيع الفني في بوابته بعد إتمام الإصلاح، ويتم اعتماد المشرف بعد الفحص الميداني في شاشة المعاينة.',
+                    'Technician signature is recorded in their portal after repair; supervisor approval happens after inspection in preview.',
+                  ),
+                  style: const TextStyle(
+                      fontSize: 12.5, color: Color(0xFF047857)),
+                ),
+              ),
               const SizedBox(height: 24),
               SizedBox(
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: _isSaving
+                  onPressed: (_isSaving || _isApproved)
                       ? null
                       : () async {
                     final rootCause = _rootCauseController.text.trim();
@@ -817,6 +986,10 @@ class _CreateIncidentReportScreenState
                       maintenanceReasonNotes:
                       widget.reportData.maintenanceReasonNotes,
                       repairPhotoUrl: widget.reportData.repairPhotoUrl,
+                      technicianSignatureBase64:
+                      widget.reportData.technicianSignatureBase64,
+                      supervisorSignatureBase64:
+                      widget.reportData.supervisorSignatureBase64,
                     );
                     try {
                       await widget.onReportSaved(updated);
@@ -844,7 +1017,11 @@ class _CreateIncidentReportScreenState
                   child: _isSaving
                       ? const CircularProgressIndicator(color: Colors.white)
                       : Text(
-                    t('حفظ ومعاينة التقرير', 'Save & Preview Report'),
+                    _isApproved
+                        ? t('التقرير معتمد (للقراءة فقط)',
+                        'Report Approved (Read-only)')
+                        : t('حفظ ومعاينة التقرير',
+                        'Save & Preview Report'),
                     style: const TextStyle(
                         fontSize: 16, fontWeight: FontWeight.bold),
                   ),
@@ -871,6 +1048,7 @@ class _CreateIncidentReportScreenState
   Widget _buildMultilineInput(TextEditingController controller, String hint) {
     return TextField(
       controller: controller,
+      enabled: !_isApproved,
       maxLines: 3,
       style: const TextStyle(fontSize: 13.5, color: Color(0xFF1A2E22)),
       decoration: InputDecoration(
@@ -947,6 +1125,66 @@ class _PreviewIncidentReportScreenState
     return reportDate == '—' ? '-' : reportDate;
   }
 
+  Widget _signaturePreviewBox(String label, String name, String? base64Sig) {
+    Uint8List? bytes;
+    if (base64Sig != null && base64Sig.trim().isNotEmpty) {
+      var clean = base64Sig.trim();
+      final idx = clean.indexOf(',');
+      if (clean.startsWith('data:image') && idx != -1) {
+        clean = clean.substring(idx + 1);
+      }
+      try {
+        bytes = base64Decode(clean);
+      } catch (_) {}
+    }
+
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: _surfaceCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _borderSoft),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: _primaryGreen,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              name.trim().isEmpty ? '-' : name.trim(),
+              style: const TextStyle(fontSize: 11.5, color: _textMuted),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              height: 70,
+              width: double.infinity,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _borderSoft),
+              ),
+              child: bytes != null && bytes.isNotEmpty
+                  ? Image.memory(bytes, fit: BoxFit.contain)
+                  : Text(
+                t('غير موقّع', 'Unsigned'),
+                style: const TextStyle(fontSize: 12, color: _textMuted),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _approveAndExportPdf() async {
     if (!isSupervisor || _isExporting) return;
     setState(() => _isExporting = true);
@@ -957,21 +1195,7 @@ class _PreviewIncidentReportScreenState
     if (!wasApproved) {
       try {
         widget.onApproved();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                t(
-                  'تعذر مزامنة الاعتماد، وسيتم فتح التقرير للمعاينة: $e',
-                  'Sync failed, opening report preview: $e',
-                ),
-              ),
-              backgroundColor: const Color(0xFFB45309),
-            ),
-          );
-        }
-      }
+      } catch (_) {}
     }
 
     try {
@@ -982,8 +1206,9 @@ class _PreviewIncidentReportScreenState
           ? closingDate
           : (reportDate == '—' ? _todayIsoDate() : reportDate);
       final statusLabel = isNowApproved ? 'معتمد' : 'مسودة';
-      final hazardLabel =
-      data.hazardType.trim().isEmpty ? 'بلاغ سلامة' : data.hazardType.trim();
+      final hazardLabel = data.hazardType.trim().isEmpty
+          ? 'بلاغ سلامة'
+          : data.hazardType.trim();
 
       final summary = <String, dynamic>{
         'رقم البلاغ': _formatReportId(data.id),
@@ -1018,6 +1243,10 @@ class _PreviewIncidentReportScreenState
         preventiveRecommendations: data.preventiveRecommendations,
         consumedParts: data.consumedPartsList,
         maintenanceNotes: data.maintenanceReasonNotes,
+        technicianName: data.assignedWorker,
+        supervisorName: data.approvingSupervisor,
+        technicianSignatureBase64: data.technicianSignatureBase64,
+        supervisorSignatureBase64: data.supervisorSignatureBase64,
         fileName:
         'incident_report_${data.backendId.isEmpty ? "draft" : data.backendId}.pdf',
       );
@@ -1433,6 +1662,22 @@ class _PreviewIncidentReportScreenState
                               ],
                             ],
                           ),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            _signaturePreviewBox(
+                              t('توقيع الفني', 'Technician Signature'),
+                              reportData.assignedWorker,
+                              reportData.technicianSignatureBase64,
+                            ),
+                            const SizedBox(width: 12),
+                            _signaturePreviewBox(
+                              t('توقيع المشرف', 'Supervisor Signature'),
+                              reportData.approvingSupervisor,
+                              reportData.supervisorSignatureBase64,
+                            ),
+                          ],
                         ),
                       ],
                     ),

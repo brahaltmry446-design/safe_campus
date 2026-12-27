@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'services/session.dart';
 import 'maintenance_parts_screen.dart';
@@ -25,6 +30,7 @@ class StaffReport {
   bool noPartsConsumed;
   String? afterRepairPhoto;
   String? hazardPhoto;
+  String? technicianSignatureBase64;
 
   StaffReport({
     required this.id,
@@ -46,7 +52,9 @@ class StaffReport {
     List<ConsumedPartItem>? consumedParts,
     this.noPartsConsumed = false,
     this.afterRepairPhoto,
-    this.hazardPhoto = 'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=400&h=250&fit=crop',
+    this.hazardPhoto =
+    'https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?w=400&h=250&fit=crop',
+    this.technicianSignatureBase64,
   }) : consumedParts = consumedParts ?? [];
 
   bool get isLockedAfterCompletion =>
@@ -70,28 +78,26 @@ class StaffReport {
         ? reportObj['student'] as Map
         : {};
 
-    final taskIdStr = (json['TaskID'] ?? json['id'] ?? json['taskId'])
+    final taskIdStr =
+    (json['TaskID'] ?? json['id'] ?? json['taskId'])?.toString();
+    final reportIdStr = (reportObj['ReportID'] ??
+        reportObj['reportId'] ??
+        reportObj['id'])
         ?.toString();
-    final reportIdStr =
-        (reportObj['ReportID'] ?? reportObj['reportId'] ?? reportObj['id'])
-            ?.toString();
     final rawId = (taskIdStr ?? reportIdStr ?? '#TASK').toString();
 
-    final rawTaskStatusStr = (json['TaskStatus'] ?? json['status'] ?? '')
-        .toString();
-    final rawStatus = rawTaskStatusStr.trim().toLowerCase().replaceAll(
-      '_',
-      ' ',
-    );
-    final reportStatus =
-        (reportObj['CurrentStatus'] ?? reportObj['status'] ?? '')
-            .toString()
-            .trim()
-            .toLowerCase()
-            .replaceAll('_', ' ');
+    final rawTaskStatusStr =
+    (json['TaskStatus'] ?? json['status'] ?? '').toString();
+    final rawStatus =
+    rawTaskStatusStr.trim().toLowerCase().replaceAll('_', ' ');
+    final reportStatus = (reportObj['CurrentStatus'] ??
+        reportObj['status'] ??
+        '')
+        .toString()
+        .trim()
+        .toLowerCase()
+        .replaceAll('_', ' ');
 
-    // حالة المهمة من السيرفر هي المرجع، وليس حالة البلاغ العامة.
-    // Assigned و Reassigned تحتاجان إلى القبول حتى لو كان البلاغ قيد العمل.
     var normalizedStatus = 'pending';
     if (rawStatus == 'verified' || rawStatus == 'resolved') {
       normalizedStatus = 'resolved';
@@ -100,7 +106,6 @@ class StaffReport {
     } else if (rawStatus == 'in progress') {
       normalizedStatus = 'in_progress';
     } else if (rawStatus.isEmpty) {
-      // توافق مع الردود القديمة التي لا تحتوي على حالة المهمة.
       if (reportStatus == 'resolved') {
         normalizedStatus = 'resolved';
       } else if (reportStatus == 'awaiting inspection') {
@@ -110,14 +115,13 @@ class StaffReport {
       }
     }
 
-    final rawSeverity =
-        (reportObj['RiskLevel'] ??
-                reportObj['riskLevel'] ??
-                reportObj['severity'] ??
-                json['severity'] ??
-                'medium')
-            .toString()
-            .toLowerCase();
+    final rawSeverity = (reportObj['RiskLevel'] ??
+        reportObj['riskLevel'] ??
+        reportObj['severity'] ??
+        json['severity'] ??
+        'medium')
+        .toString()
+        .toLowerCase();
 
     var normalizedSeverity = 'medium';
     if (rawSeverity.contains('high') ||
@@ -130,30 +134,30 @@ class StaffReport {
 
     final titleText = _cleanDuplicateTitle(
       (reportObj['ProblemDescription'] ??
-              reportObj['problemDescription'] ??
-              reportObj['title'] ??
-              json['title'] ??
-              'بلاغ صيانة')
+          reportObj['problemDescription'] ??
+          reportObj['title'] ??
+          json['title'] ??
+          'بلاغ صيانة')
           .toString(),
     );
 
     final rawParts = [
       (locationObj['BuildingName'] ??
-              locationObj['buildingName'] ??
-              reportObj['buildingName'] ??
-              '')
+          locationObj['buildingName'] ??
+          reportObj['buildingName'] ??
+          '')
           .toString()
           .trim(),
       (locationObj['FloorLevel'] ??
-              locationObj['floorLevel'] ??
-              reportObj['floorLevel'] ??
-              '')
+          locationObj['floorLevel'] ??
+          reportObj['floorLevel'] ??
+          '')
           .toString()
           .trim(),
       (locationObj['RoomOrDetails'] ??
-              locationObj['roomOrDetails'] ??
-              reportObj['roomOrDetails'] ??
-              '')
+          locationObj['roomOrDetails'] ??
+          reportObj['roomOrDetails'] ??
+          '')
           .toString()
           .trim(),
     ].where((p) => p.isNotEmpty).toList();
@@ -171,10 +175,11 @@ class StaffReport {
     if (partsRaw is List) {
       for (final p in partsRaw) {
         if (p is Map) {
-          final pName = (p['PartName'] ?? p['partName'] ?? p['name'] ?? 'قطعة')
+          final pName =
+          (p['PartName'] ?? p['partName'] ?? p['name'] ?? 'قطعة')
               .toString();
-          final pQty =
-              int.tryParse((p['Quantity'] ?? p['quantity'] ?? 1).toString()) ??
+          final pQty = int.tryParse(
+              (p['Quantity'] ?? p['quantity'] ?? 1).toString()) ??
               1;
           parsedParts.add(ConsumedPartItem(name: pName, quantity: pQty));
         }
@@ -201,13 +206,12 @@ class StaffReport {
           : firstTaskPhoto?.toString();
     }
 
-    final reporterStr =
-        (studentObj['FullName'] ??
-                studentObj['fullName'] ??
-                reportObj['reporterName'] ??
-                '')
-            .toString()
-            .trim();
+    final reporterStr = (studentObj['FullName'] ??
+        studentObj['fullName'] ??
+        reportObj['reporterName'] ??
+        '')
+        .toString()
+        .trim();
 
     String? rejectionNotes;
     final inspections = json['inspections'];
@@ -219,6 +223,12 @@ class StaffReport {
         rejectionNotes = latest['RejectionNotes']?.toString();
       }
     }
+
+    final techSig = (json['TechnicianSignature'] ??
+        json['technicianSignature'] ??
+        '')
+        .toString()
+        .trim();
 
     return StaffReport(
       id: rawId.startsWith('#') ? rawId : '#$rawId',
@@ -237,20 +247,20 @@ class StaffReport {
       reporterName: reporterStr.isNotEmpty ? reporterStr : 'مُبلّغ جامعي',
       severity: normalizedSeverity,
       status: normalizedStatus,
-      isAccepted:
-          (rawStatus.isEmpty && json['isAccepted'] == true) ||
+      isAccepted: (rawStatus.isEmpty && json['isAccepted'] == true) ||
           normalizedStatus == 'in_progress' ||
           normalizedStatus == 'awaiting_inspection' ||
           normalizedStatus == 'resolved',
-      maintenanceNote: (json['MaintenanceNotes'] ?? json['maintenanceNotes'])
-          ?.toString(),
+      maintenanceNote:
+      (json['MaintenanceNotes'] ?? json['maintenanceNotes'])?.toString(),
       assignmentNotes: json['AssignmentNotes']?.toString(),
       rejectionNotes: rejectionNotes,
       consumedParts: parsedParts,
       noPartsConsumed:
-          json['NoPartsUsed'] == true || json['noPartsConsumed'] == true,
+      json['NoPartsUsed'] == true || json['noPartsConsumed'] == true,
       afterRepairPhoto: afterPhoto,
       hazardPhoto: hazardImg,
+      technicianSignatureBase64: techSig.isEmpty ? null : techSig,
     );
   }
 }
@@ -311,9 +321,9 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
         _isLoading = false;
         _backendNotice = parsed.isEmpty
             ? t(
-                'لا توجد مهام صيانة مسجلة في قاعدة البيانات حالياً.',
-                'No maintenance tasks found in database yet.',
-              )
+          'لا توجد مهام صيانة مسجلة في قاعدة البيانات حالياً.',
+          'No maintenance tasks found in database yet.',
+        )
             : null;
       });
     } catch (e) {
@@ -337,7 +347,7 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
       return _reports
           .where(
             (r) => r.status == 'resolved' || r.status == 'awaiting_inspection',
-          )
+      )
           .toList();
     }
     return _reports.where((r) => r.status == _filterStatus).toList();
@@ -368,13 +378,12 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
   @override
   Widget build(BuildContext context) {
     final pendingCount = _reports.where((r) => r.status == 'pending').length;
-    final progressCount = _reports
-        .where((r) => r.status == 'in_progress')
-        .length;
+    final progressCount =
+        _reports.where((r) => r.status == 'in_progress').length;
     final resolvedCount = _reports
         .where(
           (r) => r.status == 'resolved' || r.status == 'awaiting_inspection',
-        )
+    )
         .length;
 
     final roleTitle = widget.userRole == 'supervisor'
@@ -520,174 +529,177 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                     color: const Color(0xFF1A5D3A),
                     child: _isLoading
                         ? const Center(
-                            child: CircularProgressIndicator(
-                              color: Color(0xFF1A5D3A),
-                            ),
-                          )
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF1A5D3A),
+                      ),
+                    )
                         : _filteredList.isEmpty
                         ? ListView(
-                            children: [
-                              const SizedBox(height: 80),
-                              Center(
-                                child: Text(
-                                  t(
-                                    'لا توجد بلاغات في هذا التصنيف',
-                                    'No reports in this filter',
-                                  ),
+                      children: [
+                        const SizedBox(height: 80),
+                        Center(
+                          child: Text(
+                            t(
+                              'لا توجد بلاغات في هذا التصنيف',
+                              'No reports in this filter',
+                            ),
+                            style: const TextStyle(
+                              color: Color(0xFF6B7C72),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                        : ListView.builder(
+                      padding:
+                      const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _filteredList.length,
+                      itemBuilder: (context, index) {
+                        final item = _filteredList[index];
+                        final isHigh = item.severity == 'high';
+
+                        return GestureDetector(
+                          onTap: () => _openReportDetailsPage(item),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: isHigh &&
+                                    !item.isLockedAfterCompletion
+                                    ? const Color(0xFFFCA5A5)
+                                    : const Color(0xFFE5ECE8),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                  Colors.black.withOpacity(0.02),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              children: [
+                                Column(
+                                  crossAxisAlignment:
+                                  CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                      textAlign: _isAr
+                                          ? TextAlign.right
+                                          : TextAlign.left,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF6B7C72),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: [
+                                        _buildStatusBadge(item.status),
+                                        _buildSeverityBadge(
+                                          item.severity,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _isAr ? item.titleAr : item.titleEn,
                                   style: const TextStyle(
-                                    color: Color(0xFF6B7C72),
+                                    fontSize: 16,
                                     fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1A2E22),
                                   ),
                                 ),
-                              ),
-                            ],
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: _filteredList.length,
-                            itemBuilder: (context, index) {
-                              final item = _filteredList[index];
-                              final isHigh = item.severity == 'high';
-
-                              return GestureDetector(
-                                onTap: () => _openReportDetailsPage(item),
-                                child: Container(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color:
-                                          isHigh &&
-                                              !item.isLockedAfterCompletion
-                                          ? const Color(0xFFFCA5A5)
-                                          : const Color(0xFFE5ECE8),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      size: 15,
+                                      color: Color(0xFF6B7C72),
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withOpacity(0.02),
-                                        blurRadius: 8,
-                                        offset: const Offset(0, 3),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            item.id,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textDirection: TextDirection.ltr,
-                                            textAlign: _isAr
-                                                ? TextAlign.right
-                                                : TextAlign.left,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF6B7C72),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 6,
-                                            children: [
-                                              _buildStatusBadge(item.status),
-                                              _buildSeverityBadge(
-                                                item.severity,
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        _isAr ? item.titleAr : item.titleEn,
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        '${_isAr ? item.locationAr : item.locationEn} • ${_isAr ? 'المُبلّغ:' : 'By:'} ${item.reporterName}',
                                         style: const TextStyle(
-                                          fontSize: 16,
+                                          fontSize: 12,
+                                          color: Color(0xFF6B7C72),
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item.status ==
+                                            'awaiting_inspection'
+                                            ? t(
+                                          '✓ تم إرسال الإصلاح — بانتظار اعتماد المشرف',
+                                          'Submitted — Awaiting supervisor approval',
+                                        )
+                                            : item.status == 'resolved'
+                                            ? t(
+                                          '✓ تم اعتماد وإغلاق المهمة',
+                                          'Task verified & closed',
+                                        )
+                                            : item.isAccepted
+                                            ? t(
+                                          '✓ تم قبول البلاغ (اضغط للتفاصيل والقطع)',
+                                          'Accepted (Tap for details & parts)',
+                                        )
+                                            : t(
+                                          '• بانتظار القبول والبدء (اضغط للفتح)',
+                                          'Pending Acceptance (Tap to open)',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 11.5,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFF1A2E22),
+                                          color: item
+                                              .isLockedAfterCompletion
+                                              ? const Color(0xFF15803D)
+                                              : item.isAccepted
+                                              ? const Color(
+                                              0xFF1D4ED8)
+                                              : const Color(
+                                              0xFFD97706),
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.location_on_outlined,
-                                            size: 15,
-                                            color: Color(0xFF6B7C72),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              '${_isAr ? item.locationAr : item.locationEn} • ${_isAr ? 'المُبلّغ:' : 'By:'} ${item.reporterName}',
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                color: Color(0xFF6B7C72),
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 10),
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              item.status ==
-                                                      'awaiting_inspection'
-                                                  ? t(
-                                                      '✓ تم إرسال الإصلاح — بانتظار اعتماد المشرف',
-                                                      'Submitted — Awaiting supervisor approval',
-                                                    )
-                                                  : item.status == 'resolved'
-                                                  ? t(
-                                                      '✓ تم اعتماد وإغلاق المهمة',
-                                                      'Task verified & closed',
-                                                    )
-                                                  : item.isAccepted
-                                                  ? t(
-                                                      '✓ تم قبول البلاغ (اضغط للتفاصيل والقطع)',
-                                                      'Accepted (Tap for details & parts)',
-                                                    )
-                                                  : t(
-                                                      '• بانتظار القبول والبدء (اضغط للفتح)',
-                                                      'Pending Acceptance (Tap to open)',
-                                                    ),
-                                              style: TextStyle(
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.bold,
-                                                color:
-                                                    item.isLockedAfterCompletion
-                                                    ? const Color(0xFF15803D)
-                                                    : item.isAccepted
-                                                    ? const Color(0xFF1D4ED8)
-                                                    : const Color(0xFFD97706),
-                                              ),
-                                            ),
-                                          ),
-                                          const Icon(
-                                            Icons.arrow_forward_ios_rounded,
-                                            size: 14,
-                                            color: Color(0xFF1A5D3A),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                    const Icon(
+                                      Icons.arrow_forward_ios_rounded,
+                                      size: 14,
+                                      color: Color(0xFF1A5D3A),
+                                    ),
+                                  ],
                                 ),
-                              );
-                            },
+                              ],
+                            ),
                           ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -897,13 +909,14 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
   late TextEditingController _noteController;
   late List<ConsumedPartItem> _consumedParts;
   late bool _noPartsConsumed;
+  String? _technicianSignatureBase64;
 
   bool _isSubmitting = false;
 
   bool get _isCompletedOrSubmitted =>
       widget.report.isLockedAfterCompletion ||
-      _currentStatus == 'awaiting_inspection' ||
-      _currentStatus == 'resolved';
+          _currentStatus == 'awaiting_inspection' ||
+          _currentStatus == 'resolved';
 
   @override
   void initState() {
@@ -917,6 +930,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
         .map((p) => ConsumedPartItem(name: p.name, quantity: p.quantity))
         .toList();
     _noPartsConsumed = widget.report.noPartsConsumed && _consumedParts.isEmpty;
+    _technicianSignatureBase64 = widget.report.technicianSignatureBase64;
   }
 
   @override
@@ -994,9 +1008,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => Directionality(
-          textDirection: widget.isArabic
-              ? TextDirection.rtl
-              : TextDirection.ltr,
+          textDirection:
+          widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
           child: AlertDialog(
             scrollable: true,
             shape: RoundedRectangleBorder(
@@ -1034,9 +1047,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          onPressed: qty > 1
-                              ? () => setDialogState(() => qty--)
-                              : null,
+                          onPressed:
+                          qty > 1 ? () => setDialogState(() => qty--) : null,
                           icon: const Icon(
                             Icons.remove_circle_outline,
                             color: Color(0xFF1A5D3A),
@@ -1076,7 +1088,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                   if (name.isNotEmpty) {
                     setState(() {
                       final index = _consumedParts.indexWhere(
-                        (part) => part.name.trim() == name,
+                            (part) => part.name.trim() == name,
                       );
                       if (index == -1) {
                         _consumedParts.add(
@@ -1114,7 +1126,6 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       return;
     }
 
-    // اختيار "تم الإصلاح" لا يقفل المهمة. الحفظ فقط يغير حالتها في السيرفر.
     final isCompleting = _selectedWorkStatus == 'completed';
     if (isCompleting && !_noPartsConsumed && _consumedParts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1131,7 +1142,24 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       return;
     }
 
-    final partsPayload = <Map<String, dynamic>>[
+    if (isCompleting &&
+        (_technicianSignatureBase64 == null ||
+            _technicianSignatureBase64!.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'يرجى إضافة توقيع الفني قبل إرسال إتمام الإصلاح.',
+              'Please add technician signature before submitting repair.',
+            ),
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+      return;
+    }
+
+    final partsPayload = [
       if (!_noPartsConsumed)
         for (final p in _consumedParts)
           {'partName': p.name.trim(), 'quantity': p.quantity},
@@ -1147,8 +1175,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
         maintenanceNotes: noteText,
         noPartsConsumed: _noPartsConsumed,
         consumedParts: partsPayload,
-        // لا نرسل رابط صورة تجريبية إلى قاعدة البيانات.
         photoUrls: const <String>[],
+        technicianSignature: isCompleting ? _technicianSignatureBase64 : null,
       );
     } catch (e) {
       if (!mounted) return;
@@ -1173,13 +1201,14 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       widget.report.rawTaskStatus = backendTaskStatus;
       widget.report.maintenanceNote = noteText;
       widget.report.noPartsConsumed = _noPartsConsumed;
+      widget.report.technicianSignatureBase64 = _technicianSignatureBase64;
       widget.report.consumedParts = _noPartsConsumed
           ? []
           : _consumedParts
-                .map(
-                  (p) => ConsumedPartItem(name: p.name, quantity: p.quantity),
-                )
-                .toList();
+          .map(
+            (p) => ConsumedPartItem(name: p.name, quantity: p.quantity),
+      )
+          .toList();
     });
     widget.onReportUpdated();
 
@@ -1188,13 +1217,13 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
         content: Text(
           isCompleting
               ? t(
-                  'تم إرسال الإصلاح وتوثيق القطع. المهمة بانتظار اعتماد المشرف.',
-                  'Repair submitted! Task is awaiting supervisor verification.',
-                )
+            'تم إرسال الإصلاح وتوثيق القطع والتوقيع. المهمة بانتظار اعتماد المشرف.',
+            'Repair, parts, and signature submitted! Awaiting supervisor approval.',
+          )
               : t(
-                  'تم حفظ تقدم العمل والقطع بنجاح.',
-                  'Work progress and parts saved successfully.',
-                ),
+            'تم حفظ تقدم العمل والقطع بنجاح.',
+            'Work progress and parts saved successfully.',
+          ),
         ),
         backgroundColor: const Color(0xFF1A5D3A),
       ),
@@ -1320,33 +1349,29 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         borderRadius: BorderRadius.circular(14),
                         child: AspectRatio(
                           aspectRatio: 16 / 9,
-                          child:
-                              (widget.report.afterRepairPhoto ??
-                                      widget.report.hazardPhoto ??
-                                      '')
-                                  .isEmpty
+                          child: (widget.report.afterRepairPhoto ??
+                              widget.report.hazardPhoto ??
+                              '')
+                              .isEmpty
                               ? Center(
-                                  child: Text(
-                                    t(
-                                      'لا توجد صورة مرفقة',
-                                      'No photo attached',
-                                    ),
-                                  ),
-                                )
+                            child: Text(
+                              t('لا توجد صورة مرفقة', 'No photo attached'),
+                            ),
+                          )
                               : Image.network(
-                                  widget.report.afterRepairPhoto ??
-                                      widget.report.hazardPhoto!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                    color: const Color(0xFFE5ECE8),
-                                    alignment: Alignment.center,
-                                    child: const Icon(
-                                      Icons.image_not_supported_outlined,
-                                      color: Color(0xFF6B7C72),
-                                      size: 32,
-                                    ),
-                                  ),
-                                ),
+                            widget.report.afterRepairPhoto ??
+                                widget.report.hazardPhoto!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: const Color(0xFFE5ECE8),
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.image_not_supported_outlined,
+                                color: Color(0xFF6B7C72),
+                                size: 32,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1407,13 +1432,13 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                               child: Text(
                                 _currentStatus == 'resolved'
                                     ? t(
-                                        'تم اعتماد المهمة وإغلاقها من قِبل المشرف.',
-                                        'Task verified and closed by supervisor.',
-                                      )
+                                  'تم اعتماد المهمة وإغلاقها من قِبل المشرف.',
+                                  'Task verified and closed by supervisor.',
+                                )
                                     : t(
-                                        'تم إرسال إتمام الإصلاح وبانتظار اعتماد المشرف.',
-                                        'Completion submitted; awaiting approval.',
-                                      ),
+                                  'تم إرسال إتمام الإصلاح وبانتظار اعتماد المشرف.',
+                                  'Completion submitted; awaiting approval.',
+                                ),
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold,
@@ -1437,9 +1462,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         Text(
                           _noPartsConsumed || _consumedParts.isEmpty
                               ? t(
-                                  'القطع المستهلكة: لا يوجد',
-                                  'Consumed parts: None',
-                                )
+                            'القطع المستهلكة: لا يوجد',
+                            'Consumed parts: None',
+                          )
                               : '${t('القطع المستهلكة:', 'Consumed parts:')} ${_consumedParts.map((p) => '${p.name} (x${p.quantity})').join('، ')}',
                           style: const TextStyle(
                             fontSize: 12.5,
@@ -1618,9 +1643,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                             ),
                             Flexible(
                               child: TextButton.icon(
-                                onPressed: _isSubmitting
-                                    ? null
-                                    : _addPartDialog,
+                                onPressed:
+                                _isSubmitting ? null : _addPartDialog,
                                 icon: const Icon(
                                   Icons.add_circle_outline,
                                   size: 18,
@@ -1645,24 +1669,24 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           onChanged: _isSubmitting
                               ? null
                               : (val) {
-                                  if (val == true &&
-                                      _consumedParts.isNotEmpty) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          t(
-                                            'احذف القطع من القائمة أولاً إذا لم تستخدم أي قطع.',
-                                            'Remove the listed parts first if no parts were used.',
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  setState(() {
-                                    _noPartsConsumed = val ?? false;
-                                  });
-                                },
+                            if (val == true &&
+                                _consumedParts.isNotEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    t(
+                                      'احذف القطع من القائمة أولاً إذا لم تستخدم أي قطع.',
+                                      'Remove the listed parts first if no parts were used.',
+                                    ),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            setState(() {
+                              _noPartsConsumed = val ?? false;
+                            });
+                          },
                           activeColor: const Color(0xFF1A5D3A),
                           title: Text(
                             t(
@@ -1679,8 +1703,8 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         if (_consumedParts.isNotEmpty) ...[
                           Column(
                             children: List.generate(_consumedParts.length, (
-                              index,
-                            ) {
+                                index,
+                                ) {
                               final item = _consumedParts[index];
                               return Container(
                                 margin: const EdgeInsets.only(bottom: 6),
@@ -1703,10 +1727,10 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                                       onPressed: _isSubmitting
                                           ? null
                                           : () {
-                                              setState(() {
-                                                _consumedParts.removeAt(index);
-                                              });
-                                            },
+                                        setState(() {
+                                          _consumedParts.removeAt(index);
+                                        });
+                                      },
                                     ),
                                     Expanded(
                                       child: Text(
@@ -1732,6 +1756,20 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ],
                         const SizedBox(height: 14),
+                        Visibility(
+                          visible: _selectedWorkStatus == 'completed',
+                          maintainState: true,
+                          child: TechSignaturePadBox(
+                            title: t(
+                              'توقيع الفني (إتمام الإصلاح)',
+                              'Technician Signature (Repair Completion)',
+                            ),
+                            initialBase64: _technicianSignatureBase64,
+                            onChanged: (val) =>
+                                setState(() => _technicianSignatureBase64 = val),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
                         Text(
                           t(
                             'رفع صورة الإصلاح غير متاح حالياً.',
@@ -1742,9 +1780,7 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                         Container(
                           constraints: const BoxConstraints(minHeight: 50),
                           child: ElevatedButton.icon(
-                            onPressed: _isSubmitting
-                                ? null
-                                : _saveReportChanges,
+                            onPressed: _isSubmitting ? null : _saveReportChanges,
                             icon: const Icon(
                               Icons.check_circle_outline_rounded,
                               size: 20,
@@ -1754,9 +1790,9 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                                   ? t('جاري الحفظ...', 'Saving...')
                                   : _selectedWorkStatus == 'completed'
                                   ? t(
-                                      'إتمام الإصلاح وإرساله للمشرف',
-                                      'Submit repair for inspection',
-                                    )
+                                'إتمام الإصلاح وإرساله للمشرف',
+                                'Submit repair for inspection',
+                              )
                                   : t('حفظ تقدم العمل', 'Save progress'),
                               style: const TextStyle(
                                 fontSize: 14.5,
@@ -1918,4 +1954,214 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
       ),
     );
   }
+}
+
+class TechSignaturePadBox extends StatefulWidget {
+  final String title;
+  final String? initialBase64;
+  final ValueChanged<String?> onChanged;
+
+  const TechSignaturePadBox({
+    super.key,
+    required this.title,
+    this.initialBase64,
+    required this.onChanged,
+  });
+
+  @override
+  State<TechSignaturePadBox> createState() => _TechSignaturePadBoxState();
+}
+
+// يحجز اللمسة فوراً حتى لا تتحرك الصفحة أثناء التوقيع.
+class _SignaturePanRecognizer extends PanGestureRecognizer {
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
+class _TechSignaturePadBoxState extends State<TechSignaturePadBox> {
+  final GlobalKey _boundaryKey = GlobalKey();
+  final List<List<Offset>> _strokes = [];
+  List<Offset> _currentStroke = [];
+  Uint8List? _initialBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialBytes = _decodeBase64(widget.initialBase64);
+  }
+
+  Uint8List? _decodeBase64(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    var clean = raw.trim();
+    final idx = clean.indexOf(',');
+    if (clean.startsWith('data:image') && idx != -1) {
+      clean = clean.substring(idx + 1);
+    }
+    try {
+      final bytes = base64Decode(clean);
+      return bytes.isEmpty ? null : bytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _capturePngBase64() async {
+    try {
+      final boundary = _boundaryKey.currentContext?.findRenderObject()
+      as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final ui.Image image = await boundary.toImage(pixelRatio: 2.0);
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) return;
+      widget.onChanged(base64Encode(byteData.buffer.asUint8List()));
+    } catch (_) {}
+  }
+
+  void _clear() {
+    setState(() {
+      _strokes.clear();
+      _currentStroke = [];
+      _initialBytes = null;
+    });
+    widget.onChanged(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF9FBFA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE1EAE4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                widget.title,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1A5D3A),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _clear,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: const Text('مسح'),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFFDC2626),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Container(
+            height: 180,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFD3E0D7)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: RepaintBoundary(
+                key: _boundaryKey,
+                child: RawGestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  gestures: {
+                    _SignaturePanRecognizer:
+                    GestureRecognizerFactoryWithHandlers<
+                        _SignaturePanRecognizer>(
+                      _SignaturePanRecognizer.new,
+                          (recognizer) {
+                        recognizer
+                          ..onStart = (details) {
+                            setState(() {
+                              _initialBytes = null;
+                              _currentStroke = [details.localPosition];
+                              _strokes.add(_currentStroke);
+                            });
+                          }
+                          ..onUpdate = (details) {
+                            setState(() {
+                              _currentStroke.add(details.localPosition);
+                            });
+                          }
+                          ..onEnd = (_) {
+                            // لمسة بدون رسم لا تُحسب توقيعاً.
+                            if (_strokes.any((s) => s.length > 2)) {
+                              _capturePngBase64();
+                            }
+                          };
+                      },
+                    ),
+                  },
+                  child: CustomPaint(
+                    painter: _TechSignaturePainter(
+                      strokes: _strokes,
+                      initialBytes: _initialBytes,
+                    ),
+                    size: Size.infinite,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TechSignaturePainter extends CustomPainter {
+  final List<List<Offset>> strokes;
+  final Uint8List? initialBytes;
+
+  _TechSignaturePainter({required this.strokes, this.initialBytes});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF1A2E22)
+      ..strokeWidth = 2.6
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    for (final stroke in strokes) {
+      if (stroke.length < 2) continue;
+      final path = Path()..moveTo(stroke.first.dx, stroke.first.dy);
+      for (var i = 1; i < stroke.length; i++) {
+        path.lineTo(stroke[i].dx, stroke[i].dy);
+      }
+      canvas.drawPath(path, paint);
+    }
+
+    if (strokes.isEmpty && initialBytes != null) {
+      final tp = TextPainter(
+        text: const TextSpan(
+          text: 'توقيع فني محفوظ سابقاً',
+          style: TextStyle(color: Color(0xFF5D6F65), fontSize: 12),
+        ),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(
+          (size.width - tp.width) / 2,
+          (size.height - tp.height) / 2,
+        ),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TechSignaturePainter oldDelegate) => true;
 }

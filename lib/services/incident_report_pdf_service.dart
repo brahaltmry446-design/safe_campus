@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
@@ -21,14 +22,41 @@ class IncidentReportPdfService {
     return pw.Font.ttf(fontData);
   }
 
+  // الإنجليزي لازم يُرسم من اليسار، وإلا تظهر حروفه معكوسة.
+  static pw.TextDirection _dir(String value) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(value)
+          ? pw.TextDirection.rtl
+          : pw.TextDirection.ltr;
+
+  static String describeInspection(Map inspection) {
+    String mark(Object? v) => v == true ? 'نعم' : 'لا';
+    final decision = inspection['FinalDecision'] == 'Approved'
+        ? 'معتمد'
+        : 'مرفوض';
+    final date = (inspection['InspectionDate'] ?? '').toString().split('T').first;
+    final notes = (inspection['InspectionNotes'] ?? '').toString().trim();
+    final rejection = (inspection['RejectionNotes'] ?? '').toString().trim();
+    return [
+      'قرار الفحص: $decision',
+      if (date.isNotEmpty) 'تاريخ الفحص: $date',
+      'الموقع آمن: ${mark(inspection['IsSiteSafe'])}',
+      'تم الإصلاح بالكامل: ${mark(inspection['IsFullyRepaired'])}',
+      'لا مخاطر متبقية: ${mark(inspection['NoRemainingHazards'])}',
+      'الصور مطابقة: ${mark(inspection['PhotosMatch'])}',
+      'تم التحقق من القطع: ${mark(inspection['PartsVerified'])}',
+      if (notes.isNotEmpty) 'ملاحظات المشرف: $notes',
+      if (rejection.isNotEmpty) 'سبب الرفض: $rejection',
+    ].join('\n');
+  }
+
   static String _sanitizeText(Object? value) {
     final raw = (value ?? '').toString().trim();
     if (raw.isEmpty) return '-';
     return raw
-        .replaceAll('\u2014', '-') // —
-        .replaceAll('\u2013', '-') // –
-        .replaceAll('\u2022', '-') // •
-        .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u0000-\u001f]'), '');
+        .replaceAll('\u2014', '-')
+        .replaceAll('\u2013', '-')
+        .replaceAll('\u2022', '-')
+        .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u0000-\u0009\u000b-\u001f]'), '');
   }
 
   static bool _isCodeOrId(String key, String value) {
@@ -39,16 +67,39 @@ class IncidentReportPdfService {
     return RegExp(r'^[#A-Za-z0-9\-_]+$').hasMatch(value.trim());
   }
 
+  static pw.MemoryImage? _decodeSignatureImage(String? raw) {
+    if (raw == null) return null;
+    var clean = raw.trim();
+    if (clean.isEmpty) return null;
+    final commaIndex = clean.indexOf(',');
+    if (clean.startsWith('data:image') && commaIndex != -1) {
+      clean = clean.substring(commaIndex + 1);
+    }
+    try {
+      final bytes = base64Decode(clean);
+      if (bytes.isEmpty) return null;
+      return pw.MemoryImage(bytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<void> exportReport({
     required String title,
     required Map<String, dynamic> summary,
     required List<Map<String, dynamic>> incidents,
+    String problemDescription = '',
+    String inspectionSummary = '',
     String rootCause = '',
     String actionsTaken = '',
     String impactAssessment = '',
     String preventiveRecommendations = '',
     List<String> consumedParts = const [],
     String maintenanceNotes = '',
+    String technicianName = 'فني الصيانة',
+    String supervisorName = 'مشرف السلامة العامة',
+    String? technicianSignatureBase64,
+    String? supervisorSignatureBase64,
     String fileName = 'safe_campus_report.pdf',
   }) async {
     final arabicFont = await _loadArabicFont();
@@ -163,67 +214,57 @@ class IncidentReportPdfService {
                 ),
               ),
               pw.SizedBox(height: 6),
-              pw.TableHelper.fromTextArray(
-                headers: const ['التاريخ', 'الموقع', 'النوع', 'الحالة'],
+              pw.Table(
                 columnWidths: const {
                   0: pw.FlexColumnWidth(1.4),
                   1: pw.FlexColumnWidth(2.2),
                   2: pw.FlexColumnWidth(1.5),
                   3: pw.FlexColumnWidth(1.2),
                 },
-                headerStyle: pw.TextStyle(
-                  font: arabicFont,
-                  fontFallback: fallbacks,
-                  fontSize: 10,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
-                ),
-                headerDecoration: const pw.BoxDecoration(color: _brandGreen),
-                cellStyle: baseStyle,
-                cellAlignment: pw.Alignment.centerRight,
-                headerAlignment: pw.Alignment.centerRight,
-                cellPadding: const pw.EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 6,
-                ),
                 border: pw.TableBorder.all(color: _borderColor, width: 0.8),
-                data: incidents
-                    .map(
-                      (item) => [
-                    _sanitizeText(item['date']),
-                    _sanitizeText(item['location']),
-                    _sanitizeText(item['category']),
-                    _sanitizeText(item['status']),
-                  ],
-                )
-                    .toList(),
+                children: [
+                  for (final row in [
+                    const ['التاريخ', 'الموقع', 'النوع', 'الحالة'],
+                    for (final item in incidents)
+                      [
+                        _sanitizeText(item['date']),
+                        _sanitizeText(item['location']),
+                        _sanitizeText(item['category']),
+                        _sanitizeText(item['status']),
+                      ],
+                  ].asMap().entries)
+                    pw.TableRow(
+                      decoration: row.key == 0
+                          ? const pw.BoxDecoration(color: _brandGreen)
+                          : null,
+                      children: [
+                        for (final cell in row.value)
+                          pw.Padding(
+                            padding: const pw.EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: pw.Text(
+                              cell,
+                              textDirection: _dir(cell),
+                              textAlign: pw.TextAlign.right,
+                              style: row.key == 0
+                                  ? boldStyle.copyWith(color: PdfColors.white)
+                                  : baseStyle,
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
               ),
               pw.SizedBox(height: 14),
             ],
-            ..._buildSection(
-              'السبب الجذري للحادث',
-              rootCause,
-              arabicFont,
-              fallbacks,
-            ),
-            ..._buildSection(
-              'ملخص الإجراءات المتخذة',
-              actionsTaken,
-              arabicFont,
-              fallbacks,
-            ),
-            ..._buildSection(
-              'تقييم الأثر والضرر',
-              impactAssessment,
-              arabicFont,
-              fallbacks,
-            ),
-            ..._buildSection(
-              'التوصيات الوقائية',
-              preventiveRecommendations,
-              arabicFont,
-              fallbacks,
-            ),
+            ..._buildSection('وصف البلاغ', problemDescription, arabicFont, fallbacks),
+            ..._buildSection('نتيجة الفحص الميداني', inspectionSummary, arabicFont, fallbacks),
+            ..._buildSection('السبب الجذري للحادث', rootCause, arabicFont, fallbacks),
+            ..._buildSection('ملخص الإجراءات المتخذة', actionsTaken, arabicFont, fallbacks),
+            ..._buildSection('تقييم الأثر والضرر', impactAssessment, arabicFont, fallbacks),
+            ..._buildSection('التوصيات الوقائية', preventiveRecommendations, arabicFont, fallbacks),
             if (consumedParts.isNotEmpty || maintenanceNotes.trim().isNotEmpty)
               pw.Container(
                 width: double.infinity,
@@ -281,14 +322,116 @@ class IncidentReportPdfService {
                   ],
                 ),
               ),
+            pw.SizedBox(height: 16),
+            _buildSignaturesSection(
+              technicianName: technicianName,
+              supervisorName: supervisorName,
+              technicianSignatureBase64: technicianSignatureBase64,
+              supervisorSignatureBase64: supervisorSignatureBase64,
+              arabicFont: arabicFont,
+              fallbacks: fallbacks,
+            ),
           ];
         },
       ),
     );
 
+    // طباعة الويب على الآيفون تعرض الصفحة الأولى فقط، لذلك ننزّل الملف كاملاً.
+    if (kIsWeb) {
+      await Printing.sharePdf(bytes: await doc.save(), filename: fileName);
+      return;
+    }
     await Printing.layoutPdf(
       onLayout: (format) async => doc.save(),
       name: fileName,
+    );
+  }
+
+  static pw.Widget _buildSignaturesSection({
+    required String technicianName,
+    required String supervisorName,
+    required String? technicianSignatureBase64,
+    required String? supervisorSignatureBase64,
+    required pw.Font arabicFont,
+    required List<pw.Font> fallbacks,
+  }) {
+    final techImg = _decodeSignatureImage(technicianSignatureBase64);
+    final supImg = _decodeSignatureImage(supervisorSignatureBase64);
+
+    pw.Widget box(String role, String name, pw.MemoryImage? img, String? raw) {
+      final hasTextFallback = img == null &&
+          raw != null &&
+          raw.trim().isNotEmpty &&
+          !raw.trim().startsWith('data:');
+      return pw.Expanded(
+        child: pw.Container(
+          padding: const pw.EdgeInsets.all(10),
+          decoration: pw.BoxDecoration(
+            color: PdfColors.white,
+            borderRadius: pw.BorderRadius.circular(8),
+            border: pw.Border.all(color: _borderColor),
+          ),
+          child: pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text(
+                role,
+                textDirection: pw.TextDirection.rtl,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontFallback: fallbacks,
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                  color: _brandGreen,
+                ),
+              ),
+              pw.SizedBox(height: 2),
+              pw.Text(
+                _sanitizeText(name),
+                textDirection: pw.TextDirection.rtl,
+                style: pw.TextStyle(
+                  font: arabicFont,
+                  fontFallback: fallbacks,
+                  fontSize: 9.5,
+                  color: _textMuted,
+                ),
+              ),
+              pw.SizedBox(height: 8),
+              pw.Container(
+                height: 56,
+                width: double.infinity,
+                alignment: pw.Alignment.center,
+                decoration: pw.BoxDecoration(
+                  color: _softBg,
+                  borderRadius: pw.BorderRadius.circular(6),
+                  border: pw.Border.all(color: _borderColor, width: 0.7),
+                ),
+                child: img != null
+                    ? pw.Image(img, fit: pw.BoxFit.contain)
+                    : pw.Text(
+                  hasTextFallback ? _sanitizeText(raw) : 'غير موقّع',
+                  textDirection: pw.TextDirection.rtl,
+                  style: pw.TextStyle(
+                    font: arabicFont,
+                    fontFallback: fallbacks,
+                    fontSize: 10,
+                    color: _textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return pw.Row(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        box('توقيع الفني', technicianName, techImg, technicianSignatureBase64),
+        pw.SizedBox(width: 12),
+        box('توقيع المشرف', supervisorName, supImg, supervisorSignatureBase64),
+      ],
     );
   }
 
@@ -384,7 +527,7 @@ class IncidentReportPdfService {
           pw.SizedBox(height: 2),
           pw.Text(
             cleanVal,
-            textDirection: isCode ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+            textDirection: isCode ? pw.TextDirection.ltr : _dir(cleanVal),
             softWrap: true,
             style: isCode
                 ? pw.TextStyle(
@@ -435,7 +578,7 @@ class IncidentReportPdfService {
             pw.SizedBox(height: 4),
             pw.Text(
               _sanitizeText(trimmed),
-              textDirection: pw.TextDirection.rtl,
+              textDirection: _dir(trimmed),
               style: pw.TextStyle(
                 font: arabicFont,
                 fontFallback: fallbacks,

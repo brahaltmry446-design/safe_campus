@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'services/session.dart';
 import 'supervisor_incident_report_screen.dart';
 import 'services/api_service.dart';
+import 'services/incident_report_pdf_service.dart';
+import 'staff_dashboard_screen.dart' show TechSignaturePadBox;
 
 class SupervisorWorkerOption {
   final String employeeId;
@@ -37,16 +39,17 @@ class SupervisorReport {
   final String? deadline;
   final String? assignmentNotes;
   final bool noPartsUsed;
+  final String? submissionDate;
   final List<Map<String, dynamic>> inspectionHistory;
 
   bool get canAssign =>
       taskId == null &&
-      assignedEmployeeId == null &&
-      status != 'resolved' &&
-      status != 'awaiting_inspection';
+          assignedEmployeeId == null &&
+          status != 'resolved' &&
+          status != 'awaiting_inspection';
   bool get canEditAssignment =>
       taskId != null &&
-      ['assigned', 'in progress', 'reassigned'].contains(taskStatus);
+          ['assigned', 'in progress', 'reassigned'].contains(taskStatus);
   bool get canInspect => taskId != null && taskStatus == 'completed';
   String? assignedWorker; // الفني المسؤول عن البلاغ
   String? assignedEmployeeId;
@@ -70,6 +73,7 @@ class SupervisorReport {
     this.deadline,
     this.assignmentNotes,
     this.noPartsUsed = false,
+    this.submissionDate,
     this.inspectionHistory = const [],
     this.assignedWorker,
     this.assignedEmployeeId,
@@ -116,9 +120,9 @@ class SupervisorReport {
     };
 
     final rawSeverity =
-        (json['RiskLevel'] ?? json['riskLevel'] ?? json['severity'] ?? 'medium')
-            .toString()
-            .toLowerCase();
+    (json['RiskLevel'] ?? json['riskLevel'] ?? json['severity'] ?? 'medium')
+        .toString()
+        .toLowerCase();
     var normalizedSeverity = 'medium';
     if (rawSeverity.contains('high') || rawSeverity.contains('emerg')) {
       normalizedSeverity = 'high';
@@ -127,11 +131,11 @@ class SupervisorReport {
     }
 
     final desc =
-        (json['ProblemDescription'] ??
-                json['problemDescription'] ??
-                cat['CategoryName'] ??
-                'بلاغ سلامة')
-            .toString();
+    (json['ProblemDescription'] ??
+        json['problemDescription'] ??
+        cat['CategoryName'] ??
+        'بلاغ سلامة')
+        .toString();
 
     final building = (loc['BuildingName'] ?? loc['buildingName'] ?? '')
         .toString();
@@ -145,19 +149,19 @@ class SupervisorReport {
     ].where((e) => e.trim().isNotEmpty).join(' - ');
 
     final phone =
-        (json['ReporterPhone'] ??
-                json['reporterPhone'] ??
-                json['phone'] ??
-                student['Phone'] ??
-                student['phone'])
-            ?.toString();
+    (json['ReporterPhone'] ??
+        json['reporterPhone'] ??
+        json['phone'] ??
+        student['Phone'] ??
+        student['phone'])
+        ?.toString();
 
     final rawTasks = json['maintenanceTasks'] ?? json['tasks'];
     final tasks = rawTasks is List
         ? rawTasks
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList()
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList()
         : <Map<String, dynamic>>[];
     String normalizeTask(Map<String, dynamic> row) =>
         (row['TaskStatus'] ?? row['status'] ?? '')
@@ -166,7 +170,7 @@ class SupervisorReport {
             .toLowerCase()
             .replaceAll('_', ' ');
     final activeTasks = tasks.where(
-      (row) => [
+          (row) => [
         'assigned',
         'in progress',
         'reassigned',
@@ -206,11 +210,11 @@ class SupervisorReport {
       if (tMap['inspections'] is List) {
         inspectionHistory.addAll(
           (tMap['inspections'] as List).whereType<Map>().map(
-            (e) => Map<String, dynamic>.from(e),
+                (e) => Map<String, dynamic>.from(e),
           ),
         );
         inspectionHistory.sort(
-          (a, b) => (b['InspectionDate'] ?? '').toString().compareTo(
+              (a, b) => (b['InspectionDate'] ?? '').toString().compareTo(
             (a['InspectionDate'] ?? '').toString(),
           ),
         );
@@ -233,13 +237,13 @@ class SupervisorReport {
       if (tMap['consumedParts'] is List) {
         parsedParts = (tMap['consumedParts'] as List)
             .map((p) {
-              if (p is Map) {
-                final pName = (p['PartName'] ?? p['partName'] ?? '').toString();
-                final qty = (p['Quantity'] ?? p['quantity'] ?? 1).toString();
-                return pName.isEmpty ? '' : '$pName ($qty)';
-              }
-              return p.toString();
-            })
+          if (p is Map) {
+            final pName = (p['PartName'] ?? p['partName'] ?? '').toString();
+            final qty = (p['Quantity'] ?? p['quantity'] ?? 1).toString();
+            return pName.isEmpty ? '' : '$pName ($qty)';
+          }
+          return p.toString();
+        })
             .where((e) => e.trim().isNotEmpty)
             .toList();
       }
@@ -261,11 +265,11 @@ class SupervisorReport {
       locationAr: locText.isEmpty ? 'الموقع الجامعي المحدد' : locText,
       locationEn: locText.isEmpty ? 'Specified Campus Location' : locText,
       reporterName:
-          (student['FullName'] ??
-                  student['fullName'] ??
-                  json['reporterName'] ??
-                  'مُبلّغ جامعي')
-              .toString(),
+      (student['FullName'] ??
+          student['fullName'] ??
+          json['reporterName'] ??
+          'مُبلّغ جامعي')
+          .toString(),
       reporterPhone: phone,
       severity: normalizedSeverity,
       status: normalizedStatus,
@@ -274,6 +278,7 @@ class SupervisorReport {
       deadline: deadline,
       assignmentNotes: assignmentNotes,
       noPartsUsed: noPartsUsed,
+      submissionDate: json['SubmissionDate']?.toString(),
       inspectionHistory: inspectionHistory,
       assignedWorker: workerName,
       assignedEmployeeId: workerId,
@@ -309,6 +314,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   bool _isLoading = false;
   bool _isUsingFallback = false;
   bool _isLoggingOut = false;
+  bool _isExportingPdf = false;
   bool _pollingReports = false;
   Future<void>? _pollFuture;
   Timer? _refreshTimer;
@@ -354,8 +360,8 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
   String get _effectiveSupervisorId =>
       (widget.supervisorId != null && widget.supervisorId!.trim().isNotEmpty)
-      ? widget.supervisorId!.trim()
-      : api.user!.id;
+          ? widget.supervisorId!.trim()
+          : api.user!.id;
 
   static List<dynamic> _extractReportList(dynamic res) {
     if (res is List) return res;
@@ -461,7 +467,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
             final name = report.assignedWorker ?? id;
             discoveredWorkers.putIfAbsent(
               id,
-              () => SupervisorWorkerOption(
+                  () => SupervisorWorkerOption(
                 employeeId: id,
                 labelAr: '$name ($id)',
                 labelEn: '$name ($id)',
@@ -482,9 +488,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         _isLoading = false;
         _backendNotice = parsed.isEmpty
             ? t(
-                'لا توجد بلاغات مسجلة في قاعدة البيانات حالياً.',
-                'No hazard reports in database yet.',
-              )
+          'لا توجد بلاغات مسجلة في قاعدة البيانات حالياً.',
+          'No hazard reports in database yet.',
+        )
             : null;
       });
     } catch (e) {
@@ -514,26 +520,26 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   String _statusLabel(SupervisorReport report) => report.canAssign
       ? t('بانتظار الإسناد', 'Unassigned')
       : switch (report.status) {
-          'in_progress' =>
-            report.taskStatus == 'assigned'
-                ? t(
-                    'تم الإسناد – بانتظار قبول الفني',
-                    'Assigned – awaiting acceptance',
-                  )
-                : t('جاري الإصلاح', 'In repair'),
-          'awaiting_inspection' => t(
-            'تم الإصلاح – بانتظار الفحص',
-            'Repaired – awaiting inspection',
-          ),
-          'reassigned' => t('أعيدت للصيانة', 'Returned to maintenance'),
-          'resolved' => t('مغلقة ومعتمدة', 'Verified and closed'),
-          _ => t('بانتظار الإسناد', 'Unassigned'),
-        };
+    'in_progress' =>
+    report.taskStatus == 'assigned'
+        ? t(
+      'تم الإسناد – بانتظار قبول الفني',
+      'Assigned – awaiting acceptance',
+    )
+        : t('جاري الإصلاح', 'In repair'),
+    'awaiting_inspection' => t(
+      'تم الإصلاح – بانتظار الفحص',
+      'Repaired – awaiting inspection',
+    ),
+    'reassigned' => t('أعيدت للصيانة', 'Returned to maintenance'),
+    'resolved' => t('مغلقة ومعتمدة', 'Verified and closed'),
+    _ => t('بانتظار الإسناد', 'Unassigned'),
+  };
 
   Future<void> _assignWorkerDialog(
-    SupervisorReport report, {
-    bool edit = false,
-  }) async {
+      SupervisorReport report, {
+        bool edit = false,
+      }) async {
     if (_isUsingFallback ||
         (edit ? !report.canEditAssignment : !report.canAssign))
       return;
@@ -559,7 +565,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       return;
     }
     String? employeeId =
-        workers.any((w) => w.employeeId == report.assignedEmployeeId)
+    workers.any((w) => w.employeeId == report.assignedEmployeeId)
         ? report.assignedEmployeeId
         : null;
     final notes = TextEditingController(
@@ -567,7 +573,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     );
     var selectedDate =
         (edit ? DateTime.tryParse(report.deadline ?? '')?.toLocal() : null) ??
-        DateTime.now().add(const Duration(days: 2));
+            DateTime.now().add(const Duration(days: 2));
     if (DateUtils.dateOnly(selectedDate)
         .isBefore(DateUtils.dateOnly(DateTime.now()))) {
       selectedDate = DateTime.now().add(const Duration(days: 2));
@@ -604,14 +610,14 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     items: workers
                         .map(
                           (w) => DropdownMenuItem(
-                            value: w.employeeId,
-                            child: Text(
-                              _isAr ? w.labelAr : w.labelEn,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
+                        value: w.employeeId,
+                        child: Text(
+                          _isAr ? w.labelAr : w.labelEn,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
                         .toList(),
                     onChanged: busy
                         ? null
@@ -626,24 +632,24 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     onPressed: busy
                         ? null
                         : () async {
-                            final picked = await showDatePicker(
-                              context: ctx,
-                              initialDate: DateUtils.dateOnly(selectedDate),
-                              firstDate: DateUtils.dateOnly(DateTime.now()),
-                              lastDate:
-                                  selectedDate.isAfter(
-                                    DateTime.now().add(
-                                      const Duration(days: 3650),
-                                    ),
-                                  )
-                                  ? selectedDate.add(const Duration(days: 365))
-                                  : DateTime.now().add(
-                                      const Duration(days: 3650),
-                                    ),
-                            );
-                            if (picked != null && ctx.mounted)
-                              setDialogState(() => selectedDate = picked);
-                          },
+                      final picked = await showDatePicker(
+                        context: ctx,
+                        initialDate: DateUtils.dateOnly(selectedDate),
+                        firstDate: DateUtils.dateOnly(DateTime.now()),
+                        lastDate:
+                        selectedDate.isAfter(
+                          DateTime.now().add(
+                            const Duration(days: 3650),
+                          ),
+                        )
+                            ? selectedDate.add(const Duration(days: 365))
+                            : DateTime.now().add(
+                          const Duration(days: 3650),
+                        ),
+                      );
+                      if (picked != null && ctx.mounted)
+                        setDialogState(() => selectedDate = picked);
+                    },
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -678,37 +684,37 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 onPressed: busy || employeeId == null
                     ? null
                     : () async {
-                        setDialogState(() {
-                          busy = true;
-                          errorText = null;
-                        });
-                        try {
-                          final due = _deadlineIso(selectedDate);
-                          if (edit) {
-                            await ApiService.editMaintenanceAssignment(
-                              taskId: report.taskId!,
-                              employeeId: employeeId!,
-                              deadlineIso: due,
-                              assignmentNotes: notes.text.trim(),
-                            );
-                          } else {
-                            await ApiService.assignMaintenanceTask(
-                              reportId: report.backendReportId,
-                              employeeId: employeeId!,
-                              supervisorId: _effectiveSupervisorId,
-                              deadlineIso: due,
-                              maintenanceNotes: notes.text.trim(),
-                            );
-                          }
-                          if (ctx.mounted) Navigator.pop(ctx, true);
-                        } catch (e) {
-                          if (ctx.mounted)
-                            setDialogState(() {
-                              busy = false;
-                              errorText = e.toString();
-                            });
-                        }
-                      },
+                  setDialogState(() {
+                    busy = true;
+                    errorText = null;
+                  });
+                  try {
+                    final due = _deadlineIso(selectedDate);
+                    if (edit) {
+                      await ApiService.editMaintenanceAssignment(
+                        taskId: report.taskId!,
+                        employeeId: employeeId!,
+                        deadlineIso: due,
+                        assignmentNotes: notes.text.trim(),
+                      );
+                    } else {
+                      await ApiService.assignMaintenanceTask(
+                        reportId: report.backendReportId,
+                        employeeId: employeeId!,
+                        supervisorId: _effectiveSupervisorId,
+                        deadlineIso: due,
+                        maintenanceNotes: notes.text.trim(),
+                      );
+                    }
+                    if (ctx.mounted) Navigator.pop(ctx, true);
+                  } catch (e) {
+                    if (ctx.mounted)
+                      setDialogState(() {
+                        busy = false;
+                        errorText = e.toString();
+                      });
+                  }
+                },
                 child: Text(
                   busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save'),
                 ),
@@ -936,6 +942,116 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     if (!mounted) return;
     if (action == 'edit') await _assignWorkerDialog(report, edit: true);
     if (action == 'inspect') await _openInspection(report);
+  }
+
+  // PDF لأي بلاغ بحالته الحالية، مع التواقيع المحفوظة فقط.
+  Future<void> _exportReportPdf(SupervisorReport report) async {
+    if (_isExportingPdf) return;
+    _isExportingPdf = true;
+    try {
+      bool sameReport(Map row) =>
+          row['ReportID']?.toString() == report.backendReportId;
+      final tasks = (await ApiService.getMaintenanceTasks())
+          .where(sameReport)
+          .toList();
+      final incidents = (await ApiService.getIncidentReports())
+          .where(sameReport)
+          .toList();
+
+      Map? task;
+      for (final row in tasks) {
+        if (task == null || row['TaskID']?.toString() == report.taskId) {
+          task = row;
+        }
+      }
+      final Map? incident = incidents.isEmpty ? null : incidents.first;
+
+      Map? approval;
+      final inspections = task?['inspections'];
+      if (inspections is List) {
+        for (final row in inspections) {
+          if (row is Map && row['FinalDecision'] == 'Approved') {
+            approval = row;
+            break;
+          }
+        }
+      }
+
+      String text(Object? value) {
+        final result = (value ?? '').toString().trim();
+        return result.isEmpty ? 'لم يكتمل بعد' : result;
+      }
+
+      String date(Object? value) {
+        final parsed = DateTime.tryParse((value ?? '').toString());
+        return parsed == null ? '-' : _dateText(parsed.toLocal());
+      }
+
+      final parts = <String>[];
+      final taskParts = task?['consumedParts'];
+      if (taskParts is List) {
+        for (final p in taskParts) {
+          if (p is Map) parts.add('${p['PartName']} (x${p['Quantity']})');
+        }
+      }
+      final latestInspection =
+      inspections is List && inspections.isNotEmpty ? inspections.first : null;
+      final taskReport = task?['report'];
+
+      var supervisorName = '-';
+      final incidentSupervisor = incident?['supervisor'];
+      if (approval != null) {
+        final id = approval['SupervisorID']?.toString() ?? '-';
+        supervisorName = id == _effectiveSupervisorId ? widget.userName : id;
+      } else if (incidentSupervisor is Map) {
+        supervisorName = (incidentSupervisor['FullName'] ?? '-').toString();
+      }
+
+      final status = _statusLabel(report);
+      await IncidentReportPdfService.exportReport(
+        title: 'تقرير بلاغ - نظام السلامة الجامعية',
+        summary: {
+          'رقم البلاغ': report.id,
+          'الحالة': status,
+          'الموقع': report.locationAr,
+          'المُبلّغ': report.reporterName,
+          'تاريخ البلاغ': date(report.submissionDate),
+          'تاريخ الإصلاح': date(task?['CompletionDate']),
+        },
+        incidents: [
+          {
+            'date': date(report.submissionDate),
+            'location': report.locationAr,
+            'category': report.titleAr,
+            'status': status,
+          },
+        ],
+        problemDescription: taskReport is Map
+            ? (taskReport['ProblemDescription'] ?? '').toString()
+            : '',
+        inspectionSummary: latestInspection is Map
+            ? IncidentReportPdfService.describeInspection(latestInspection)
+            : 'لم يكتمل بعد',
+        rootCause: text(incident?['RootCause']),
+        actionsTaken: text(incident?['ActionsTaken']),
+        impactAssessment: text(incident?['ImpactAssessment']),
+        preventiveRecommendations: text(incident?['PreventiveRecommendations']),
+        consumedParts: parts,
+        maintenanceNotes: (task?['MaintenanceNotes'] ?? '').toString(),
+        technicianName: report.assignedWorker ?? '-',
+        supervisorName: supervisorName,
+        technicianSignatureBase64: task?['TechnicianSignature']?.toString(),
+        supervisorSignatureBase64: approval?['SupervisorSignature']?.toString(),
+        fileName: 'report_${report.backendReportId}.pdf',
+      );
+    } catch (e) {
+      _showMessage(
+        t('تعذر تصدير التقرير: $e', 'Failed to export report: $e'),
+        error: true,
+      );
+    } finally {
+      _isExportingPdf = false;
+    }
   }
 
   Future<void> _logout() async {
@@ -1210,273 +1326,282 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     color: const Color(0xFF1A5D3A),
                     child: _isLoading
                         ? const Center(
-                            child: CircularProgressIndicator(
-                              color: Color(0xFF1A5D3A),
-                            ),
-                          )
+                      child: CircularProgressIndicator(
+                        color: Color(0xFF1A5D3A),
+                      ),
+                    )
                         : ListView.builder(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: _filteredList.length,
-                            itemBuilder: (context, index) {
-                              final item = _filteredList[index];
-                              return Container(
-                                margin: const EdgeInsets.only(bottom: 12),
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: const Color(0xFFE5ECE8),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Expanded(
-                                          flex: 3,
-                                          child: Text(
-                                            item.id,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textDirection: TextDirection.ltr,
-                                            textAlign: _isAr
-                                                ? TextAlign.right
-                                                : TextAlign.left,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              color: Color(0xFF6B7C72),
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: _buildSeverityBadge(
-                                            item.severity,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      item.displayTitle(_isAr),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: _filteredList.length,
+                      itemBuilder: (context, index) {
+                        final item = _filteredList[index];
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: const Color(0xFFE5ECE8),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    flex: 3,
+                                    child: Text(
+                                      item.id,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: TextDirection.ltr,
+                                      textAlign: _isAr
+                                          ? TextAlign.right
+                                          : TextAlign.left,
                                       style: const TextStyle(
-                                        fontSize: 15,
                                         fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1A2E22),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
                                         color: Color(0xFF6B7C72),
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      _statusLabel(item),
-                                      style: TextStyle(
-                                        color: item.canInspect
-                                            ? const Color(0xFFB45309)
-                                            : const Color(0xFF176B3A),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: _buildSeverityBadge(
+                                      item.severity,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                item.displayTitle(_isAr),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1A2E22),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF6B7C72),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                _statusLabel(item),
+                                style: TextStyle(
+                                  color: item.canInspect
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF176B3A),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: item.assignedWorker != null
+                                      ? const Color(0xFFE6F4EA)
+                                      : const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      item.assignedWorker != null
+                                          ? Icons.engineering
+                                          : Icons.warning_amber_rounded,
+                                      size: 16,
+                                      color: item.assignedWorker != null
+                                          ? const Color(0xFF135233)
+                                          : const Color(0xFFD97706),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        item.assignedWorker != null
+                                            ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
+                                            : t(
+                                          'لم يتم إسناد الفني بعد',
+                                          'Not assigned to any technician yet',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color:
+                                          item.assignedWorker != null
+                                              ? const Color(0xFF135233)
+                                              : const Color(0xFFD97706),
+                                        ),
                                       ),
                                     ),
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: item.assignedWorker != null
-                                            ? const Color(0xFFE6F4EA)
-                                            : const Color(0xFFFEF3C7),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Row(
+                                  ],
+                                ),
+                              ),
+                              if (item.consumedParts != null &&
+                                  item.consumedParts!.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFF4F7F5),
+                                    borderRadius: BorderRadius.circular(
+                                      10,
+                                    ),
+                                    border: Border.all(
+                                      color: const Color(0xFFE5ECE8),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
                                         children: [
-                                          Icon(
-                                            item.assignedWorker != null
-                                                ? Icons.engineering
-                                                : Icons.warning_amber_rounded,
+                                          const Icon(
+                                            Icons.build_circle_outlined,
                                             size: 16,
-                                            color: item.assignedWorker != null
-                                                ? const Color(0xFF135233)
-                                                : const Color(0xFFD97706),
+                                            color: Color(0xFF1A5D3A),
                                           ),
                                           const SizedBox(width: 6),
                                           Expanded(
                                             child: Text(
-                                              item.assignedWorker != null
-                                                  ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
-                                                  : t(
-                                                      'لم يتم إسناد الفني بعد',
-                                                      'Not assigned to any technician yet',
-                                                    ),
-                                              style: TextStyle(
+                                              t(
+                                                'القطع المستهلكة الموثقة من الفني:',
+                                                'Consumed Parts from Worker:',
+                                              ),
+                                              style: const TextStyle(
                                                 fontSize: 12,
-                                                fontWeight: FontWeight.bold,
-                                                color:
-                                                    item.assignedWorker != null
-                                                    ? const Color(0xFF135233)
-                                                    : const Color(0xFFD97706),
+                                                fontWeight:
+                                                FontWeight.bold,
+                                                color: Color(0xFF1A2E22),
                                               ),
                                             ),
                                           ),
                                         ],
                                       ),
-                                    ),
-                                    if (item.consumedParts != null &&
-                                        item.consumedParts!.isNotEmpty) ...[
-                                      const SizedBox(height: 8),
-                                      Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFF4F7F5),
-                                          borderRadius: BorderRadius.circular(
-                                            10,
+                                      const SizedBox(height: 4),
+                                      ...item.consumedParts!.map(
+                                            (part) => Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 22,
+                                            top: 2,
                                           ),
-                                          border: Border.all(
-                                            color: const Color(0xFFE5ECE8),
+                                          child: Text(
+                                            '• $part',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: Color(0xFF15803D),
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                const Icon(
-                                                  Icons.build_circle_outlined,
-                                                  size: 16,
-                                                  color: Color(0xFF1A5D3A),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Expanded(
-                                                  child: Text(
-                                                    t(
-                                                      'القطع المستهلكة الموثقة من الفني:',
-                                                      'Consumed Parts from Worker:',
-                                                    ),
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: Color(0xFF1A2E22),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 4),
-                                            ...item.consumedParts!.map(
-                                              (part) => Padding(
-                                                padding: const EdgeInsets.only(
-                                                  right: 22,
-                                                  top: 2,
-                                                ),
-                                                child: Text(
-                                                  '• $part',
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    color: Color(0xFF15803D),
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            if (item.maintenanceNote !=
-                                                null) ...[
-                                              const SizedBox(height: 4),
-                                              Text(
-                                                '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFF6B7C72),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
                                         ),
                                       ),
-                                    ],
-                                    const SizedBox(height: 12),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        OutlinedButton.icon(
-                                          onPressed: () => _openDetails(item),
-                                          icon: const Icon(
-                                            Icons.info_outline,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            t(
-                                              'بيانات البلاغ',
-                                              'Report details',
-                                            ),
+                                      if (item.maintenanceNote !=
+                                          null) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            color: Color(0xFF6B7C72),
                                           ),
                                         ),
-                                        if (item.canAssign)
-                                          ElevatedButton.icon(
-                                            onPressed: () =>
-                                                _assignWorkerDialog(item),
-                                            icon: const Icon(
-                                              Icons.assignment_ind_rounded,
-                                              size: 16,
-                                            ),
-                                            label: Text(
-                                              t(
-                                                'إسناد الفني',
-                                                'Assign technician',
-                                              ),
-                                            ),
-                                          ),
-                                        if (item.canInspect)
-                                          ElevatedButton.icon(
-                                            onPressed: () =>
-                                                _openInspection(item),
-                                            icon: const Icon(
-                                              Icons.fact_check_outlined,
-                                              size: 16,
-                                            ),
-                                            label: Text(
-                                              t(
-                                                'فحص الإصلاح',
-                                                'Inspect repair',
-                                              ),
-                                            ),
-                                          ),
-                                        if (item.status == 'resolved')
-                                          OutlinedButton.icon(
-                                            onPressed: () =>
-                                                _openIncidentModule(
-                                                  0,
-                                                  report: item,
-                                                ),
-                                            icon: const Icon(
-                                              Icons.picture_as_pdf_outlined,
-                                              size: 16,
-                                            ),
-                                            label: Text(
-                                              t(
-                                                'تقرير شامل PDF',
-                                                'Full PDF report',
-                                              ),
-                                            ),
-                                          ),
                                       ],
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              );
-                            },
+                              ],
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: () => _openDetails(item),
+                                    icon: const Icon(
+                                      Icons.info_outline,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      t(
+                                        'بيانات البلاغ',
+                                        'Report details',
+                                      ),
+                                    ),
+                                  ),
+                                  if (item.canAssign)
+                                    ElevatedButton.icon(
+                                      onPressed: () =>
+                                          _assignWorkerDialog(item),
+                                      icon: const Icon(
+                                        Icons.assignment_ind_rounded,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        t(
+                                          'إسناد الفني',
+                                          'Assign technician',
+                                        ),
+                                      ),
+                                    ),
+                                  if (item.canInspect)
+                                    ElevatedButton.icon(
+                                      onPressed: () =>
+                                          _openInspection(item),
+                                      icon: const Icon(
+                                        Icons.fact_check_outlined,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        t(
+                                          'فحص الإصلاح',
+                                          'Inspect repair',
+                                        ),
+                                      ),
+                                    ),
+                                  OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _exportReportPdf(item),
+                                    icon: const Icon(
+                                      Icons.picture_as_pdf_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text('PDF'),
+                                  ),
+                                  if (item.status == 'resolved')
+                                    OutlinedButton.icon(
+                                      onPressed: () =>
+                                          _openIncidentModule(
+                                            0,
+                                            report: item,
+                                          ),
+                                      icon: const Icon(
+                                        Icons.description_outlined,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        t(
+                                          'تقرير الحادث',
+                                          'Incident report',
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
                           ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],
@@ -1631,6 +1756,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
   final _picker = ImagePicker();
   Uint8List? _photo;
   String? _mime;
+  String? _signature;
   String _decision = 'Approved';
   String? _employee;
   DateTime _deadline = DateTime.now().add(const Duration(days: 2));
@@ -1644,7 +1770,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
   void initState() {
     super.initState();
     if (widget.workers.any(
-      (w) => w.employeeId == widget.report.assignedEmployeeId,
+          (w) => w.employeeId == widget.report.assignedEmployeeId,
     )) {
       _employee = widget.report.assignedEmployeeId;
     }
@@ -1676,24 +1802,24 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
       if (!mounted) return;
       final isJpeg =
           bytes.length > 4 &&
-          bytes[0] == 255 &&
-          bytes[1] == 216 &&
-          bytes[2] == 255 &&
-          bytes[bytes.length - 2] == 255 &&
-          bytes[bytes.length - 1] == 217;
+              bytes[0] == 255 &&
+              bytes[1] == 216 &&
+              bytes[2] == 255 &&
+              bytes[bytes.length - 2] == 255 &&
+              bytes[bytes.length - 1] == 217;
       final isPng =
           bytes.length > 16 &&
-          bytes[0] == 137 &&
-          bytes[1] == 80 &&
-          bytes[2] == 78 &&
-          bytes[3] == 71 &&
-          bytes[4] == 13 &&
-          bytes[5] == 10 &&
-          bytes[6] == 26 &&
-          bytes[7] == 10;
+              bytes[0] == 137 &&
+              bytes[1] == 80 &&
+              bytes[2] == 78 &&
+              bytes[3] == 71 &&
+              bytes[4] == 13 &&
+              bytes[5] == 10 &&
+              bytes[6] == 26 &&
+              bytes[7] == 10;
       if (bytes.length > 768000 || (!isJpeg && !isPng)) {
         setState(
-          () => _error = t(
+              () => _error = t(
             'الصورة غير مدعومة أو كبيرة جداً. أعد التصوير.',
             'Unsupported or oversized photo. Retake it.',
           ),
@@ -1708,7 +1834,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
     } catch (e) {
       if (mounted)
         setState(
-          () => _error = t(
+              () => _error = t(
             'تعذر التقاط الصورة: $e',
             'Could not capture photo: $e',
           ),
@@ -1723,7 +1849,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
     final photo = _photo;
     if (photo == null || _mime == null) {
       setState(
-        () => _error = t(
+            () => _error = t(
           'التقط صورة من الموقع أولاً.',
           'Take a site photo first.',
         ),
@@ -1733,16 +1859,25 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
     final approved = _decision == 'Approved';
     if (approved && !_checks.every((v) => v)) {
       setState(
-        () => _error = t(
+            () => _error = t(
           'يجب تأكيد جميع نقاط الفحص قبل الاعتماد.',
           'All checks must pass before approval.',
         ),
       );
       return;
     }
+    if (approved && _signature == null) {
+      setState(
+            () => _error = t(
+          'وقّع قبل اعتماد الإصلاح.',
+          'Sign before approving the repair.',
+        ),
+      );
+      return;
+    }
     if (!approved && (_reason.text.trim().isEmpty || _employee == null)) {
       setState(
-        () => _error = t(
+            () => _error = t(
           'اكتب سبب الرفض واختر الفني لإعادة الإسناد.',
           'Enter a rejection reason and choose a technician.',
         ),
@@ -1751,7 +1886,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
     }
     if (_notes.text.length > 5000 || _reason.text.length > 5000) {
       setState(
-        () => _error = t('الملاحظات طويلة جداً.', 'Notes are too long.'),
+            () => _error = t('الملاحظات طويلة جداً.', 'Notes are too long.'),
       );
       return;
     }
@@ -1771,6 +1906,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
         partsVerified: _checks[4],
         evidenceBase64: base64Encode(photo),
         evidenceMime: _mime!,
+        supervisorSignature: approved ? _signature : null,
         inspectionNotes: _notes.text.trim(),
         rejectionNotes: approved ? null : _reason.text.trim(),
         reassignEmployeeId: approved ? null : _employee,
@@ -1819,247 +1955,258 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
             ),
           ),
           body: SafeArea(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
-              children: [
-                _section([
-                  Text(
-                    report.displayTitle(widget.isArabic),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(widget.isArabic ? report.locationAr : report.locationEn),
-                  Text(
-                    '${t('الفني', 'Technician')}: ${report.assignedWorker ?? ''}',
-                  ),
-                  if ((report.maintenanceNote ?? '').isNotEmpty)
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _section([
                     Text(
-                      '${t('ملاحظات الفني', 'Technician notes')}: ${report.maintenanceNote}',
+                      report.displayTitle(widget.isArabic),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  const Divider(),
-                  Text(
-                    t('القطع المستخدمة', 'Consumed parts'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  if (report.noPartsUsed)
-                    Text(t('لم تستخدم قطع', 'No parts used'))
-                  else if (report.consumedParts?.isNotEmpty == true)
-                    for (final part in report.consumedParts!) Text('• $part')
-                  else
-                    Text(t('لا توجد قطع مسجلة', 'No logged parts')),
-                ]),
-                const SizedBox(height: 12),
-                _section([
-                  Text(
-                    t('صورة الفحص (مطلوبة)', 'Inspection photo (required)'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                    const SizedBox(height: 6),
+                    Text(widget.isArabic ? report.locationAr : report.locationEn),
+                    Text(
+                      '${t('الفني', 'Technician')}: ${report.assignedWorker ?? ''}',
                     ),
-                  ),
+                    if ((report.maintenanceNote ?? '').isNotEmpty)
+                      Text(
+                        '${t('ملاحظات الفني', 'Technician notes')}: ${report.maintenanceNote}',
+                      ),
+                    const Divider(),
+                    Text(
+                      t('القطع المستخدمة', 'Consumed parts'),
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    if (report.noPartsUsed)
+                      Text(t('لم تستخدم قطع', 'No parts used'))
+                    else if (report.consumedParts?.isNotEmpty == true)
+                      for (final part in report.consumedParts!) Text('• $part')
+                    else
+                      Text(t('لا توجد قطع مسجلة', 'No logged parts')),
+                  ]),
                   const SizedBox(height: 12),
-                  if (_photo != null)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.memory(
-                        _photo!,
-                        height: 205,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
+                  _section([
+                    Text(
+                      t('صورة الفحص (مطلوبة)', 'Inspection photo (required)'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: _busy || _capturing ? null : _takePhoto,
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: Text(
-                      _capturing
-                          ? t('جاري فتح الكاميرا...', 'Opening camera...')
-                          : _photo == null
-                          ? t('التقاط صورة من الموقع', 'Capture site photo')
-                          : t('إعادة التصوير', 'Retake photo'),
-                    ),
-                  ),
-                  if (_photo != null)
-                    TextButton(
-                      onPressed: _busy || _capturing
-                          ? null
-                          : () => setState(() {
-                              _photo = null;
-                              _mime = null;
-                              _checks[3] = false;
-                            }),
-                      child: Text(t('حذف الصورة', 'Remove photo')),
-                    ),
-                ]),
-                const SizedBox(height: 12),
-                _section([
-                  Text(
-                    t('قائمة التحقق', 'Inspection checklist'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  for (var i = 0; i < labels.length; i++)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      activeColor: const Color(0xFF176B3A),
-                      title: Text(labels[i]),
-                      value: _checks[i],
-                      onChanged: _busy
-                          ? null
-                          : (value) =>
-                                setState(() => _checks[i] = value ?? false),
-                    ),
-                  TextField(
-                    controller: _notes,
-                    enabled: !_busy,
-                    maxLines: 3,
-                    maxLength: 5000,
-                    decoration: InputDecoration(
-                      labelText: t(
-                        'ملاحظات الفحص (اختياري)',
-                        'Inspection notes (optional)',
-                      ),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                ]),
-                const SizedBox(height: 12),
-                _section([
-                  Text(
-                    t('نتيجة الفحص', 'Inspection decision'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      ChoiceChip(
-                        label: Text(t('اعتماد الإصلاح', 'Approve')),
-                        selected: _decision == 'Approved',
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() => _decision = 'Approved'),
-                      ),
-                      ChoiceChip(
-                        label: Text(
-                          t('رفض وإعادة الإسناد', 'Reject & reassign'),
-                        ),
-                        selected: _decision == 'Rejected',
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() => _decision = 'Rejected'),
-                      ),
-                    ],
-                  ),
-                  if (_decision == 'Rejected') ...[
                     const SizedBox(height: 12),
+                    if (_photo != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.memory(
+                          _photo!,
+                          height: 205,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: _busy || _capturing ? null : _takePhoto,
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: Text(
+                        _capturing
+                            ? t('جاري فتح الكاميرا...', 'Opening camera...')
+                            : _photo == null
+                            ? t('التقاط صورة من الموقع', 'Capture site photo')
+                            : t('إعادة التصوير', 'Retake photo'),
+                      ),
+                    ),
+                    if (_photo != null)
+                      TextButton(
+                        onPressed: _busy || _capturing
+                            ? null
+                            : () => setState(() {
+                          _photo = null;
+                          _mime = null;
+                          _checks[3] = false;
+                        }),
+                        child: Text(t('حذف الصورة', 'Remove photo')),
+                      ),
+                  ]),
+                  const SizedBox(height: 12),
+                  _section([
+                    Text(
+                      t('قائمة التحقق', 'Inspection checklist'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    for (var i = 0; i < labels.length; i++)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: const Color(0xFF176B3A),
+                        title: Text(labels[i]),
+                        value: _checks[i],
+                        onChanged: _busy
+                            ? null
+                            : (value) =>
+                            setState(() => _checks[i] = value ?? false),
+                      ),
                     TextField(
-                      controller: _reason,
+                      controller: _notes,
                       enabled: !_busy,
                       maxLines: 3,
                       maxLength: 5000,
                       decoration: InputDecoration(
                         labelText: t(
-                          'سبب الرفض (مطلوب)',
-                          'Rejection reason (required)',
+                          'ملاحظات الفحص (اختياري)',
+                          'Inspection notes (optional)',
                         ),
                         border: const OutlineInputBorder(),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      initialValue: _employee,
-                      isExpanded: true,
-                      itemHeight: null,
-                      decoration: InputDecoration(
-                        labelText: t(
-                          'الفني لإعادة الإسناد',
-                          'Reassign technician',
-                        ),
-                        border: const OutlineInputBorder(),
+                  ]),
+                  const SizedBox(height: 12),
+                  _section([
+                    Text(
+                      t('نتيجة الفحص', 'Inspection decision'),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
                       ),
-                      items: widget.workers
-                          .map(
-                            (w) => DropdownMenuItem(
-                              value: w.employeeId,
-                              child: Text(
-                                widget.isArabic ? w.labelAr : w.labelEn,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        ChoiceChip(
+                          label: Text(t('اعتماد الإصلاح', 'Approve')),
+                          selected: _decision == 'Approved',
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() => _decision = 'Approved'),
+                        ),
+                        ChoiceChip(
+                          label: Text(
+                            t('رفض وإعادة الإسناد', 'Reject & reassign'),
+                          ),
+                          selected: _decision == 'Rejected',
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() => _decision = 'Rejected'),
+                        ),
+                      ],
+                    ),
+                    if (_decision == 'Rejected') ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _reason,
+                        enabled: !_busy,
+                        maxLines: 3,
+                        maxLength: 5000,
+                        decoration: InputDecoration(
+                          labelText: t(
+                            'سبب الرفض (مطلوب)',
+                            'Rejection reason (required)',
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      DropdownButtonFormField<String>(
+                        initialValue: _employee,
+                        isExpanded: true,
+                        itemHeight: null,
+                        decoration: InputDecoration(
+                          labelText: t(
+                            'الفني لإعادة الإسناد',
+                            'Reassign technician',
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: widget.workers
+                            .map(
+                              (w) => DropdownMenuItem(
+                            value: w.employeeId,
+                            child: Text(
+                              widget.isArabic ? w.labelAr : w.labelEn,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          )
-                          .toList(),
-                      onChanged: _busy
-                          ? null
-                          : (value) => setState(() => _employee = value),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.event),
-                      label: Text(
-                        '${t('موعد الإصلاح الجديد', 'New deadline')}: ${_dateText(_deadline)}',
+                          ),
+                        )
+                            .toList(),
+                        onChanged: _busy
+                            ? null
+                            : (value) => setState(() => _employee = value),
                       ),
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final date = await showDatePicker(
-                                context: context,
-                                initialDate: DateUtils.dateOnly(_deadline),
-                                firstDate: DateUtils.dateOnly(DateTime.now()),
-                                lastDate: DateTime.now().add(
-                                  const Duration(days: 3650),
-                                ),
-                              );
-                              if (date != null && mounted)
-                                setState(() => _deadline = date);
-                            },
-                    ),
-                  ],
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.event),
+                        label: Text(
+                          '${t('موعد الإصلاح الجديد', 'New deadline')}: ${_dateText(_deadline)}',
+                        ),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                          final date = await showDatePicker(
+                            context: context,
+                            initialDate: DateUtils.dateOnly(_deadline),
+                            firstDate: DateUtils.dateOnly(DateTime.now()),
+                            lastDate: DateTime.now().add(
+                              const Duration(days: 3650),
+                            ),
+                          );
+                          if (date != null && mounted)
+                            setState(() => _deadline = date);
+                        },
+                      ),
+                    ],
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          _error!,
+                          style: const TextStyle(color: Color(0xFFB91C1C)),
+                        ),
+                      ),
+                    if (_decision == 'Approved') ...[
+                      const SizedBox(height: 12),
+                      TechSignaturePadBox(
+                        title: t('توقيع المشرف', 'Supervisor signature'),
+                        initialBase64: _signature,
+                        onChanged: (value) => setState(() => _signature = value),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: _busy || _capturing ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _decision == 'Approved'
+                            ? const Color(0xFF176B3A)
+                            : const Color(0xFFB91C1C),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
                       child: Text(
-                        _error!,
-                        style: const TextStyle(color: Color(0xFFB91C1C)),
+                        _busy
+                            ? t('جاري حفظ الفحص...', 'Saving inspection...')
+                            : _decision == 'Approved'
+                            ? t(
+                          'اعتماد الفحص وإغلاق البلاغ',
+                          'Approve and close report',
+                        )
+                            : t(
+                          'رفض الفحص وإعادة الإسناد',
+                          'Reject and reassign',
+                        ),
                       ),
                     ),
-                  const SizedBox(height: 8),
-                  ElevatedButton(
-                    onPressed: _busy || _capturing ? null : _submit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _decision == 'Approved'
-                          ? const Color(0xFF176B3A)
-                          : const Color(0xFFB91C1C),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: Text(
-                      _busy
-                          ? t('جاري حفظ الفحص...', 'Saving inspection...')
-                          : _decision == 'Approved'
-                          ? t(
-                              'اعتماد الفحص وإغلاق البلاغ',
-                              'Approve and close report',
-                            )
-                          : t(
-                              'رفض الفحص وإعادة الإسناد',
-                              'Reject and reassign',
-                            ),
-                    ),
-                  ),
-                ]),
-              ],
+                  ]),
+                ],
+              ),
             ),
           ),
         ),

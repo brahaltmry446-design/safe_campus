@@ -9,7 +9,6 @@
 
  const { authorizeRoles } = require('../middleware/roleMiddleware');
 
-
  // ==========================================
  // Validation Helpers
  // ==========================================
@@ -88,7 +87,6 @@
      return result.data;
  }
 
-
  // ==========================================
  // Zod Schemas
  // ==========================================
@@ -104,7 +102,6 @@
          'false',
      ]).optional(),
  }).strict();
-
 
  // POST /api/reports
  const createReportSchema = z.object({
@@ -135,12 +132,10 @@
          .optional(),
  }).strict();
 
-
  // PATCH /api/reports/:id/status
  const updateStatusSchema = z.object({
      status: z.enum(reportStatuses),
  }).strict();
-
 
  // ==========================================
  // 1. Get Reports
@@ -290,6 +285,21 @@
                                  Deadline: 'desc',
                              },
                          },
+
+                         ...(req.user.role === 'supervisor' ? {
+                             incidentReports: {
+                                 orderBy: { IncidentReportID: 'desc' },
+                                 take: 1,
+                                 include: {
+                                     supervisor: {
+                                         select: {
+                                             SupervisorID: true,
+                                             FullName: true,
+                                         },
+                                     },
+                                 },
+                             },
+                         } : {}),
                      },
 
                      orderBy: {
@@ -311,7 +321,6 @@
          }
      }
  );
-
 
  // ==========================================
  // 2. Create Report
@@ -517,7 +526,6 @@
      }
  );
 
-
  // ==========================================
  // 3. Update Report Status
  // Supervisor Only
@@ -601,7 +609,6 @@
      }
  );
 
-
  // ==========================================
  // 4. Approve Report / Sync Certification
  // Supervisor Only
@@ -635,7 +642,7 @@
                  }
 
                  if (report.CurrentStatus === 'Resolved') {
-                     return { report };
+                     return { report, alreadyApproved: true };
                  }
 
                  const updated = await tx.hAZARD_REPORT.update({
@@ -649,7 +656,7 @@
                      include: { statusHistory: true },
                  });
 
-                 return { report: updated };
+                 return { report: updated, alreadyApproved: false };
              }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
              if (outcome.code) {
@@ -657,7 +664,10 @@
              }
 
              return res.status(200).json({
-                 message: 'Report approved successfully',
+                 message: outcome.alreadyApproved
+                     ? 'Report is already approved'
+                     : 'Report approved successfully',
+                 alreadyApproved: outcome.alreadyApproved,
                  report: outcome.report,
              });
          } catch (error) {

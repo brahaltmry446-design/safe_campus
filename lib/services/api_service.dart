@@ -302,8 +302,14 @@ class ApiService {
     bool noPartsConsumed = false,
     List<dynamic> consumedParts = const [],
     List<String> photoUrls = const [],
+    String? technicianSignature,
   }) async {
     final id = _clean(taskId);
+    final cleanSig =
+    (technicianSignature != null && technicianSignature.trim().isNotEmpty)
+        ? technicianSignature.trim()
+        : null;
+
     if (api.legacy) {
       return api.request(
         'PATCH',
@@ -314,6 +320,7 @@ class ApiService {
           if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
           'consumedParts': noPartsConsumed ? [] : consumedParts,
           'photoUrls': photoUrls,
+          if (cleanSig != null) 'technicianSignature': cleanSig,
         },
       );
     }
@@ -359,6 +366,7 @@ class ApiService {
         'status': status,
         if (maintenanceNotes != null) 'notes': maintenanceNotes,
         'noPartsUsed': noPartsConsumed,
+        if (cleanSig != null) 'technicianSignature': cleanSig,
       },
     );
   }
@@ -378,6 +386,7 @@ class ApiService {
     String? rejectionNotes,
     String? reassignEmployeeId,
     String? reassignmentDeadline,
+    String? supervisorSignature,
   }) {
     if (!api.legacy) {
       throw const ApiException(
@@ -395,6 +404,8 @@ class ApiService {
         'partsVerified': partsVerified,
         'finalDecision': finalDecision,
         'evidence': {'mimeType': evidenceMime, 'base64': evidenceBase64},
+        if (supervisorSignature != null)
+          'supervisorSignature': supervisorSignature,
         if (inspectionNotes != null) 'inspectionNotes': inspectionNotes,
         if (rejectionNotes != null) 'rejectionNotes': rejectionNotes,
         if (reassignEmployeeId != null)
@@ -444,8 +455,14 @@ class ApiService {
           final task = (detail['tasks'] as List).firstOrNull;
           final incident = list.firstOrNull;
           final categoryName = r['CategoryName'] ??
-              (r['category'] is Map ? (r['category'] as Map)['CategoryName'] : null);
+              (r['category'] is Map
+                  ? (r['category'] as Map)['CategoryName']
+                  : null);
           final approvedAt = incident?['ApprovedAt'];
+          final techSig = (incident?['TechnicianSignature'] ??
+              task?['TechnicianSignature'])
+              ?.toString();
+          final supSig = incident?['SupervisorSignature']?.toString();
           return <String, dynamic>{
             ...r,
             if (categoryName != null) 'CategoryName': categoryName,
@@ -455,10 +472,14 @@ class ApiService {
             'impactAssessment': incident?['ImpactAssessment'],
             'preventiveRecommendations': incident?['PreventiveRecommendations'],
             'reportDate': r['SubmissionDate'],
-            'closingDate': approvedAt ?? '—',
+            'closingDate': approvedAt ?? task?['CompletionDate'] ?? '—',
             'ApprovedAt': approvedAt,
             'maintenanceNotes': task?['MaintenanceNotes'] ?? '',
             'assignedWorker': task?['EmployeeID'],
+            if (techSig != null && techSig.trim().isNotEmpty)
+              'TechnicianSignature': techSig,
+            if (supSig != null && supSig.trim().isNotEmpty)
+              'SupervisorSignature': supSig,
             'consumedParts': [
               for (final p in (task?['parts'] ?? []))
                 "${p['PartName']} (${p['Quantity']})",
@@ -474,6 +495,8 @@ class ApiService {
   }
 
   static Future<Object?> saveIncidentReport({required Json payload}) async {
+    final techSig = payload['technicianSignature']?.toString().trim();
+    final supSig = payload['supervisorSignature']?.toString().trim();
     final cleanBody = <String, dynamic>{
       'reportId': payload['reportId'].toString(),
       'rootCause': (payload['rootCause'] ?? '').toString().trim(),
@@ -487,10 +510,13 @@ class ApiService {
       (payload['preventiveRecommendations'] ?? '').toString().trim(),
       if (api.legacy && payload['reportStatus'] != null)
         'reportStatus': payload['reportStatus'],
+      if (api.legacy && techSig != null && techSig.isNotEmpty)
+        'technicianSignature': techSig,
       if (api.legacy &&
           payload['reportStatus'] == 'Approved' &&
-          payload['supervisorSignature'] != null)
-        'supervisorSignature': payload['supervisorSignature'],
+          supSig != null &&
+          supSig.isNotEmpty)
+        'supervisorSignature': supSig,
     };
 
     if (api.legacy) {
