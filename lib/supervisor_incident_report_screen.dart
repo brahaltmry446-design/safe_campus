@@ -24,6 +24,8 @@ class IncidentReportData {
   List<String> consumedPartsList;
   String maintenanceReasonNotes;
   String repairPhotoUrl;
+  String problemDescription;
+  String inspectionSummary;
   String? technicianSignatureBase64;
   String? supervisorSignatureBase64;
 
@@ -44,6 +46,8 @@ class IncidentReportData {
     this.consumedPartsList = const <String>[],
     this.maintenanceReasonNotes = '',
     this.repairPhotoUrl = '',
+    this.problemDescription = '',
+    this.inspectionSummary = '',
     this.technicianSignatureBase64,
     this.supervisorSignatureBase64,
   });
@@ -138,7 +142,7 @@ class IncidentReportData {
     String? taskTechSig;
     String? taskCompletionDate;
 
-    final tasksRaw = json['maintenanceTasks'];
+    final tasksRaw = json['maintenanceTasks'] ?? rep['maintenanceTasks'];
     if (tasksRaw is List && tasksRaw.isNotEmpty && tasksRaw.first is Map) {
       final t0 = Map<String, dynamic>.from(tasksRaw.first as Map);
       if (assignedWorker.isEmpty) {
@@ -261,11 +265,7 @@ class IncidentReportData {
         'technicianSignature': technicianSignatureBase64!.trim(),
       if (supervisorSignatureBase64 != null &&
           supervisorSignatureBase64!.trim().isNotEmpty)
-        'supervisorSignature': supervisorSignatureBase64!.trim()
-      else if (cleanStatus == 'Approved')
-        'supervisorSignature': approvingSupervisor.trim().isNotEmpty
-            ? approvingSupervisor.trim()
-            : 'Supervisor',
+        'supervisorSignature': supervisorSignatureBase64!.trim(),
     };
   }
 }
@@ -399,7 +399,7 @@ class _SupervisorIncidentReportMainScreenState
         hazardType: categoryText.isEmpty ? 'بلاغ سلامة' : categoryText,
         location: (_isAr ? d.locationAr : d.locationEn).toString(),
         closingDate: '—',
-        rootCause: (d.maintenanceNote ?? '').toString(),
+        rootCause: '',
         summaryActions: '',
         impactAssessment: '',
         preventiveRecommendations: '',
@@ -431,10 +431,76 @@ class _SupervisorIncidentReportMainScreenState
       _reportsArchive
         ..clear()
         ..addAll(deduped);
+      await _fillFromTasks();
     } catch (_) {
       _archiveError = true;
     } finally {
       if (mounted) setState(() => _isLoadingArchive = false);
+    }
+  }
+
+  // يعبّي بيانات التقرير من مهمة الصيانة والفحص الميداني الفعليين.
+  Future<void> _fillFromTasks() async {
+    try {
+      final tasks = await ApiService.getMaintenanceTasks();
+      for (final report in _reportsArchive) {
+        for (final task in tasks) {
+          if (task['ReportID']?.toString() != report.backendId) continue;
+
+          final source = task['report'];
+          if (source is Map) {
+            report.problemDescription =
+                (source['ProblemDescription'] ?? '').toString().trim();
+          }
+          final technician = task['technician'];
+          if (technician is Map && technician['FullName'] != null) {
+            report.assignedWorker = technician['FullName'].toString();
+          }
+          final completed = (task['CompletionDate'] ?? '').toString();
+          if (completed.isNotEmpty) {
+            report.closingDate = IncidentReportData._formatDateOnly(completed);
+          }
+          final notes = (task['MaintenanceNotes'] ?? '').toString().trim();
+          if (notes.isNotEmpty) report.maintenanceReasonNotes = notes;
+          final parts = task['consumedParts'];
+          if (parts is List && parts.isNotEmpty) {
+            report.consumedPartsList = [
+              for (final p in parts)
+                if (p is Map) '${p['PartName']} (x${p['Quantity']})',
+            ];
+          }
+          final history = task['inspections'];
+          if (history is List && history.isNotEmpty && history.first is Map) {
+            report.inspectionSummary =
+                IncidentReportPdfService.describeInspection(
+                    history.first as Map);
+          }
+
+          // اقتراح أولي للمشرف، ويقدر يعدّله قبل الحفظ.
+          if (report.status != 'approved') {
+            if (report.rootCause.trim().isEmpty) {
+              report.rootCause = report.problemDescription;
+            }
+            if (report.summaryActions.trim().isEmpty && notes.isNotEmpty) {
+              report.summaryActions = notes;
+            }
+          }
+
+          report.technicianSignatureBase64 ??=
+              task['TechnicianSignature']?.toString();
+          final inspections = task['inspections'];
+          if (inspections is! List) continue;
+          for (final row in inspections) {
+            if (row is Map && row['FinalDecision'] == 'Approved') {
+              report.supervisorSignatureBase64 ??=
+                  row['SupervisorSignature']?.toString();
+              break;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // يبقى الأرشيف ظاهراً حتى لو تعذّر جلب المهام.
     }
   }
 
@@ -830,6 +896,24 @@ class _CreateIncidentReportScreenState
                         '${t('تاريخ الإغلاق:', 'Closing Date:')} ${widget.reportData.closingDate}',
                         style: const TextStyle(
                             fontSize: 13, color: Color(0xFF4A5D52))),
+                    const SizedBox(height: 4),
+                    Text(
+                        '${t('الفني:', 'Technician:')} ${widget.reportData.assignedWorker}',
+                        style: const TextStyle(
+                            fontSize: 13, color: Color(0xFF4A5D52))),
+                    if (widget.reportData.problemDescription.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                          '${t('وصف البلاغ:', 'Description:')} ${widget.reportData.problemDescription}',
+                          style: const TextStyle(
+                              fontSize: 13, color: Color(0xFF4A5D52))),
+                    ],
+                    if (widget.reportData.inspectionSummary.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(widget.reportData.inspectionSummary,
+                          style: const TextStyle(
+                              fontSize: 13, color: Color(0xFF4A5D52))),
+                    ],
                   ],
                 ),
               ),
@@ -986,6 +1070,8 @@ class _CreateIncidentReportScreenState
                       maintenanceReasonNotes:
                       widget.reportData.maintenanceReasonNotes,
                       repairPhotoUrl: widget.reportData.repairPhotoUrl,
+                      problemDescription: widget.reportData.problemDescription,
+                      inspectionSummary: widget.reportData.inspectionSummary,
                       technicianSignatureBase64:
                       widget.reportData.technicianSignatureBase64,
                       supervisorSignatureBase64:
@@ -1073,7 +1159,7 @@ class _CreateIncidentReportScreenState
 class PreviewIncidentReportScreen extends StatefulWidget {
   final IncidentReportData reportData;
   final bool isArabic;
-  final VoidCallback onApproved;
+  final Future<void> Function() onApproved;
 
   const PreviewIncidentReportScreen({
     super.key,
@@ -1194,7 +1280,7 @@ class _PreviewIncidentReportScreenState
 
     if (!wasApproved) {
       try {
-        widget.onApproved();
+        await widget.onApproved();
       } catch (_) {}
     }
 
@@ -1237,6 +1323,8 @@ class _PreviewIncidentReportScreenState
         ),
         summary: summary,
         incidents: incidents,
+        problemDescription: data.problemDescription,
+        inspectionSummary: data.inspectionSummary,
         rootCause: data.rootCause,
         actionsTaken: data.summaryActions,
         impactAssessment: data.impactAssessment,

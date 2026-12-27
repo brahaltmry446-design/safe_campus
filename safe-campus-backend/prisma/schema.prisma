@@ -218,5 +218,3 @@
    IsRead           Boolean       @default(false)
    CreatedAt        DateTime      @default(now())
  }
-
-
