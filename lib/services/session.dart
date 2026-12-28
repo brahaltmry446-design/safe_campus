@@ -79,6 +79,10 @@ final api = CampusClient(
 
 final sessionWarning = ValueNotifier<String?>(null);
 
+Future<String?> getSessionToken() async {
+  return DeviceTokenStore(_server).read();
+}
+
 Future<void> signOut() async {
   try {
     await api.logout();

@@ -5,6 +5,8 @@ import 'services/api_service.dart';
 import 'hazard_categories_screen.dart';
 import 'my_reports_screen.dart';
 import 'safety_guide_screen.dart';
+import 'widgets/sos_warning_dialog.dart';
+import 'screens/voice_sos_screen.dart';
 
 class StudentHomeScreen extends StatefulWidget {
   final String userName;
@@ -87,12 +89,12 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
 
   String _normalizeStatus(Map report) {
     final raw =
-        (report['CurrentStatus'] ??
-                report['currentStatus'] ??
-                report['status'] ??
-                'pending')
-            .toString()
-            .toLowerCase();
+    (report['CurrentStatus'] ??
+        report['currentStatus'] ??
+        report['status'] ??
+        'pending')
+        .toString()
+        .toLowerCase();
 
     if (raw == 'closed' ||
         raw == 'rejected' ||
@@ -153,112 +155,26 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     );
   }
 
-  void _showEmergencySheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Directionality(
-        textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 42,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: _borderColor,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: _emergencyRed.withValues(alpha: 0.12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.sos_rounded,
-                        color: _emergencyRed,
-                        size: 26,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        t('وصول سريع للطوارئ', 'Quick Emergency Access'),
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: _textDark,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _openSafetyGuide();
-                    },
-                    icon: const Icon(
-                      Icons.health_and_safety_outlined,
-                      size: 20,
-                    ),
-                    label: Text(
-                      t(
-                        'فتح صفحة الطوارئ وإرشادات السلامة',
-                        'Open Emergency & Safety Guide',
-                      ),
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _emergencyRed,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(
-                    t('إغلاق', 'Close'),
-                    style: const TextStyle(
-                      color: _textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+  Future<void> _onSosPressed() async {
+    final confirmed = await showSosWarningDialog(context);
+    if (!confirmed || !mounted) return;
+
+    final token = await getSessionToken();
+    if (!mounted) return;
+
+    final sent = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VoiceSosScreen(
+          isArabic: _isAr,
+          bearerToken: token,
         ),
       ),
     );
+
+    if (sent == true && mounted) {
+      await _loadReportsStats();
+    }
   }
 
   void _confirmLogout() {
@@ -443,9 +359,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                         _isLoadingStats
                             ? t('جاري تحميل التحديثات...', 'Loading updates...')
                             : t(
-                                'لا توجد بلاغات مسجلة حالياً.',
-                                'No reports yet.',
-                              ),
+                          'لا توجد بلاغات مسجلة حالياً.',
+                          'No reports yet.',
+                        ),
                         style: const TextStyle(fontSize: 13, color: _textMuted),
                       ),
                     )
@@ -460,23 +376,23 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
                           : const {};
 
                       final title =
-                          (reportMap['ProblemDescription'] ??
-                                  reportMap['problemDescription'] ??
-                                  cat['CategoryName'] ??
-                                  t('بلاغ سلامة', 'Hazard Report'))
-                              .toString();
+                      (reportMap['ProblemDescription'] ??
+                          reportMap['problemDescription'] ??
+                          cat['CategoryName'] ??
+                          t('بلاغ سلامة', 'Hazard Report'))
+                          .toString();
 
                       final locationParts =
-                          [
-                                loc['BuildingName'] ?? loc['buildingName'],
-                                loc['FloorLevel'] ?? loc['floorLevel'],
-                                loc['RoomOrDetails'] ?? loc['roomOrDetails'],
-                              ]
-                              .where(
-                                (e) =>
-                                    e != null && e.toString().trim().isNotEmpty,
-                              )
-                              .toList();
+                      [
+                        loc['BuildingName'] ?? loc['buildingName'],
+                        loc['FloorLevel'] ?? loc['floorLevel'],
+                        loc['RoomOrDetails'] ?? loc['roomOrDetails'],
+                      ]
+                          .where(
+                            (e) =>
+                        e != null && e.toString().trim().isNotEmpty,
+                      )
+                          .toList();
                       final locationText = locationParts.join(' • ');
 
                       final status = _normalizeStatus(reportMap);
@@ -600,7 +516,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
           shape: BoxShape.circle,
         ),
         child: FloatingActionButton(
-          onPressed: _showEmergencySheet,
+          onPressed: _onSosPressed,
           backgroundColor: _emergencyRed,
           foregroundColor: Colors.white,
           elevation: 6,

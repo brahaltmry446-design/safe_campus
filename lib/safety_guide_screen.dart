@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'services/api_service.dart';
 import 'widgets/emergency_alert_box.dart';
 
 class SafetyGuideScreen extends StatelessWidget {
@@ -10,10 +11,10 @@ class SafetyGuideScreen extends StatelessWidget {
   String t(String ar, String en) => isArabic ? ar : en;
 
   void _simulateEmergencyCall(
-    BuildContext context,
-    String title,
-    String number,
-  ) {
+      BuildContext context,
+      String title,
+      String number,
+      ) {
     showDialog(
       context: context,
       builder: (ctx) => Directionality(
@@ -119,7 +120,17 @@ class SafetyGuideScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 // 1. بطاقة التنبيه الطارئ الفوري المربوطة بالموقع
-                EmergencyAlertCard(isArabic: isArabic, attachLocation: true),
+                EmergencyAlertCard(
+                  isArabic: isArabic,
+                  attachLocation: true,
+                  onSendEmergency: (alertType, {latitude, longitude}) async {
+                    await ApiService.sendSosAlert(
+                      alertType,
+                      latitude: latitude,
+                      longitude: longitude,
+                    );
+                  },
+                ),
 
                 const SizedBox(height: 18),
 
@@ -224,15 +235,15 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'اضغط على أقرب زر إنذار حريق في الممر فوراً.',
-                          'لا تستخدم المصاعد نهائياً، واستخدم سلالم الطوارئ.',
-                          'توجه بهدوء إلى أقرب نقطة تجمع خارج المبنى.',
-                        ]
+                    'اضغط على أقرب زر إنذار حريق في الممر فوراً.',
+                    'لا تستخدم المصاعد نهائياً، واستخدم سلالم الطوارئ.',
+                    'توجه بهدوء إلى أقرب نقطة تجمع خارج المبنى.',
+                  ]
                       : [
-                          'Activate the nearest fire alarm pull station immediately.',
-                          'Never use elevators; use emergency stairwells.',
-                          'Proceed calmly to the nearest outdoor assembly point.',
-                        ],
+                    'Activate the nearest fire alarm pull station immediately.',
+                    'Never use elevators; use emergency stairwells.',
+                    'Proceed calmly to the nearest outdoor assembly point.',
+                  ],
                 ),
 
                 const SizedBox(height: 12),
@@ -246,15 +257,15 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'ابتعد عن الأسلاك المكشوفة أو الأجهزة التي تصدر شراراً.',
-                          'لا تلمس أي معدات كهربائية بأيدٍ مبللة أو قرب تجمعات المياه.',
-                          'أبلغ فوراً عبر التطبيق وحدد رقم القاعة أو المختبر بدقة.',
-                        ]
+                    'ابتعد عن الأسلاك المكشوفة أو الأجهزة التي تصدر شراراً.',
+                    'لا تلمس أي معدات كهربائية بأيدٍ مبللة أو قرب تجمعات المياه.',
+                    'أبلغ فوراً عبر التطبيق وحدد رقم القاعة أو المختبر بدقة.',
+                  ]
                       : [
-                          'Stay away from exposed wires or sparking equipment.',
-                          'Do not touch electrical devices with wet hands or near water.',
-                          'Report immediately via the app with exact room details.',
-                        ],
+                    'Stay away from exposed wires or sparking equipment.',
+                    'Do not touch electrical devices with wet hands or near water.',
+                    'Report immediately via the app with exact room details.',
+                  ],
                 ),
 
                 const SizedBox(height: 12),
@@ -268,15 +279,15 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'التزم بارتداء المعطف المخبري والنظارات الواقية طوال الوقت.',
-                          'تأكد من إغلاق صمامات الغاز والمواد الكيميائية بعد انتهاء التجربة.',
-                          'في حال انسكاب مادة كيميائية، أبلغ مشرف المختبر فوراً.',
-                        ]
+                    'التزم بارتداء المعطف المخبري والنظارات الواقية طوال الوقت.',
+                    'تأكد من إغلاق صمامات الغاز والمواد الكيميائية بعد انتهاء التجربة.',
+                    'في حال انسكاب مادة كيميائية، أبلغ مشرف المختبر فوراً.',
+                  ]
                       : [
-                          'Wear lab coats and protective goggles at all times.',
-                          'Ensure gas valves and chemicals are sealed after experiments.',
-                          'In case of a chemical spill, notify the lab supervisor immediately.',
-                        ],
+                    'Wear lab coats and protective goggles at all times.',
+                    'Ensure gas valves and chemicals are sealed after experiments.',
+                    'In case of a chemical spill, notify the lab supervisor immediately.',
+                  ],
                 ),
               ],
             ),
@@ -287,11 +298,11 @@ class SafetyGuideScreen extends StatelessWidget {
   }
 
   Widget _buildEmergencyContactTile(
-    BuildContext context, {
-    required String title,
-    required String number,
-    required IconData icon,
-  }) {
+      BuildContext context, {
+        required String title,
+        required String number,
+        required IconData icon,
+      }) {
     return InkWell(
       onTap: () => _simulateEmergencyCall(context, title, number),
       borderRadius: BorderRadius.circular(12),
@@ -386,30 +397,30 @@ class SafetyGuideScreen extends StatelessWidget {
         children: steps
             .map(
               (step) => Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 18,
-                      color: Color(0xFF1A5D3A),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        step,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF4A5D52),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
+            padding: const EdgeInsets.only(top: 8.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: Color(0xFF1A5D3A),
                 ),
-              ),
-            )
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF4A5D52),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        )
             .toList(),
       ),
     );

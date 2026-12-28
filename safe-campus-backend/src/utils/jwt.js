@@ -1,40 +1,42 @@
-const jwt = require('jsonwebtoken');
+ const jwt = require('jsonwebtoken');
 
-function getSecret() {
-  const secret = process.env.JWT_SECRET;
+ const MIN_SECRET_LENGTH = 32;
 
-  if (!secret || secret.length < 64) {
-    throw new Error('JWT_SECRET is missing or too short');
-  }
+ function getSecret() {
+   const secret = process.env.JWT_SECRET;
 
-  return secret;
-}
+   if (!secret || secret.trim().length < MIN_SECRET_LENGTH) {
+     throw new Error('JWT_SECRET is missing or too short');
+   }
 
-function generateToken(user) {
-  return jwt.sign(
-    {
-      id: String(user.id),
-      role: user.role,
-    },
-    getSecret(),
-    {
-      algorithm: 'HS256',
-      expiresIn: process.env.JWT_EXPIRES_IN || '24h',
-      issuer: 'safe-campus-backend',
-      audience: 'safe-campus-app',
-    }
-  );
-}
+   return secret.trim();
+ }
 
-function verifyToken(token) {
-  return jwt.verify(token, getSecret(), {
-    algorithms: ['HS256'],
-    issuer: 'safe-campus-backend',
-    audience: 'safe-campus-app',
-  });
-}
+ function generateToken(user) {
+   return jwt.sign(
+     {
+       id: String(user.id),
+       role: user.role,
+     },
+     getSecret(),
+     {
+       algorithm: 'HS256',
+       expiresIn: process.env.JWT_EXPIRES_IN || '24h',
+       issuer: 'safe-campus-backend',
+       audience: 'safe-campus-app',
+     }
+   );
+ }
 
-module.exports = {
-  generateToken,
-  verifyToken,
-};
+ function verifyToken(token) {
+   return jwt.verify(token, getSecret(), {
+     algorithms: ['HS256'],
+     issuer: 'safe-campus-backend',
+     audience: 'safe-campus-app',
+   });
+ }
+
+ module.exports = {
+   generateToken,
+   verifyToken,
+ };

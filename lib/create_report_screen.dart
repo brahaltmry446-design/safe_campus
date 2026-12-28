@@ -5,7 +5,7 @@ import 'location_service.dart';
 import 'services/api_service.dart';
 import 'widgets/camera_capture_box.dart';
 
-import 'dart:io';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 class CreateReportScreen extends StatefulWidget {
   final String categoryName;
@@ -43,9 +43,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _otherBuildingController =
-      TextEditingController();
+  TextEditingController();
   final TextEditingController _locationDetailsController =
-      TextEditingController();
+  TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
 
   final LocationService _locationService = LocationService();
@@ -201,16 +201,16 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
       final buildingValue = ApiService.usesCatalog
           ? (selectedLocation?['BuildingName']?.toString() ??
-                _selectedBuilding ??
-                '')
+          _selectedBuilding ??
+          '')
           : (_selectedBuilding == _otherBuildingValue
-                ? _otherBuildingController.text.trim()
-                : (_selectedBuilding ?? ''));
+          ? _otherBuildingController.text.trim()
+          : (_selectedBuilding ?? ''));
 
       final List<String> imageUrls = [];
 
       if (_reportImage != null) {
-        final imageUrl = await ApiService.uploadImage(_reportImage as File);
+        final imageUrl = await ApiService.uploadImage(_reportImage as XFile);
         imageUrls.add(imageUrl);
       }
 
@@ -327,21 +327,21 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   Widget build(BuildContext context) {
     final List<String> buildings = widget.isArabic
         ? [
-            'كلية تكنولوجيا المعلومات',
-            'كلية الهندسة',
-            'كلية العلوم',
-            'المكتبة الرئيسية',
-            'عمادة شؤون الطلبة',
-            'الساحات الخارجية',
-          ]
+      'كلية تكنولوجيا المعلومات',
+      'كلية الهندسة',
+      'كلية العلوم',
+      'المكتبة الرئيسية',
+      'عمادة شؤون الطلبة',
+      'الساحات الخارجية',
+    ]
         : [
-            'IT Faculty',
-            'Engineering Faculty',
-            'Science Faculty',
-            'Main Library',
-            'Student Affairs',
-            'Outdoor Areas',
-          ];
+      'IT Faculty',
+      'Engineering Faculty',
+      'Science Faculty',
+      'Main Library',
+      'Student Affairs',
+      'Outdoor Areas',
+    ];
 
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
@@ -452,12 +452,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                           onChanged: _isSubmitting
                               ? null
                               : (val) =>
-                                    setState(() => _selectedBuilding = val),
+                              setState(() => _selectedBuilding = val),
                           validator: (val) => val == null
                               ? t(
-                                  'يرجى اختيار المبنى',
-                                  'Please select a building',
-                                )
+                            'يرجى اختيار المبنى',
+                            'Please select a building',
+                          )
                               : null,
                         ),
                         if (_selectedBuilding == _otherBuildingValue) ...[
@@ -495,13 +495,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       Text(
                         ApiService.usesCatalog
                             ? t(
-                                'تفاصيل موقع إضافية (اختياري)',
-                                'Additional details (optional)',
-                              )
+                          'تفاصيل موقع إضافية (اختياري)',
+                          'Additional details (optional)',
+                        )
                             : t(
-                                'تفاصيل الموقع (الطابق / رقم القاعة)',
-                                'Location Details (Floor / Room)',
-                              ),
+                          'تفاصيل الموقع (الطابق / رقم القاعة)',
+                          'Location Details (Floor / Room)',
+                        ),
                         style: _labelStyle(),
                       ),
                       const SizedBox(height: 6),
@@ -509,12 +509,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         controller: _locationDetailsController,
                         decoration: _inputDecoration(),
                         validator: (val) =>
-                            !ApiService.usesCatalog &&
-                                (val == null || val.trim().isEmpty)
+                        !ApiService.usesCatalog &&
+                            (val == null || val.trim().isEmpty)
                             ? t(
-                                'يرجى تحديد الموقع بدقة',
-                                'Please specify location',
-                              )
+                          'يرجى تحديد الموقع بدقة',
+                          'Please specify location',
+                        )
                             : null,
                       ),
                       const SizedBox(height: 12),
@@ -568,9 +568,9 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         decoration: _inputDecoration(),
                         validator: (val) => (val == null || val.trim().isEmpty)
                             ? t(
-                                'يرجى كتابة وصف مختصر',
-                                'Please add a description',
-                              )
+                          'يرجى كتابة وصف مختصر',
+                          'Please add a description',
+                        )
                             : null,
                       ),
                       const SizedBox(height: 14),
@@ -618,13 +618,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ),
                       icon: _isSubmitting
                           ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2.2,
-                              ),
-                            )
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.2,
+                        ),
+                      )
                           : const Icon(Icons.send_rounded, size: 19),
                       label: Text(
                         _isSubmitting
@@ -741,22 +741,22 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             onPressed: _isFetchingLocation ? null : _fetchCurrentLocation,
             icon: _isFetchingLocation
                 ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: _primaryGreen,
-                    ),
-                  )
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: _primaryGreen,
+              ),
+            )
                 : const Icon(Icons.my_location_rounded, color: _primaryGreen),
             label: Text(
               _isFetchingLocation
                   ? t('جاري تحديد الموقع...', 'Fetching location...')
                   : hasCoordinates
                   ? t(
-                      'تحديث الموقع الحالي (GPS)',
-                      'Update Current Location (GPS)',
-                    )
+                'تحديث الموقع الحالي (GPS)',
+                'Update Current Location (GPS)',
+              )
                   : t('تحديد موقعي الحالي (GPS)', 'Use Current Location (GPS)'),
               style: const TextStyle(
                 color: _primaryGreen,

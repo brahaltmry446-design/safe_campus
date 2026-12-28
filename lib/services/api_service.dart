@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import 'campus_client.dart';
 import 'session.dart';
@@ -9,7 +13,7 @@ class ApiService {
   static bool get usesCatalog => !api.legacy;
   static Future<Json> checkHealth() => api.checkHealth();
 
-  static Future<String> uploadImage(File imageFile) {
+  static Future<String> uploadImage(XFile imageFile) {
     return api.uploadImage(imageFile);
   }
 
@@ -557,5 +561,139 @@ class ApiService {
       );
     }
     return api.getNotifications(unreadOnly: unreadOnly);
+  }
+
+  // ==========================================
+  // SOS Emergency Alerts
+  // ==========================================
+
+  static Uri _sosVoiceUri() {
+    final normalizedBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    if (normalizedBase.endsWith('/api')) {
+      return Uri.parse('$normalizedBase/sos/voice');
+    }
+    return Uri.parse('$normalizedBase/api/sos/voice');
+  }
+
+  static MediaType? _audioMediaType(String fileName, String mimeType) {
+    final lowerMime = mimeType.toLowerCase();
+    if (lowerMime.contains('/')) {
+      final parts = lowerMime.split('/');
+      return MediaType(parts[0], parts[1]);
+    }
+    final lowerName = fileName.toLowerCase();
+    if (lowerName.endsWith('.wav')) return MediaType('audio', 'wav');
+    if (lowerName.endsWith('.ogg')) return MediaType('audio', 'ogg');
+    if (lowerName.endsWith('.webm')) return MediaType('audio', 'webm');
+    if (lowerName.endsWith('.m4a') || lowerName.endsWith('.mp4')) {
+      return MediaType('audio', 'mp4');
+    }
+    return MediaType('audio', 'mpeg');
+  }
+
+  static Future<Json> sendVoiceSos({
+    required File audioFile,
+    double? latitude,
+    double? longitude,
+    String? fallbackCategory,
+    String mimeType = 'audio/mp4',
+    String? bearerToken,
+  }) async {
+    final bytes = await audioFile.readAsBytes();
+    final fileName = audioFile.path.split(Platform.pathSeparator).last;
+    return sendVoiceSosBytes(
+      bytes: bytes,
+      fileName: fileName.isEmpty ? 'sos_audio.m4a' : fileName,
+      latitude: latitude,
+      longitude: longitude,
+      fallbackCategory: fallbackCategory,
+      mimeType: mimeType,
+      bearerToken: bearerToken,
+    );
+  }
+
+  static Future<Json> sendVoiceSosBytes({
+    required List<int> bytes,
+    required String fileName,
+    double? latitude,
+    double? longitude,
+    String? fallbackCategory,
+    String mimeType = 'audio/mp4',
+    String? bearerToken,
+  }) async {
+    final request = http.MultipartRequest('POST', _sosVoiceUri());
+
+    if (bearerToken != null && bearerToken.trim().isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer ${bearerToken.trim()}';
+    }
+
+    if (latitude != null) request.fields['latitude'] = latitude.toString();
+    if (longitude != null) request.fields['longitude'] = longitude.toString();
+    if (fallbackCategory != null && fallbackCategory.trim().isNotEmpty) {
+      request.fields['fallbackCategory'] = fallbackCategory.trim();
+    }
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'audio',
+        bytes,
+        filename: fileName,
+        contentType: _audioMediaType(fileName, mimeType),
+      ),
+    );
+
+    final streamed = await request.send();
+    final responseBody = await streamed.stream.bytesToString();
+
+    if (streamed.statusCode < 200 || streamed.statusCode >= 300) {
+      throw ApiException(
+        'Voice SOS failed (${streamed.statusCode}): $responseBody',
+      );
+    }
+
+    if (responseBody.trim().isEmpty) return <String, dynamic>{};
+    final decoded = jsonDecode(responseBody);
+    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    return <String, dynamic>{'data': decoded};
+  }
+
+  static Future<Object?> sendSosAlert(
+      String alertType, {
+        double? latitude,
+        double? longitude,
+      }) {
+    return api.request(
+      'POST',
+      '/sos',
+      body: {
+        'alertType': alertType,
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+      },
+    );
+  }
+
+  static Future<List<Json>> getActiveSosAlerts() async {
+    final res = await api.request('GET', '/sos');
+    if (res is Map && res['alerts'] is List) {
+      return (res['alerts'] as List)
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (res is List) {
+      return res
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    return const [];
+  }
+
+  static Future<Object?> acknowledgeSosAlert(String id) {
+    return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }

@@ -1316,7 +1316,22 @@ class _PreviewIncidentReportScreenState
         },
       ];
 
+      var photos = <String, String>{};
+      try {
+        bool same(Map row) => row['ReportID']?.toString() == data.backendId;
+        final reports = (await ApiService.getReports()).where(same).toList();
+        final tasks =
+        (await ApiService.getMaintenanceTasks()).where(same).toList();
+        photos = IncidentReportPdfService.photosOf(
+          reports.isEmpty ? null : reports.first,
+          tasks.isEmpty ? null : tasks.first,
+        );
+      } catch (_) {
+        // التقرير يصدر حتى لو تعذّر جلب الصور.
+      }
+
       await IncidentReportPdfService.exportReport(
+        photos: photos,
         title: t(
           'تقرير حادث رسمي - نظام السلامة الجامعية',
           'Official Incident Report',
@@ -1353,146 +1368,6 @@ class _PreviewIncidentReportScreenState
         setState(() => _isExporting = false);
       }
     }
-  }
-
-  void _showExportOptionsModal(BuildContext context) {
-    if (!isSupervisor) return;
-    final isApproved = widget.reportData.status == 'approved';
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Directionality(
-        textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD1DBD5),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              Text(
-                isApproved
-                    ? t('تصدير التقرير المعتمد', 'Export Approved Report')
-                    : t('اعتماد وتصدير التقرير', 'Approve & Export Report'),
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: _textDark,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                t(
-                  'اختر طريقة إخراج النسخة الرسمية للتقرير',
-                  'Choose how to generate the official report',
-                ),
-                style: const TextStyle(fontSize: 13, color: _textMuted),
-              ),
-              const SizedBox(height: 16),
-              _exportTile(
-                icon: Icons.picture_as_pdf_rounded,
-                iconBg: const Color(0xFFFEE2E2),
-                iconColor: const Color(0xFFDC2626),
-                title: t('حفظ كملف مستند رقمي', 'Save as Digital Document'),
-                subtitle: t(
-                  'معاينة ومشاركة النسخة المعتمدة',
-                  'Preview and share approved copy',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _approveAndExportPdf();
-                },
-              ),
-              const SizedBox(height: 10),
-              _exportTile(
-                icon: Icons.print_rounded,
-                iconBg: const Color(0xFFE3ECE6),
-                iconColor: _primaryGreen,
-                title: t('طباعة مباشرة', 'Direct Print'),
-                subtitle: t(
-                  'إرسال التقرير إلى الطابعة المتاحة',
-                  'Send report to available printer',
-                ),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  _approveAndExportPdf();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _exportTile({
-    required IconData icon,
-    required Color iconBg,
-    required Color iconColor,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: _surfaceCard,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _borderSoft),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: iconBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: iconColor, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14.5,
-                      color: _textDark,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 12, color: _textMuted),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(Icons.chevron_left_rounded, color: _textMuted),
-          ],
-        ),
-      ),
-    );
   }
 
   @override
@@ -1785,7 +1660,7 @@ class _PreviewIncidentReportScreenState
                     child: ElevatedButton.icon(
                       onPressed: _isExporting
                           ? null
-                          : () => _showExportOptionsModal(context),
+                          : _approveAndExportPdf,
                       icon: _isExporting
                           ? const SizedBox(
                         width: 18,
@@ -1795,15 +1670,15 @@ class _PreviewIncidentReportScreenState
                           color: Colors.white,
                         ),
                       )
-                          : const Icon(Icons.verified_outlined, size: 22),
+                          : const Icon(Icons.download_rounded, size: 22),
                       label: Text(
                         _isExporting
-                            ? t('جاري التصدير...', 'Exporting...')
+                            ? t('جاري التنزيل...', 'Downloading...')
                             : isApproved
-                            ? t('تصدير التقرير', 'Export Report')
+                            ? t('تنزيل التقرير PDF', 'Download PDF')
                             : t(
-                          'اعتماد وتصدير التقرير',
-                          'Approve & Export',
+                          'اعتماد وتنزيل PDF',
+                          'Approve & Download',
                         ),
                         style: const TextStyle(
                           fontSize: 15.5,

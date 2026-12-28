@@ -28,7 +28,10 @@ environment:
 # the latest version available on pub.dev. To see which dependencies have newer
 # versions available, run `flutter pub outdated`.
 dependencies:
-  http: ^1.7.0  # (تأكدي من استخدام أحدث نسخة)
+  http: ^1.7.0
+  http_parser: ^4.1.2
+  record: ^6.0.0
+  path_provider: ^2.1.0
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
@@ -53,7 +56,7 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/images/project_logo.jpeg"
   adaptive_icon_background: "#E9F7EE"
-  adaptive_icon_foreground:  "assets/images/project_logo.jpeg"
+  adaptive_icon_foreground: "assets/images/project_logo.jpeg"
   flutter_native_splash:
     color: "#0E171D"
     image: "assets/images/project_logo.jpeg"
