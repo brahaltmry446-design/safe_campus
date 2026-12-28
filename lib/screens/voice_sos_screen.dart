@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
@@ -36,6 +38,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   bool _isRecording = false;
   bool _isSending = false;
   String? _audioPath;
+  String _mimeType = 'audio/mp4';
   Map<String, dynamic>? _lastResult;
 
   bool get _ar => widget.isArabic;
@@ -64,6 +67,23 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   }
 
   Future<void> _startRecording() async {
+    // المتصفح لا يسمح بالمايك إلا على https أو localhost.
+    if (kIsWeb &&
+        Uri.base.scheme != 'https' &&
+        Uri.base.host != 'localhost' &&
+        Uri.base.host != '127.0.0.1') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t(
+              'المايك يحتاج فتح الموقع برابط يبدأ بـ https',
+              'The microphone requires an https address',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     try {
       final hasPermission = await _recorder.hasPermission();
       if (!hasPermission) {
@@ -81,13 +101,18 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         return;
       }
 
-      final dir = await getTemporaryDirectory();
-      final filePath =
-          '${dir.path}/sos_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      var filePath = '';
+      if (!kIsWeb) {
+        final dir = await getTemporaryDirectory();
+        filePath =
+        '${dir.path}/sos_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      }
+      final aac = await _recorder.isEncoderSupported(AudioEncoder.aacLc);
+      _mimeType = aac ? 'audio/mp4' : 'audio/webm';
 
       await _recorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.aacLc,
+        RecordConfig(
+          encoder: aac ? AudioEncoder.aacLc : AudioEncoder.opus,
           bitRate: 128000,
           sampleRate: 44100,
         ),
@@ -161,7 +186,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   Future<void> _sendSosReport() async {
     if (_audioPath == null || _isSending) return;
     final file = File(_audioPath!);
-    if (!await file.exists()) {
+    if (!kIsWeb && !await file.exists()) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -176,11 +201,23 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     setState(() => _isSending = true);
     try {
       final pos = await _tryGetCurrentPosition();
-      final response = await ApiService.sendVoiceSos(
+      // على الويب المسار رابط blob داخل المتصفح.
+      final response = kIsWeb
+          ? await ApiService.sendVoiceSosBytes(
+        bytes: (await http.get(Uri.parse(_audioPath!))).bodyBytes,
+        fileName: _mimeType == 'audio/mp4'
+            ? 'sos_audio.m4a'
+            : 'sos_audio.webm',
+        latitude: pos?.latitude,
+        longitude: pos?.longitude,
+        mimeType: _mimeType,
+        bearerToken: widget.bearerToken,
+      )
+          : await ApiService.sendVoiceSos(
         audioFile: file,
         latitude: pos?.latitude,
         longitude: pos?.longitude,
-        mimeType: 'audio/mp4',
+        mimeType: _mimeType,
         bearerToken: widget.bearerToken,
       );
 

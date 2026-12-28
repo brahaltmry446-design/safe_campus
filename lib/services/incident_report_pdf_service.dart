@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart'
+    show BuildContext, MaterialPageRoute, Navigator;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+
+import '../widgets/pdf_preview_screen.dart';
 
 class IncidentReportPdfService {
   static const PdfColor _brandGreen = PdfColor.fromInt(0xFF1A5D3A);
@@ -104,6 +108,7 @@ class IncidentReportPdfService {
   }
 
   static Future<void> exportReport({
+    required BuildContext context,
     required String title,
     required Map<String, dynamic> summary,
     required List<Map<String, dynamic>> incidents,
@@ -397,8 +402,14 @@ class IncidentReportPdfService {
       ),
     );
 
-    // تنزيل الملف (الويب) أو حفظه ومشاركته (الموبايل)، ومنه يمكن طباعته.
-    await Printing.sharePdf(bytes: await doc.save(), filename: fileName);
+    final bytes = await doc.save();
+    if (!context.mounted) return;
+    // لا ننتظر إغلاق شاشة العرض حتى تتوقف مؤشرات التحميل.
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PdfPreviewScreen(bytes: bytes, fileName: fileName),
+      ),
+    );
   }
 
   static pw.Widget _buildSignaturesSection({

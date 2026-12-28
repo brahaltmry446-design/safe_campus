@@ -1096,6 +1096,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
       final status = _statusLabel(report);
       await IncidentReportPdfService.exportReport(
+        context: context,
         title: 'تقرير بلاغ - نظام السلامة الجامعية',
         summary: {
           'رقم البلاغ': report.id,
@@ -1665,10 +1666,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                                     onPressed: () =>
                                         _exportReportPdf(item),
                                     icon: const Icon(
-                                      Icons.download_rounded,
+                                      Icons.picture_as_pdf_outlined,
                                       size: 16,
                                     ),
-                                    label: Text(t('تنزيل PDF', 'Download PDF')),
+                                    label: Text(t('عرض PDF', 'View PDF')),
                                   ),
                                   if (item.status == 'resolved')
                                     OutlinedButton.icon(
