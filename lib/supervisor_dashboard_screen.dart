@@ -15,12 +15,125 @@ class SupervisorWorkerOption {
   final String employeeId;
   final String labelAr;
   final String labelEn;
+  final String teamName; // فئة الصيانة (كهرباء، تكييف، أمن...)
 
   const SupervisorWorkerOption({
     required this.employeeId,
     required this.labelAr,
     required this.labelEn,
+    this.teamName = '',
   });
+}
+
+/// اختيار الفني على خطوتين: فئة الصيانة ثم الشخص.
+class TechnicianPicker extends StatefulWidget {
+  const TechnicianPicker({
+    super.key,
+    required this.workers,
+    required this.value,
+    required this.isArabic,
+    required this.enabled,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final List<SupervisorWorkerOption> workers;
+  final String? value;
+  final bool isArabic;
+  final bool enabled;
+  final String label;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  State<TechnicianPicker> createState() => _TechnicianPickerState();
+}
+
+class _TechnicianPickerState extends State<TechnicianPicker> {
+  String? _team;
+
+  String t(String ar, String en) => widget.isArabic ? ar : en;
+
+  String _teamOf(SupervisorWorkerOption w) =>
+      w.teamName.isEmpty ? t('غير مصنف', 'Uncategorized') : w.teamName;
+
+  @override
+  void initState() {
+    super.initState();
+    // عند التعديل نبدأ بفئة الفني الحالي.
+    for (final w in widget.workers) {
+      if (w.employeeId == widget.value) _team = _teamOf(w);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final teams = widget.workers.map(_teamOf).toSet().toList()..sort();
+    final members =
+    widget.workers.where((w) => _teamOf(w) == _team).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: _team,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: t('فئة الصيانة', 'Maintenance category'),
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (final team in teams)
+              DropdownMenuItem(
+                value: team,
+                child: Text(
+                  team,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: widget.enabled
+              ? (team) {
+            if (team == _team) return;
+            setState(() => _team = team);
+            // تغيير الفئة يلغي اختيار الشخص السابق.
+            widget.onChanged(null);
+          }
+              : null,
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: ValueKey(_team),
+          initialValue: members.any((w) => w.employeeId == widget.value)
+              ? widget.value
+              : null,
+          isExpanded: true,
+          itemHeight: null,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            border: const OutlineInputBorder(),
+          ),
+          hint: Text(
+            _team == null
+                ? t('اختر الفئة أولاً', 'Choose a category first')
+                : t('اختر الفني', 'Choose a technician'),
+          ),
+          disabledHint: Text(t('اختر الفئة أولاً', 'Choose a category first')),
+          items: [
+            for (final w in members)
+              DropdownMenuItem(
+                value: w.employeeId,
+                child: Text(
+                  widget.isArabic ? w.labelAr : w.labelEn,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: widget.enabled && _team != null ? widget.onChanged : null,
+        ),
+      ],
+    );
+  }
 }
 
 class SupervisorReport {
@@ -49,7 +162,7 @@ class SupervisorReport {
           status != 'awaiting_inspection';
   bool get canEditAssignment =>
       taskId != null &&
-          ['assigned', 'in progress', 'reassigned'].contains(taskStatus);
+          ['assigned', 'reassigned'].contains(taskStatus);
   bool get canInspect => taskId != null && taskStatus == 'completed';
   String? assignedWorker; // الفني المسؤول عن البلاغ
   String? assignedEmployeeId;
@@ -447,14 +560,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
             .toString();
         final teamName =
             (team['TeamName'] ?? team['teamName'])?.toString() ?? '';
-        final label = teamName.isNotEmpty
-            ? '$fullName ($teamName - $empId)'
-            : '$fullName ($empId)';
+        final label = fullName;
 
         discovered[empId] = SupervisorWorkerOption(
           employeeId: empId,
           labelAr: label,
           labelEn: label,
+          teamName: teamName.trim(),
         );
       }
 
@@ -497,8 +609,8 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               id,
                   () => SupervisorWorkerOption(
                 employeeId: id,
-                labelAr: '$name ($id)',
-                labelEn: '$name ($id)',
+                labelAr: name,
+                labelEn: name,
               ),
             );
           }
@@ -627,29 +739,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 children: [
                   Text(report.displayTitle(_isAr)),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
-                    initialValue: employeeId,
-                    isExpanded: true,
-                    itemHeight: null,
-                    decoration: InputDecoration(
-                      labelText: t('الفني المسؤول', 'Technician'),
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: workers
-                        .map(
-                          (w) => DropdownMenuItem(
-                        value: w.employeeId,
-                        child: Text(
-                          _isAr ? w.labelAr : w.labelEn,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                        .toList(),
-                    onChanged: busy
-                        ? null
-                        : (value) => setDialogState(() => employeeId = value),
+                  TechnicianPicker(
+                    workers: workers,
+                    value: employeeId,
+                    isArabic: _isAr,
+                    enabled: !busy,
+                    label: t('الفني المسؤول', 'Technician'),
+                    onChanged: (value) => setDialogState(() => employeeId = value),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -2209,32 +2305,13 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: _employee,
-                        isExpanded: true,
-                        itemHeight: null,
-                        decoration: InputDecoration(
-                          labelText: t(
-                            'الفني لإعادة الإسناد',
-                            'Reassign technician',
-                          ),
-                          border: const OutlineInputBorder(),
-                        ),
-                        items: widget.workers
-                            .map(
-                              (w) => DropdownMenuItem(
-                            value: w.employeeId,
-                            child: Text(
-                              widget.isArabic ? w.labelAr : w.labelEn,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                            .toList(),
-                        onChanged: _busy
-                            ? null
-                            : (value) => setState(() => _employee = value),
+                      TechnicianPicker(
+                        workers: widget.workers,
+                        value: _employee,
+                        isArabic: widget.isArabic,
+                        enabled: !_busy,
+                        label: t('الفني لإعادة الإسناد', 'Reassign technician'),
+                        onChanged: (value) => setState(() => _employee = value),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(

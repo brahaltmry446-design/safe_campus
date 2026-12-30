@@ -75,12 +75,26 @@ class IncidentReportPdfService {
   static String _sanitizeText(Object? value) {
     final raw = (value ?? '').toString().trim();
     if (raw.isEmpty) return '-';
-    return raw
+    final clean = raw
         .replaceAll('\u2014', '-')
         .replaceAll('\u2013', '-')
         .replaceAll('\u2022', '-')
         .replaceAll(RegExp(r'[\u200e\u200f\u202a-\u202e\u0000-\u0009\u000b-\u001f]'), '');
+    // مكتبة PDF تعكس الأقواس داخل النص العربي، فنستبدلها بشرطة.
+    if (!RegExp(r'[\u0600-\u06FF]').hasMatch(clean)) return clean;
+    return clean.replaceAllMapped(
+      RegExp(r'\s*\(([^()]*)\)'),
+          (m) => ' - ${m[1]}',
+    );
   }
+
+  /// "قاطع (x1)" تصبح "قاطع - العدد: 1".
+  static String _partText(String part) => _sanitizeText(
+    part.replaceFirstMapped(
+      RegExp(r'\s*\(x?(\d+)\)\s*$'),
+          (m) => ' - العدد: ${m[1]}',
+    ),
+  );
 
   static bool _isCodeOrId(String key, String value) {
     final k = key.toLowerCase();
@@ -338,7 +352,7 @@ class IncidentReportPdfService {
                             (part) => pw.Padding(
                           padding: const pw.EdgeInsets.only(bottom: 3),
                           child: pw.Text(
-                            '- ${_sanitizeText(part)}',
+                            '- ${_partText(part)}',
                             textDirection: pw.TextDirection.rtl,
                             style: baseStyle,
                           ),
