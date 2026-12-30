@@ -1,42 +1,21 @@
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'services/gps_service.dart';
 import 'widgets/campus_design.dart';
 
 class LocationService {
-  Future<Position> getCurrentLocation() async {
-    // 1. التأكد من أن خدمة الموقع (GPS) مفعّلة في الجهاز
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      throw Exception('خدمة الموقع (GPS) غير مفعّلة على الجهاز.');
-    }
+  final GpsService _gpsService = GpsService();
 
-    // 2. فحص وطلب صلاحية الوصول للموقع
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        throw Exception('تم رفض صلاحية الوصول إلى الموقع.');
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      throw Exception(
-        'صلاحية الموقع مرفوضة بشكل دائم؛ يرجى تفعيلها من إعدادات الجهاز.',
-      );
-    }
-
-    // 3. جلب الإحداثيات الحالية بدقة عالية
-    const locationSettings = LocationSettings(accuracy: LocationAccuracy.high);
-
-    return await Geolocator.getCurrentPosition(
-      locationSettings: locationSettings,
-    );
+  Future<Position> getCurrentLocation() {
+    return _gpsService.getCurrentLocation();
   }
 
-  Future<bool> openAppSettingsPage() async {
-    return Geolocator.openAppSettings();
+  Future<bool> openAppSettingsPage() {
+    return _gpsService.openAppSettingsPage();
   }
 }
+
 
 class MiniLocationMapCard extends StatelessWidget {
   final Position? position;
