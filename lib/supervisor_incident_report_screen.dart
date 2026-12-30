@@ -1178,22 +1178,6 @@ class _CreateIncidentReportScreenState
               _buildMultilineInput(_recommendationsController,
                   t('أدخل التوصيات لتفادي التكرار...', 'Enter recommendations...')),
               const SizedBox(height: 18),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                ),
-                child: Text(
-                  t(
-                    'يتم توثيق توقيع الفني في بوابته بعد إتمام الإصلاح، ويتم اعتماد المشرف بعد الفحص الميداني في شاشة المعاينة.',
-                    'Technician signature is recorded in their portal after repair; supervisor approval happens after inspection in preview.',
-                  ),
-                  style: const TextStyle(
-                      fontSize: 12.5, color: Color(0xFF047857)),
-                ),
-              ),
               const SizedBox(height: 24),
               SizedBox(
                 height: 52,

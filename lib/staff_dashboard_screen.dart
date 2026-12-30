@@ -1822,41 +1822,45 @@ class _StaffReportDetailScreenState extends State<StaffReportDetailScreen> {
                           ),
                         ],
                         const SizedBox(height: 14),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _isSubmitting ? null : _pickAfterRepairImage,
-                              icon: const Icon(Icons.camera_alt_outlined),
-                              label: Text(
-                                t('التقاط صورة بعد الإصلاح', 'Capture After-Repair Photo'),
-                              ),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: const Color(0xFF1A5D3A),
-                                side: const BorderSide(color: Color(0xFF1A5D3A)),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                            ),
-                            if (_afterRepairImage != null) ...[
-                              const SizedBox(height: 10),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: kIsWeb
-                                    ? Image.network(
-                                  _afterRepairImage!.path,
-                                  height: 180,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                )
-                                    : Image.file(
-                                  File(_afterRepairImage!.path),
-                                  height: 180,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
+                        // صورة بعد الإصلاح تظهر فقط عند اختيار "تم الإصلاح".
+                        Visibility(
+                          visible: _selectedWorkStatus == 'completed',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _isSubmitting ? null : _pickAfterRepairImage,
+                                icon: const Icon(Icons.camera_alt_outlined),
+                                label: Text(
+                                  t('التقاط صورة بعد الإصلاح', 'Capture After-Repair Photo'),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF1A5D3A),
+                                  side: const BorderSide(color: Color(0xFF1A5D3A)),
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
                                 ),
                               ),
+                              if (_afterRepairImage != null) ...[
+                                const SizedBox(height: 10),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: kIsWeb
+                                      ? Image.network(
+                                    _afterRepairImage!.path,
+                                    height: 180,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                  )
+                                      : Image.file(
+                                    File(_afterRepairImage!.path),
+                                    height: 180,
+                                    width: double.infinity,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                         const SizedBox(height: 14),
                         Visibility(
