@@ -5,6 +5,10 @@ import 'staff_dashboard_screen.dart';
 import 'supervisor_dashboard_screen.dart';
 import 'services/campus_client.dart';
 import 'services/session.dart';
+import 'screens/salamtak_login_screen.dart';
+import 'widgets/salamtak_motion.dart';
+
+export 'screens/salamtak_login_screen.dart' show EnhancedLoginScreen;
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,14 +40,12 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
   }
 
   Future<void> _start() async {
-    final splashTime = Future<void>.delayed(const Duration(milliseconds: 2000));
     try {
       await api.restoreSession();
     } catch (_) {
       sessionWarning.value =
           'تعذّر التحقق من الجلسة. تأكّد من الاتصال وسجّل الدخول.';
     }
-    await splashTime;
     if (mounted) setState(() => _restoring = false);
   }
 
@@ -55,24 +57,26 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
         onToggleLanguage: _toggleLanguage,
       );
     }
-    return switch (user.role) {
-      CampusRole.student => StudentHomeScreen(
-        userName: user.name,
-        userRole: 'student',
-        isArabic: _isArabic,
-      ),
-      CampusRole.technician => StaffDashboardScreen(
-        userName: user.name,
-        userRole: 'worker',
-        employeeId: user.id,
-        isArabic: _isArabic,
-      ),
-      CampusRole.supervisor => SupervisorDashboardScreen(
-        supervisorId: user.id,
-        userName: user.name,
-        isArabic: _isArabic,
-      ),
-    };
+    return SalamtakScreenEntrance(
+      child: switch (user.role) {
+        CampusRole.student => StudentHomeScreen(
+          userName: user.name,
+          userRole: 'student',
+          isArabic: _isArabic,
+        ),
+        CampusRole.technician => StaffDashboardScreen(
+          userName: user.name,
+          userRole: 'worker',
+          employeeId: user.id,
+          isArabic: _isArabic,
+        ),
+        CampusRole.supervisor => SupervisorDashboardScreen(
+          supervisorId: user.id,
+          userName: user.name,
+          isArabic: _isArabic,
+        ),
+      },
+    );
   }
 
   @override
@@ -92,6 +96,16 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
           primaryColor: const Color(0xFF135233),
           scaffoldBackgroundColor: const Color(0xFFF4F7F5),
           fontFamily: 'Arial',
+          pageTransitionsTheme: const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: SalamtakPageTransitionsBuilder(),
+              TargetPlatform.fuchsia: SalamtakPageTransitionsBuilder(),
+              TargetPlatform.iOS: SalamtakPageTransitionsBuilder(),
+              TargetPlatform.macOS: SalamtakPageTransitionsBuilder(),
+              TargetPlatform.linux: SalamtakPageTransitionsBuilder(),
+              TargetPlatform.windows: SalamtakPageTransitionsBuilder(),
+            },
+          ),
         ),
         home: _home(user),
       ),
@@ -131,8 +145,16 @@ class _SplashScreenState extends State<SplashScreen>
       begin: 0.88,
       end: 1.0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+  }
 
-    _controller.forward();
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.of(context).disableAnimations) {
+      _controller.value = 1;
+    } else if (_controller.value == 0 && !_controller.isAnimating) {
+      _controller.forward();
+    }
   }
 
   @override
@@ -216,499 +238,6 @@ class _SplashScreenState extends State<SplashScreen>
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class EnhancedLoginScreen extends StatefulWidget {
-  final bool isArabic;
-  final VoidCallback onToggleLanguage;
-
-  const EnhancedLoginScreen({
-    super.key,
-    required this.isArabic,
-    required this.onToggleLanguage,
-  });
-
-  @override
-  State<EnhancedLoginScreen> createState() => _EnhancedLoginScreenState();
-}
-
-class _EnhancedLoginScreenState extends State<EnhancedLoginScreen> {
-  static const Color _darkGreen = Color(0xFF0E4228);
-  static const Color _primaryGreen = Color(0xFF1A5D3A);
-  static const Color _secondaryGreen = Color(0xFF287D50);
-  static const Color _goldAccent = Color(0xFFD4AF37);
-  static const Color _textDark = Color(0xFF1A2E22);
-  static const Color _textMuted = Color(0xFF6B7C72);
-  static const Color _hintColor = Color(0xFFA3B0A8);
-  static const Color _fieldFill = Color(0xFFF8FAF9);
-  static const Color _fieldBorder = Color(0xFFDDE5E0);
-
-  final TextEditingController _idController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-
-  bool _obscurePassword = true;
-  bool _isLoading = false;
-  late bool _isAr;
-  int _selectedRole = 0; // 0: طالب/موظف, 1: صيانة, 2: مشرف
-
-  @override
-  void initState() {
-    super.initState();
-    _isAr = widget.isArabic;
-  }
-
-  @override
-  void dispose() {
-    _idController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  void _switchLang() {
-    setState(() {
-      _isAr = !_isAr;
-    });
-    widget.onToggleLanguage();
-  }
-
-  String t(String ar, String en) => _isAr ? ar : en;
-
-  String _roleApiValue() {
-    if (_selectedRole == 0) return 'student';
-    if (_selectedRole == 1) return 'technician';
-    return 'supervisor';
-  }
-
-  Future<void> _handleLogin() async {
-    if (_isLoading) return;
-    sessionWarning.value = null;
-    final String enteredId = _idController.text.trim();
-    final String enteredPassword = _passwordController.text;
-
-    if (enteredId.isEmpty || enteredPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t(
-              'الرجاء إدخال الرقم الجامعي / الوظيفي وكلمة المرور',
-              'Please enter your ID and password',
-            ),
-          ),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      await api.login(
-        identifier: enteredId,
-        password: enteredPassword,
-        role: _roleApiValue(),
-      );
-      // تغيير currentUser ينقلنا تلقائيًا إلى لوحة الحساب.
-    } catch (e) {
-      if (!mounted) return;
-      final message = switch (e) {
-        ApiException(status: 401) => t(
-          'تأكّد من الحساب والدور وكلمة المرور',
-          'Check your account, role and password',
-        ),
-        ApiException(status: 404) => t(
-          'مسار الدخول غير موجود. تحقّق من نسخة السيرفر.',
-          'Login route not found. Check your server.',
-        ),
-        ApiException(
-          message: 'Cannot reach the server' || 'Connection timed out',
-        ) =>
-          t(
-            'تعذّر الاتصال بالسيرفر. تأكّد من تشغيله ومن عنوان الاتصال.',
-            'Check the server address and connection.',
-          ),
-        ApiException() => t(
-          'تعذّر تسجيل الدخول. تحقّق من إعدادات السيرفر وردّه.',
-          'Could not sign in. Check the server response.',
-        ),
-        _ => t(
-          'تعذّر حفظ الجلسة على الجهاز.',
-          'Could not save the session on this device.',
-        ),
-      };
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(message), backgroundColor: Colors.redAccent),
-        );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final String idLabel = _selectedRole == 0
-        ? t('الرقم الجامعي / الرقم الوظيفي', 'Student ID / Employee ID')
-        : _selectedRole == 1
-        ? t('الرقم الوظيفي للفني', 'Technician employee ID')
-        : t('الرقم الوظيفي للمشرف', 'Supervisor employee ID');
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          Container(
-            height: 280,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [_darkGreen, _primaryGreen, _secondaryGreen],
-              ),
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(36),
-                bottomRight: Radius.circular(36),
-              ),
-            ),
-          ),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              child: Column(
-                children: [
-                  _buildTopBar(),
-                  const SizedBox(height: 16),
-                  _buildUniversityHeader(),
-                  const SizedBox(height: 20),
-                  _buildLoginCard(idLabel),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTopBar() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.verified_user, color: _goldAccent, size: 16),
-                  const SizedBox(width: 6),
-                  Text(
-                    t('البوابة الموحدة', 'Unified Portal'),
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: InkWell(
-            onTap: _isLoading ? null : _switchLang,
-            borderRadius: BorderRadius.circular(20),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.language, color: _primaryGreen, size: 18),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      _isAr ? 'English' : 'عربي',
-                      style: const TextStyle(
-                        color: _primaryGreen,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildUniversityHeader() {
-    return Column(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: _goldAccent, width: 2.5),
-          ),
-          child: const Icon(
-            Icons.account_balance,
-            size: 38,
-            color: _primaryGreen,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          t('جامعة البلقاء التطبيقية', 'Al-Balqa Applied University'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          t(
-            'نظام السلامة وإدارة المخاطر (Safe Campus)',
-            'University Safety & Hazard System',
-          ),
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 12,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLoginCard(String idLabel) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: _primaryGreen.withValues(alpha: 0.08),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F4F2),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                _buildRoleTab(
-                  0,
-                  t('طالب/موظف', 'Student / Employee'),
-                  Icons.school_outlined,
-                ),
-                _buildRoleTab(
-                  1,
-                  t('الصيانة', 'Worker'),
-                  Icons.engineering_outlined,
-                ),
-                _buildRoleTab(
-                  2,
-                  t('مشرف', 'Supervisor'),
-                  Icons.admin_panel_settings_outlined,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          ValueListenableBuilder<String?>(
-            valueListenable: sessionWarning,
-            builder: (_, warning, _) => warning == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      warning,
-                      style: const TextStyle(color: Colors.red),
-                    ),
-                  ),
-          ),
-          Text(
-            idLabel,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: _textDark,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _idController,
-            enabled: !_isLoading,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.next,
-            decoration: _inputDecoration(
-              hintText: _selectedRole == 0
-                  ? t('أدخل رقمك', 'Enter your ID')
-                  : t('أدخل رقمك الوظيفي', 'Enter employee ID'),
-              prefixIcon: Icons.badge_outlined,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            t('كلمة المرور', 'Password'),
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: _textDark,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _passwordController,
-            enabled: !_isLoading,
-            obscureText: _obscurePassword,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _isLoading ? null : _handleLogin(),
-            decoration: _inputDecoration(
-              hintText: '••••••••',
-              prefixIcon: Icons.lock_outline,
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _obscurePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                  color: _textMuted,
-                  size: 20,
-                ),
-                onPressed: () =>
-                    setState(() => _obscurePassword = !_obscurePassword),
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
-          Container(
-            constraints: const BoxConstraints(minHeight: 50),
-            child: ElevatedButton.icon(
-              onPressed: _isLoading ? null : _handleLogin,
-              icon: _isLoading
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.login_rounded),
-              label: Text(
-                _isLoading
-                    ? t('جاري التحقق...', 'Signing in...')
-                    : t('تسجيل الدخول', 'Login'),
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryGreen,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration({
-    required String hintText,
-    required IconData prefixIcon,
-    Widget? suffixIcon,
-  }) {
-    return InputDecoration(
-      hintText: hintText,
-      hintStyle: const TextStyle(color: _hintColor, fontSize: 13),
-      prefixIcon: Icon(prefixIcon, color: _primaryGreen),
-      suffixIcon: suffixIcon,
-      filled: true,
-      fillColor: _fieldFill,
-      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _fieldBorder),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _primaryGreen, width: 1.5),
-      ),
-    );
-  }
-
-  Widget _buildRoleTab(int index, String label, IconData icon) {
-    final bool isSelected = _selectedRole == index;
-    return Expanded(
-      child: GestureDetector(
-        onTap: _isLoading ? null : () => setState(() => _selectedRole = index),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
-          decoration: BoxDecoration(
-            color: isSelected ? _primaryGreen : Colors.transparent,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: isSelected ? Colors.white : const Color(0xFF5C6E63),
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                    color: isSelected ? Colors.white : const Color(0xFF5C6E63),
-                  ),
-                ),
-              ),
-            ],
           ),
         ),
       ),

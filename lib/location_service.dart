@@ -1,15 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'widgets/campus_design.dart';
 
 class LocationService {
-  static const Color _primaryGreen = Color(0xFF1A5D3A);
-  static const Color _softGreenTint = Color(0xFFEAF3ED);
-  static const Color _backgroundLight = Color(0xFFF4F7F5);
-  static const Color _textDark = Color(0xFF1A2E22);
-  static const Color _textMuted = Color(0xFF6B7C72);
-  static const Color _borderColor = Color(0xFFE2E9E4);
-  static const Color _dangerRed = Color(0xFFDC2626);
-
   Future<Position> getCurrentLocation() async {
     // 1. التأكد من أن خدمة الموقع (GPS) مفعّلة في الجهاز
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -48,205 +41,71 @@ class LocationService {
 class MiniLocationMapCard extends StatelessWidget {
   final Position? position;
   final bool isArabic;
-
-  const MiniLocationMapCard({
-    super.key,
-    required this.position,
-    this.isArabic = true,
-  });
-
+  const MiniLocationMapCard({super.key, required this.position, this.isArabic = true});
   String t(String ar, String en) => isArabic ? ar : en;
 
   @override
   Widget build(BuildContext context) {
-    final bool hasPosition = position != null;
-    final String coordsText = hasPosition
-        ? '${position!.latitude.toStringAsFixed(5)}, ${position!.longitude.toStringAsFixed(5)}'
-        : t(
-            'اضغط على تحديد الموقع الحالي لعرض الخريطة',
-            'Tap Use Current Location to display the map',
-          );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: LocationService._borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
+    final p = position;
+    final hasPosition = p != null;
+    return CampusCard(
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        CampusSectionTitle(title:t('خريطة الموقع الحالية','Current Location Map'),icon:Icons.map_outlined,color:campusDark),
+        const SizedBox(height:7),
+        Text(
+          p != null
+          ? '${p.latitude.toStringAsFixed(5)}, ${p.longitude.toStringAsFixed(5)}'
+          : t('اضغط على تحديد الموقع الحالي لالتقاط الإحداثيات','Use GPS to capture your current coordinates'),
+          style:const TextStyle(fontSize:12,color:campusMuted),
+        ),
+        const SizedBox(height:9),
+        ClipRRect(borderRadius:BorderRadius.circular(12),child: SizedBox(
+          height: 105 + MediaQuery.textScalerOf(context).scale(12)*2.3,
+          child:Stack(fit:StackFit.expand,children:[
+            const RepaintBoundary(child:CustomPaint(painter:_SchematicMapPainter())),
+            Center(child:Padding(padding:const EdgeInsets.all(10),child:Column(mainAxisSize:MainAxisSize.min,children:[
+              const Icon(Icons.location_on_rounded,size:39,color:campusGreen),
+              const SizedBox(height:5),
               Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: hasPosition
-                      ? LocationService._softGreenTint
-                      : LocationService._backgroundLight,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.my_location_rounded,
-                  color: hasPosition
-                      ? LocationService._primaryGreen
-                      : LocationService._textMuted,
-                  size: 20,
-                ),
+                padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
+                decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(20),boxShadow:const [BoxShadow(color:Color(0x220B5032),blurRadius:6,offset:Offset(0,2))]),
+                child:Text(hasPosition?t('تم التقاط الإحداثيات','Coordinates captured'):t('بانتظار تحديد الموقع','Awaiting GPS'),textAlign:TextAlign.center,style:const TextStyle(fontSize:12,fontWeight:FontWeight.w800,color:campusDark)),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t('خريطة الموقع الحالية', 'Current Location Map'),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: LocationService._textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      coordsText,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: LocationService._textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              height: 90.0 + MediaQuery.textScalerOf(context).scale(10.5) * 3.6,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CustomPaint(
-                    painter: _MiniGridMapPainter(
-                      gridColor: LocationService._borderColor,
-                      roadColor: Colors.white,
-                      bgColor: LocationService._backgroundLight,
-                    ),
-                  ),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: hasPosition
-                                ? LocationService._dangerRed
-                                : LocationService._primaryGreen,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.14),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.location_on_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: LocationService._borderColor,
-                            ),
-                          ),
-                          child: Text(
-                            hasPosition
-                                ? t('نقطة الموقع المحددة', 'Pinned Location')
-                                : t('بانتظار تحديد الموقع', 'Awaiting GPS'),
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.bold,
-                              color: LocationService._textDark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+            ]))),
+          ]),
+        )),
+        const SizedBox(height:5),
+        Text(t('معاينة توضيحية وليست خريطة فعلية','Illustrative preview, not a live map'),textAlign:TextAlign.center,style:const TextStyle(color:campusMuted,fontSize:10)),
+      ]),
     );
   }
 }
 
-class _MiniGridMapPainter extends CustomPainter {
-  final Color gridColor;
-  final Color roadColor;
-  final Color bgColor;
-
-  const _MiniGridMapPainter({
-    required this.gridColor,
-    required this.roadColor,
-    required this.bgColor,
-  });
-
+class _SchematicMapPainter extends CustomPainter {
+  const _SchematicMapPainter();
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = bgColor;
-    canvas.drawRect(Offset.zero & size, bgPaint);
-
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 1;
-
-    const step = 22.0;
-    for (double x = 0; x <= size.width; x += step) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    canvas.drawRect(Offset.zero & size, Paint()..color=const Color(0xFFE6EBE7));
+    canvas.save();
+    canvas.translate(size.width/2,size.height/2);
+    canvas.rotate(-.18);
+    final unit = size.width/8;
+    for (var row=-4;row<=4;row++) {
+      for(var col=-6;col<=6;col++){
+        final green=((row+col*3)%7==0 || (row==0 && col==2));
+        final rect=Rect.fromLTWH(col*unit+2,row*unit*.72+2,unit-4,unit*.72-4);
+        canvas.drawRRect(RRect.fromRectAndRadius(rect,const Radius.circular(2)),Paint()..color=green?const Color(0xFFBDE0C2):const Color(0xFFD8DFDA));
+      }
     }
-    for (double y = 0; y <= size.height; y += step) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    final road=Paint()..color=Colors.white..strokeWidth=5;
+    for(var col=-6;col<=6;col+=2) {
+      canvas.drawLine(Offset(col*unit,-size.height*2),Offset(col*unit,size.height*2),road);
     }
-
-    final mainRoadPaint = Paint()
-      ..color = roadColor
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawLine(
-      Offset(0, size.height * 0.5),
-      Offset(size.width, size.height * 0.5),
-      mainRoadPaint,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.5, 0),
-      Offset(size.width * 0.5, size.height),
-      mainRoadPaint,
-    );
+    for(var row=-4;row<=4;row+=2) {
+      canvas.drawLine(Offset(-size.width*2,row*unit*.72),Offset(size.width*2,row*unit*.72),road);
+    }
+    canvas.restore();
   }
-
   @override
-  bool shouldRepaint(covariant _MiniGridMapPainter oldDelegate) {
-    return oldDelegate.gridColor != gridColor ||
-        oldDelegate.roadColor != roadColor ||
-        oldDelegate.bgColor != bgColor;
-  }
+  bool shouldRepaint(covariant _SchematicMapPainter oldDelegate)=>false;
 }

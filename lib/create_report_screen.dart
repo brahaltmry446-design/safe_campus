@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 import 'location_service.dart';
 import 'services/api_service.dart';
 import 'widgets/camera_capture_box.dart';
+import 'widgets/campus_design.dart';
+import 'widgets/salamtak_motion.dart';
 
 import 'package:image_picker/image_picker.dart' show XFile;
 
@@ -14,6 +16,8 @@ class CreateReportScreen extends StatefulWidget {
   final bool isArabic;
   final int? categoryId;
   final String? studentId;
+  final String? previousReportId;
+  final int? initialLocationId;
 
   const CreateReportScreen({
     super.key,
@@ -23,6 +27,8 @@ class CreateReportScreen extends StatefulWidget {
     this.isArabic = true,
     this.studentId,
     this.categoryId,
+    this.previousReportId,
+    this.initialLocationId,
   });
 
   @override
@@ -31,9 +37,9 @@ class CreateReportScreen extends StatefulWidget {
 
 class _CreateReportScreenState extends State<CreateReportScreen> {
   static const FontWeight boldFontWeight = FontWeight.bold;
-  static const Color _primaryGreen = Color(0xFF1A5D3A);
+  static const Color _primaryGreen = campusGreen;
   static const Color _softGreenTint = Color(0xFFEAF3ED);
-  static const Color _backgroundLight = Color(0xFFF4F7F5);
+  static const Color _backgroundLight = campusBg;
   static const Color _textDark = Color(0xFF1A2E22);
   static const Color _textMuted = Color(0xFF6B7C72);
   static const Color _borderColor = Color(0xFFE2E9E4);
@@ -68,10 +74,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   @override
   void initState() {
     super.initState();
+    // Never reuse an old report GPS location or photo.
     if (ApiService.usesCatalog) _loadLocations();
   }
 
   Future<void> _loadLocations() async {
+    if (_loadingLocations || _isSubmitting) return;
     setState(() {
       _loadingLocations = true;
       _locationError = null;
@@ -83,6 +91,10 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       _locations = rows
           .where((r) => int.tryParse(r['LocationID'].toString()) != null)
           .toList();
+      if (widget.initialLocationId != null &&
+          _locations.any((r) => r['LocationID'].toString() == widget.initialLocationId.toString())) {
+        _locationId = widget.initialLocationId;
+      }
       if (_locations.isEmpty) {
         _locationError = t(
           'لا توجد مواقع مسجلة. اطلب من المشرف إضافة موقع.',
@@ -117,6 +129,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   }
 
   Future<void> _fetchCurrentLocation() async {
+    if (_isFetchingLocation || _isSubmitting) return;
     setState(() => _isFetchingLocation = true);
     try {
       final position = await _locationService.getCurrentLocation();
@@ -185,9 +198,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ? '$description (هاتف: $phone)'
           : description;
 
-      final fullDescription = ApiService.usesCatalog && locationText.isNotEmpty
+      final descriptionWithLocation = ApiService.usesCatalog && locationText.isNotEmpty
           ? '$baseDescription (تفاصيل الموقع: $locationText)'
           : baseDescription;
+      final previousId = widget.previousReportId?.trim();
+      final fullDescription = previousId == null || previousId.isEmpty
+          ? descriptionWithLocation
+          : '$descriptionWithLocation (${t('تكرار البلاغ', 'Previous report')}: $previousId)';
 
       Map<String, dynamic>? selectedLocation;
       if (_locationId != null) {
@@ -347,38 +364,39 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: _backgroundLight,
-        appBar: AppBar(
-          backgroundColor: _primaryGreen,
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            t('إنشاء بلاغ جديد', 'Create New Report'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+        appBar: campusAppBar(
+          context, title: t('إنشاء بلاغ جديد', 'Create New Report'),
+          subtitle: t('معاً لجامعة أكثر أماناً', 'Together for a safer campus'),
+          isArabic: widget.isArabic, illustrated: true,
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
-            child: Form(
+          bottom: false,
+          child: CampusPageScroll(
+            padding: const EdgeInsets.fromLTRB(13, 9, 13, 16),
+            child: Center(child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Form(
               key: _formKey,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildCategoryHeader(),
-                  const SizedBox(height: 16),
+                  if (widget.previousReportId != null) ...[
+                    const SizedBox(height: 12),
+                    CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      CampusSectionTitle(title: t('بلاغ متكرر','Recurring hazard'), icon: Icons.history_rounded),
+                      const SizedBox(height: 6),
+                      Text('${t('البلاغ السابق','Previous report')}: ${widget.previousReportId}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: campusDark)),
+                      const SizedBox(height: 4),
+                      Text(t('تحقق من الموقع وأدخل وصف الحالة الحالية وحدد GPS من جديد.',
+                        'Confirm the location, describe the current issue and capture GPS again.'),
+                        style: const TextStyle(color: campusMuted, fontSize: 12)),
+                    ])),
+                  ],
+                  const SizedBox(height: 12),
                   _buildSectionCard(
+                    icon: Icons.location_on_rounded,
                     title: t(
                       'بيانات الموقع والبلاغ',
                       'Location & Report Details',
@@ -396,12 +414,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                         if (_loadingLocations) const LinearProgressIndicator(),
                         if (_locationError != null)
                           TextButton(
-                            onPressed: _loadLocations,
+                            onPressed: _loadingLocations || _isSubmitting ? null : _loadLocations,
                             child: Text(
                               '$_locationError ${t("إعادة المحاولة", "Retry")}',
                             ),
                           ),
                         DropdownButtonFormField<int>(
+                          key: ValueKey(_loadingLocations),
                           isExpanded: true,
                           itemHeight: null,
                           decoration: _inputDecoration(),
@@ -507,7 +526,8 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _locationDetailsController,
-                        decoration: _inputDecoration(),
+                        enabled: !_isSubmitting,
+                        decoration: _inputDecoration(icon: Icons.description_outlined),
                         validator: (val) =>
                         !ApiService.usesCatalog &&
                             (val == null || val.trim().isEmpty)
@@ -519,15 +539,13 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       ),
                       const SizedBox(height: 12),
                       _buildLocationPickerCard(),
-                      const SizedBox(height: 12),
-                      MiniLocationMapCard(
-                        position: _currentPosition,
-                        isArabic: widget.isArabic,
-                      ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
+                  MiniLocationMapCard(position: _currentPosition, isArabic: widget.isArabic),
+                  const SizedBox(height: 12),
                   _buildSectionCard(
+                    icon: Icons.health_and_safety_outlined,
                     title: t('التفاصيل والخطورة', 'Severity & Description'),
                     children: [
                       Text(
@@ -564,6 +582,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _descriptionController,
+                        enabled: !_isSubmitting,
                         maxLines: 3,
                         decoration: _inputDecoration(),
                         validator: (val) => (val == null || val.trim().isEmpty)
@@ -584,6 +603,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _phoneController,
+                        enabled: !_isSubmitting,
                         keyboardType: TextInputType.phone,
                         decoration: _inputDecoration(),
                       ),
@@ -591,55 +611,33 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                   ),
                   const SizedBox(height: 16),
                   _buildSectionCard(
+                    icon: Icons.camera_alt_outlined,
                     title: t(
                       'إرفاق صورة (اختياري)',
                       'Photo Attachment (Optional)',
                     ),
                     children: [
-                      CameraCaptureBox(
-                        onImagePicked: (file) {
-                          setState(() => _reportImage = file);
-                        },
+                      IgnorePointer(
+                        ignoring: _isSubmitting,
+                        child: CameraCaptureBox(
+                          onImagePicked: (file) {
+                            if (mounted) setState(() => _reportImage = file);
+                          },
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: ElevatedButton.icon(
-                      onPressed: _isSubmitting ? null : _submitReport,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _primaryGreen,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      icon: _isSubmitting
-                          ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2.2,
-                        ),
-                      )
-                          : const Icon(Icons.send_rounded, size: 19),
-                      label: Text(
-                        _isSubmitting
-                            ? t('جاري الإرسال...', 'Submitting...')
-                            : t('إرسال البلاغ', 'Submit Report'),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
+                  const SizedBox(height: 18),
+                  CampusAction(
+                    label: _isSubmitting ? t('جاري الإرسال...', 'Submitting...') : t('إرسال البلاغ', 'Submit Report'),
+                    busy: _isSubmitting,
+                    onPressed: _isSubmitting || _loadingLocations || _isFetchingLocation ? null : _submitReport,
+                    icon: Icons.send_rounded,
                   ),
                 ],
               ),
             ),
+            )),
           ),
         ),
       ),
@@ -648,41 +646,20 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
 
   Widget _buildSectionCard({
     required String title,
+    required IconData icon,
     required List<Widget> children,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: _primaryGreen,
-            ),
-          ),
-          const SizedBox(height: 12),
-          ...children,
-        ],
-      ),
-    );
-  }
+  }) => CampusCard(child: Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      CampusSectionTitle(title: title, icon: icon, color: campusDark),
+      const SizedBox(height: 13),
+      ...children,
+    ],
+  ));
 
   Widget _buildCategoryHeader() {
-    return Container(
+    return CampusCard(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _borderColor),
-      ),
       child: Row(
         children: [
           Container(
@@ -725,20 +702,14 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   Widget _buildLocationPickerCard() {
     final bool hasCoordinates = _latitude != null && _longitude != null;
 
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: hasCoordinates ? _softGreenTint : _backgroundLight,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: hasCoordinates ? _primaryGreen : _borderColor,
-        ),
-      ),
+    return CampusCard(
+      padding: const EdgeInsets.all(0),
+      color: hasCoordinates ? _softGreenTint : Colors.white,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           OutlinedButton.icon(
-            onPressed: _isFetchingLocation ? null : _fetchCurrentLocation,
+            onPressed: _isFetchingLocation || _isSubmitting ? null : _fetchCurrentLocation,
             icon: _isFetchingLocation
                 ? const SizedBox(
               width: 16,
@@ -774,7 +745,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
           ),
           if (hasCoordinates) ...[
             const SizedBox(height: 8),
-            Text(
+            Padding(padding: const EdgeInsets.all(9), child: Text(
               t(
                 'الإحداثيات الملتقطة: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
                 'Captured Coordinates: ${_latitude!.toStringAsFixed(6)}, ${_longitude!.toStringAsFixed(6)}',
@@ -784,7 +755,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 color: Color(0xFF15803D),
                 fontWeight: FontWeight.w600,
               ),
-            ),
+            )),
           ],
         ],
       ),
@@ -797,10 +768,11 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
     color: _textDark,
   );
 
-  InputDecoration _inputDecoration() {
+  InputDecoration _inputDecoration({IconData? icon}) {
     return InputDecoration(
       filled: true,
-      fillColor: _backgroundLight,
+      prefixIcon: icon == null ? null : Icon(icon, color: campusGreen),
+      fillColor: const Color(0xFFF0F6F2),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -820,9 +792,12 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
   Widget _buildSeverityChip(String value, String label, Color color) {
     final bool isSelected = _severity == value;
     return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _severity = value),
-        child: Container(
+      child: Material(color: Colors.transparent,
+        child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _isSubmitting ? null : () => setState(() => _severity = value),
+        child: AnimatedContainer(
+          duration: salamtakMotionDuration(context, const Duration(milliseconds: 150)),
           padding: const EdgeInsets.symmetric(vertical: 11),
           decoration: BoxDecoration(
             color: isSelected
@@ -844,7 +819,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 }

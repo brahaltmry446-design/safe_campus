@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../location_service.dart';
+import 'campus_design.dart';
+import 'salamtak_motion.dart';
 
 class EmergencyAlertCard extends StatefulWidget {
   final bool isArabic;
@@ -25,8 +27,6 @@ class EmergencyAlertCard extends StatefulWidget {
 
 class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
   static const Color _dangerRed = Color(0xFFB91C1C);
-  static const Color _dangerSoftBg = Color(0xFFFEF2F2);
-  static const Color _dangerBorder = Color(0xFFFECACA);
   static const Color _textDark = Color(0xFF1A2E22);
   static const Color _textMuted = Color(0xFF6B7C72);
 
@@ -34,6 +34,7 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
 
   String _selectedType = 'medical';
   bool _isSending = false;
+  bool _confirming = false;
   DateTime? _lastSentAt;
   bool _lastHadLocation = false;
 
@@ -41,7 +42,9 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
 
   Future<void> _confirmAndTriggerAlert() async {
     final send = widget.onSendEmergency;
-    if (_isSending || send == null) return;
+    if (_isSending || _confirming || send == null) return;
+    _confirming = true;
+    final alertType = _selectedType;
 
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -102,7 +105,8 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    _confirming = false;
+    if (confirmed != true || !mounted || _isSending) return;
 
     setState(() => _isSending = true);
 
@@ -120,7 +124,7 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
         }
       }
 
-      await send(_selectedType, latitude: lat, longitude: lng);
+      await send(alertType, latitude: lat, longitude: lng);
 
       if (!mounted) return;
 
@@ -160,164 +164,81 @@ class _EmergencyAlertCardState extends State<EmergencyAlertCard> {
   }
 
   Widget _buildTypeChip(String value, String label, IconData icon) {
-    final bool selected = _selectedType == value;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _selectedType = value),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          decoration: BoxDecoration(
-            color: selected ? _dangerRed : Colors.white,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? _dangerRed : _dangerBorder),
-          ),
-          child: Column(
-            children: [
-              Icon(icon, size: 18, color: selected ? Colors.white : _dangerRed),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: selected ? Colors.white : _textDark,
-                ),
-              ),
-            ],
+    final selected = _selectedType == value;
+    final tone = selected ? Colors.white : value == 'fire' ? _dangerRed : campusGreen;
+    return Expanded(child:Semantics(button:true,selected:selected,
+      child:AnimatedContainer(
+        duration:salamtakMotionDuration(context,const Duration(milliseconds:150)),
+        decoration:BoxDecoration(
+          color:selected?campusGreen:Colors.white,borderRadius:BorderRadius.circular(15),
+          border:Border.all(color:selected?campusGreen:campusBorder,width:1),
+          boxShadow:const [BoxShadow(color:Color(0x140B5032),blurRadius:9,offset:Offset(0,4))],
+        ),
+        child:Material(color:Colors.transparent, borderRadius:BorderRadius.circular(15),clipBehavior:Clip.antiAlias,
+          child:InkWell(
+            onTap:_isSending?null:()=>setState(()=>_selectedType=value),
+            child:Padding(padding:const EdgeInsets.symmetric(horizontal:5,vertical:12),child:Column(children:[
+              Icon(icon,color:tone,size:28),
+              const SizedBox(height:6),
+              Text(label,textAlign:TextAlign.center,style:TextStyle(fontSize:13,height:1.25,fontWeight:FontWeight.w800,color:selected?Colors.white:campusDark)),
+            ])),
           ),
         ),
       ),
-    );
+    ));
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _dangerSoftBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _dangerBorder, width: 1.4),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children:[
+      ClipRRect(borderRadius:BorderRadius.circular(18),
+        child:DecoratedBox(
+          decoration:const BoxDecoration(gradient:LinearGradient(begin:Alignment.centerRight,end:Alignment.centerLeft,colors:[Color(0xFF771518),Color(0xFFAA282F),Color(0xFF5D0A10)])),
+          child:Padding(
+            padding:const EdgeInsets.all(12),
+            child:Row(children:[
+              Expanded(flex: 3,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(t('الإشعارات والتنبيهات الطارئة','Emergency Alerts'),style:const TextStyle(color:Colors.white,fontSize:16,height:1.25,fontWeight:FontWeight.w900)),
+                const SizedBox(height:6),
+                Text(t('للحالات العاجلة التي تتطلب استجابة سريعة داخل الحرم الجامعي','For urgent situations requiring fast response on campus'),style:const TextStyle(color:Color(0xFFFFE9E9),fontSize:12,height:1.45)),
+              ])),
+              const SizedBox(width:9),
+              Container(width:1,height:67,color:const Color(0x88FFFFFF)),
+              const SizedBox(width:8),
+              Expanded(flex:2,child:ClipRRect(borderRadius:BorderRadius.circular(12),
+                child:AspectRatio(aspectRatio:1.05,child:Image.asset(
+                  'assets/images/salamtak_emergency_beacon.jpg',
+                  fit:BoxFit.cover,filterQuality:FilterQuality.low,excludeFromSemantics:true,
+                  errorBuilder:(_,_,_)=>const Icon(Icons.notifications_active_rounded,size:43,color:Colors.white),
+                )),
+              )),
+            ]),
+          ),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: _dangerRed.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.sos_rounded,
-                  color: _dangerRed,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t('الإشعارات والتنبيهات الطارئة', 'Emergency Alerts'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                        color: _textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      t(
-                        'للحالات العاجلة التي تتطلب استجابة سريعة داخل الحرم الجامعي',
-                        'For urgent situations requiring fast response on campus',
-                      ),
-                      style: const TextStyle(fontSize: 12, color: _textMuted),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              _buildTypeChip(
-                'medical',
-                t('حالة طبية', 'Medical'),
-                Icons.medical_services_outlined,
-              ),
-              const SizedBox(width: 8),
-              _buildTypeChip(
-                'security',
-                t('أمن / خطر', 'Security'),
-                Icons.shield_outlined,
-              ),
-              const SizedBox(width: 8),
-              _buildTypeChip(
-                'fire',
-                t('حريق / إخلاء', 'Fire'),
-                Icons.local_fire_department_outlined,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: ElevatedButton.icon(
-              onPressed: _isSending || widget.onSendEmergency == null
-                  ? null
-                  : _confirmAndTriggerAlert,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _dangerRed,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              icon: _isSending
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        color: Colors.white,
-                        strokeWidth: 2.2,
-                      ),
-                    )
-                  : const Icon(Icons.notifications_active_rounded),
-              label: Text(
-                _isSending
-                    ? t('جاري إرسال التنبيه...', 'Sending Alert...')
-                    : t('إرسال نداء طوارئ فوري', 'Send Emergency Alert'),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          if (_lastSentAt != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              t(
-                'آخر نداء طوارئ أُرسل الساعة ${_lastSentAt!.hour.toString().padLeft(2, '0')}:${_lastSentAt!.minute.toString().padLeft(2, '0')}${_lastHadLocation ? ' • مع الموقع' : ''}',
-                'Last alert sent at ${_lastSentAt!.hour.toString().padLeft(2, '0')}:${_lastSentAt!.minute.toString().padLeft(2, '0')}${_lastHadLocation ? ' • With GPS' : ''}',
-              ),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: _dangerRed,
-              ),
-            ),
-          ],
-        ],
+      const SizedBox(height:13),
+      Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        _buildTypeChip('medical',t('حالة طبية','Medical'),Icons.medical_services_outlined),
+        const SizedBox(width:8),
+        _buildTypeChip('security',t('أمن / خطر','Security'),Icons.shield_outlined),
+        const SizedBox(width:8),
+        _buildTypeChip('fire',t('حريق / إخلاء','Fire'),Icons.local_fire_department_rounded),
+      ]),
+      const SizedBox(height:12),
+      CampusAction(
+        label:_isSending?t('جاري إرسال التنبيه...','Sending Alert...'):t('إرسال نداء طوارئ فوري','Send Emergency Alert'),
+        onPressed:_isSending||widget.onSendEmergency==null?null:_confirmAndTriggerAlert,
+        busy:_isSending,icon:Icons.notifications_active_rounded,
+        outlined:true,fillColor:const Color(0xFFE1F1E7),radius:26,
       ),
-    );
-  }
+      if (_lastSentAt!=null) ...[
+        const SizedBox(height:8),
+        Text(t(
+          'آخر نداء طوارئ أُرسل الساعة ${_lastSentAt!.hour.toString().padLeft(2,'0')}:${_lastSentAt!.minute.toString().padLeft(2,'0')}${_lastHadLocation?' • مع الموقع':''}',
+          'Last alert sent at ${_lastSentAt!.hour.toString().padLeft(2,'0')}:${_lastSentAt!.minute.toString().padLeft(2,'0')}${_lastHadLocation?' • With GPS':''}',
+        ),textAlign:TextAlign.center,style:const TextStyle(color:campusGreen,fontSize:12,fontWeight:FontWeight.w600)),
+      ],
+    ],
+  );
 }

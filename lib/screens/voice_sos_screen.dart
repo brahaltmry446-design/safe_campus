@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -9,6 +11,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 
 import '../services/api_service.dart';
+import '../widgets/campus_design.dart';
+import '../widgets/salamtak_motion.dart';
 
 class VoiceSosScreen extends StatefulWidget {
   final bool isArabic;
@@ -27,9 +31,6 @@ class VoiceSosScreen extends StatefulWidget {
 class _VoiceSosScreenState extends State<VoiceSosScreen> {
   static const Color _primaryGreen = Color(0xFF1A5D3A);
   static const Color _emergencyRed = Color(0xFFDC2626);
-  static const Color _bgLight = Color(0xFFF4F7F5);
-  static const Color _textDark = Color(0xFF1A2E22);
-  static const Color _textMuted = Color(0xFF6B7C72);
 
   late final AudioRecorder _recorder;
   Timer? _timer;
@@ -37,6 +38,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
 
   bool _isRecording = false;
   bool _isSending = false;
+  bool _isChangingRecording = false;
   String? _audioPath;
   String _mimeType = 'audio/mp4';
   Map<String, dynamic>? _lastResult;
@@ -60,13 +62,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     super.dispose();
   }
 
-  String _formatDuration(int totalSec) {
-    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
-    final s = (totalSec % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   Future<void> _startRecording() async {
+    if (_isChangingRecording || _isRecording || _isSending) return;
     // المتصفح لا يسمح بالمايك إلا على https أو localhost.
     if (kIsWeb &&
         Uri.base.scheme != 'https' &&
@@ -84,10 +81,11 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       );
       return;
     }
+    setState(() => _isChangingRecording = true);
     try {
       final hasPermission = await _recorder.hasPermission();
+      if (!mounted) return;
       if (!hasPermission) {
-        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -108,6 +106,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         '${dir.path}/sos_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
       }
       final aac = await _recorder.isEncoderSupported(AudioEncoder.aacLc);
+      if (!mounted) return;
       _mimeType = aac ? 'audio/mp4' : 'audio/webm';
 
       await _recorder.start(
@@ -119,6 +118,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         path: filePath,
       );
 
+      if (!mounted) return;
       _timer?.cancel();
       setState(() {
         _isRecording = true;
@@ -136,10 +136,14 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(t('تعذر بدء التسجيل: $e', 'Failed to record: $e'))),
       );
+    } finally {
+      if (mounted) setState(() => _isChangingRecording = false);
     }
   }
 
   Future<void> _stopRecording() async {
+    if (_isChangingRecording || !_isRecording || _isSending) return;
+    setState(() => _isChangingRecording = true);
     try {
       final path = await _recorder.stop();
       _timer?.cancel();
@@ -155,6 +159,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(t('تعذر إيقاف التسجيل: $e', 'Failed to stop: $e'))),
       );
+    } finally {
+      if (mounted) setState(() => _isChangingRecording = false);
     }
   }
 
@@ -184,23 +190,25 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   }
 
   Future<void> _sendSosReport() async {
-    if (_audioPath == null || _isSending) return;
-    final file = File(_audioPath!);
-    if (!kIsWeb && !await file.exists()) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            t('ملف التسجيل غير موجود، أعدي التسجيل.', 'Audio file missing.'),
-          ),
-        ),
-      );
-      return;
-    }
-
+    if (_audioPath == null || _audioPath!.isEmpty || _isSending ||
+        _isRecording || _isChangingRecording) return;
+    // Do not construct dart:io File on the web; record returns a blob URL.
     setState(() => _isSending = true);
     try {
+      final file = kIsWeb ? null : File(_audioPath!);
+      if (file != null && !await file.exists()) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              t('ملف التسجيل غير موجود، أعد التسجيل.', 'Audio file missing.'),
+            ),
+          ),
+        );
+        return;
+      }
       final pos = await _tryGetCurrentPosition();
+      if (!mounted) return;
       // على الويب المسار رابط blob داخل المتصفح.
       final response = kIsWeb
           ? await ApiService.sendVoiceSosBytes(
@@ -214,7 +222,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         bearerToken: widget.bearerToken,
       )
           : await ApiService.sendVoiceSos(
-        audioFile: file,
+        audioFile: file!,
         latitude: pos?.latitude,
         longitude: pos?.longitude,
         mimeType: _mimeType,
@@ -259,178 +267,369 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final hasAudio = !_isRecording && _audioPath != null;
+  Widget build(BuildContext context) => VoiceSosView(
+    isArabic: _ar,
+    seconds: _seconds,
+    isRecording: _isRecording,
+    isSending: _isSending,
+    isChangingRecording: _isChangingRecording,
+    hasAudio: !_isRecording && (_audioPath?.isNotEmpty ?? false),
+    lastResult: _lastResult,
+    onStart: _startRecording,
+    onStop: _stopRecording,
+    onSend: _sendSosReport,
+  );
+}
 
-    return Directionality(
-      textDirection: _ar ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: _bgLight,
-        appBar: AppBar(
-          backgroundColor: _emergencyRed,
-          foregroundColor: Colors.white,
-          title: Text(
-            t('تسجيل نداء طوارئ SOS', 'Voice SOS Recording'),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+/// Presentation only: receives real recording and request state from the screen.
+class VoiceSosView extends StatelessWidget {
+  const VoiceSosView({
+    super.key,
+    required this.isArabic,
+    required this.seconds,
+    required this.isRecording,
+    required this.isSending,
+    required this.isChangingRecording,
+    required this.hasAudio,
+    required this.onStart,
+    required this.onStop,
+    required this.onSend,
+    this.lastResult,
+  });
+
+  final bool isArabic, isRecording, isSending, isChangingRecording, hasAudio;
+  final int seconds;
+  final VoidCallback onStart, onStop, onSend;
+  final Map<String, dynamic>? lastResult;
+  static const _red = Color(0xFFDC111D);
+  String t(String ar, String en) => isArabic ? ar : en;
+
+  String get duration =>
+      '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+
+  bool get busy => isSending || isChangingRecording;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+    child: Builder(builder: (context) => Scaffold(
+      backgroundColor: campusBg,
+      appBar: campusAppBar(
+        context,
+        title: t('تسجيل نداء طوارئ SOS', 'Voice SOS Recording'),
+        isArabic: isArabic,
+        illustrated: true,
+      ),
+      body: SafeArea(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final gutter = (constraints.maxWidth -
+                  constraints.maxWidth.clamp(0.0, 620.0)) / 2 + 12;
+          return CampusPageScroll(
+            padding: EdgeInsets.fromLTRB(gutter, 12, gutter, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Column(
+                _triageNotice(),
+                const SizedBox(height: 16),
+                _recordingCard(),
+                if (lastResult != null) ...[
+                  const SizedBox(height: 12),
+                  CampusCard(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        t(
-                          'التصنيف يتم تلقائياً بالذكاء الاصطناعي',
-                          'Automatic AI Triage',
-                        ),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: _emergencyRed,
-                          fontSize: 15,
-                        ),
-                      ),
+                      Text(t('نتيجة التحليل:', 'Triage result:'),
+                        style: const TextStyle(fontWeight: FontWeight.w800,
+                          fontSize: 15, color: campusGreen)),
                       const SizedBox(height: 6),
-                      Text(
-                        t(
-                          'اذكري بوضوح: نوع الحالة الطارئة، المبنى/الطابق/الغرفة، ووصفاً مختصراً. لا يوجد اختيار يدوي للخطر.',
-                          'State clearly: emergency type, building/floor/room, and a brief description. No manual category selection.',
-                        ),
-                        style: const TextStyle(color: _textMuted, fontSize: 13.5),
-                      ),
+                      Text('${t('الفئة', 'Category')}: ${lastResult!['category'] ?? lastResult!['alertType'] ?? '-'}'),
+                      if (lastResult!['transcript'] != null)
+                        Text('${t('النص', 'Transcript')}: ${lastResult!['transcript']}'),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 28),
-                Center(
-                  child: Column(
-                    children: [
-                      Text(
-                        _formatDuration(_seconds),
-                        style: const TextStyle(
-                          fontSize: 38,
-                          fontWeight: FontWeight.bold,
-                          color: _textDark,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _isRecording
-                            ? t('جاري التسجيل...', 'Recording...')
-                            : hasAudio
-                            ? t('التسجيل جاهز للإرسال', 'Recording ready')
-                            : t('اضغطي لبدء التسجيل', 'Tap to start recording'),
-                        style: TextStyle(
-                          color: _isRecording ? _emergencyRed : _textMuted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: 112,
-                        height: 112,
-                        child: FloatingActionButton(
-                          onPressed: _isSending
-                              ? null
-                              : (_isRecording ? _stopRecording : _startRecording),
-                          backgroundColor:
-                          _isRecording ? _textDark : _emergencyRed,
-                          foregroundColor: Colors.white,
-                          shape: const CircleBorder(),
-                          child: Icon(
-                            _isRecording ? Icons.stop_rounded : Icons.mic_rounded,
-                            size: 46,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: (hasAudio && !_isSending) ? _sendSosReport : null,
-                    icon: _isSending
-                        ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.5,
-                        color: Colors.white,
-                      ),
-                    )
-                        : const Icon(Icons.send_rounded),
-                    label: Text(
-                      _isSending
-                          ? t('جاري التحليل والإرسال...', 'Analyzing & Sending...')
-                          : t('إرسال البلاغ الآن', 'Send SOS Now'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryGreen,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-                if (hasAudio) ...[
-                  const SizedBox(height: 10),
-                  TextButton.icon(
-                    onPressed: _isSending ? null : _startRecording,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(t('إعادة التسجيل', 'Record Again')),
-                  ),
-                ],
-                if (_lastResult != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFD1FAE5)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t('نتيجة التحليل:', 'Triage Result:'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${t('الفئة', 'Category')}: ${_lastResult!['category'] ?? _lastResult!['alertType'] ?? '-'}',
-                        ),
-                        if (_lastResult!['transcript'] != null)
-                          Text(
-                            '${t('النص', 'Transcript')}: ${_lastResult!['transcript']}',
-                          ),
-                      ],
-                    ),
-                  ),
+                  )),
                 ],
               ],
             ),
+          );
+        }),
+      ),
+    )),
+  );
+
+  Widget _triageNotice() => DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF7F7),
+      border: Border.all(color: const Color(0xFFF0BFC2)),
+      borderRadius: BorderRadius.circular(18),
+      boxShadow: const [
+        BoxShadow(color: Color(0x100B5032), offset: Offset(0, 3), blurRadius: 8),
+      ],
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFCE0E2),
+            borderRadius: BorderRadius.circular(15),
+          ),
+          child: const Icon(Icons.emergency_rounded, size: 30, color: _red),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(t('التصنيف يتم تلقائياً بالذكاء الاصطناعي', 'Automatic AI triage'),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900,
+                color: _red, height: 1.35)),
+            const SizedBox(height: 6),
+            Text(t(
+              'اذكر بوضوح: نوع الحالة الطارئة، المبنى/الطابق/الغرفة، ووصفاً مختصراً. لا يوجد اختيار يدوي للخطر.',
+              'State clearly: emergency type, building/floor/room, and a brief description. There is no manual category selection.',
+            ), style: const TextStyle(color: campusDark, fontSize: 13, height: 1.45)),
+          ],
+        )),
+      ]),
+    ),
+  );
+
+  Widget _recordingCard() {
+    final sendEnabled = hasAudio && !busy && !isRecording;
+    final micLabel = isRecording ? t('إيقاف التسجيل', 'Stop recording')
+        : t('بدء التسجيل', 'Start recording');
+    final status = isSending ? t('جاري التحليل والإرسال...', 'Analyzing & sending...')
+        : isChangingRecording ? t('جاري التجهيز...', 'Preparing...')
+        : isRecording ? t('جاري التسجيل... اضغط للإيقاف', 'Recording... tap to stop')
+        : hasAudio ? t('التسجيل جاهز للإرسال', 'Recording ready')
+        : t('اضغط لبدء التسجيل', 'Tap to start recording');
+    return CampusCard(
+      padding: const EdgeInsets.fromLTRB(12, 22, 12, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Center(child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: isRecording ? const Color(0xFFFCE0E2) : const Color(0xFFD9EFE3),
+            borderRadius: BorderRadius.circular(40),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 8),
+            child: Text(
+              duration,
+              key: const ValueKey('voice_sos_timer'),
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 35, height: 1.14,
+                color: isRecording ? _red : campusDark,
+                fontWeight: FontWeight.w900,
+                fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        )),
+        const SizedBox(height: 9),
+        Text(status, textAlign: TextAlign.center,
+          key: const ValueKey('voice_sos_status'),
+          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700,
+            color: isRecording ? _red : campusMuted, height: 1.4)),
+        const SizedBox(height: 12),
+        _SosMicControl(
+          recording: isRecording,
+          enabled: !busy,
+          label: micLabel,
+          onTap: isRecording ? onStop : onStart,
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton.icon(
+            key: const ValueKey('voice_sos_send'),
+            onPressed: sendEnabled ? onSend : null,
+            icon: isSending
+                ? const SizedBox.square(dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.send_rounded, size: 21),
+            label: Text(
+              isSending ? t('جاري التحليل والإرسال...', 'Analyzing & sending...')
+                  : t('إرسال البلاغ الآن', 'Send SOS Now'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(0, 49),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+              backgroundColor: campusGreen,
+              foregroundColor: Colors.white,
+              disabledBackgroundColor: const Color(0xFFD9DEDF),
+              disabledForegroundColor: const Color(0xFF596762),
+              elevation: 0,
+              shape: const StadiumBorder(),
+            ),
           ),
         ),
-      ),
+        if (hasAudio && !isRecording) ...[
+          const SizedBox(height: 6),
+          TextButton.icon(
+            key: const ValueKey('voice_sos_retry'),
+            onPressed: busy ? null : onStart,
+            icon: const Icon(Icons.refresh_rounded),
+            label: Text(t('إعادة التسجيل', 'Record again')),
+          ),
+        ],
+      ]),
     );
   }
+}
+
+/// Purely decorative waveform; it does not claim to show measured audio level.
+/// Only the small CustomPaint repaints while currently recording.
+class _SosMicControl extends StatefulWidget {
+  const _SosMicControl({
+    required this.recording, required this.enabled,
+    required this.label, required this.onTap,
+  });
+  final bool recording, enabled;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_SosMicControl> createState() => _SosMicControlState();
+}
+
+class _SosMicControlState extends State<_SosMicControl>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 1300),
+  );
+  bool _pressed = false;
+
+  void _syncPulse() {
+    final animate = widget.recording &&
+        !MediaQuery.of(context).disableAnimations && TickerMode.of(context);
+    if (animate) {
+      if (!_pulse.isAnimating) _pulse.repeat();
+    } else {
+      _pulse.stop();
+      if (_pulse.value != 0) _pulse.value = 0;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncPulse();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SosMicControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncPulse();
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final diameter = (constraints.maxWidth * .34).clamp(90.0, 136.0).toDouble();
+      final height = diameter + 48;
+      return SizedBox(
+        height: height,
+        child: Stack(alignment: Alignment.center, children: [
+          Positioned.fill(child: IgnorePointer(child: RepaintBoundary(
+            child: CustomPaint(painter: _SosWavePainter(
+              animation: _pulse, diameter: diameter, recording: widget.recording,
+            )),
+          ))),
+          AnimatedScale(
+            scale: _pressed && widget.enabled && !MediaQuery.of(context).disableAnimations
+                ? .96 : 1,
+            duration: salamtakMotionDuration(context, const Duration(milliseconds: 100)),
+            child: Tooltip(
+              message: widget.label,
+              child: Semantics(
+                label: widget.label, button: true, enabled: widget.enabled,
+                child: SizedBox.square(
+                  dimension: diameter,
+                  child: Material(
+                    color: Colors.transparent,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft, end: Alignment.bottomRight,
+                          colors: widget.enabled
+                              ? const [Color(0xFFFF2530), Color(0xFFD9000F)]
+                              : const [Color(0xFFC88C90), Color(0xFFA75D65)],
+                        ),
+                      ),
+                      child: InkWell(
+                        key: const ValueKey('voice_sos_mic'),
+                        onTap: widget.enabled ? widget.onTap : null,
+                        onHighlightChanged: (pressed) {
+                          if (mounted) setState(() => _pressed = pressed);
+                        },
+                        customBorder: const CircleBorder(),
+                        child: Center(child: Icon(
+                          widget.recording ? Icons.stop_rounded : Icons.mic_rounded,
+                          size: diameter * .48, color: Colors.white,
+                        )),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      );
+    },
+  );
+}
+
+class _SosWavePainter extends CustomPainter {
+  _SosWavePainter({
+    required this.animation, required this.diameter, required this.recording,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final double diameter;
+  final bool recording;
+  static const _bars = [5.0, 12.0, 18.0, 29.0, 40.0, 30.0, 17.0, 12.0, 6.0];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = diameter / 2;
+    final pulse = recording ? (.5 + .5 * math.sin(animation.value * math.pi * 2)) : 0.0;
+    canvas.drawCircle(center, radius + 18 + pulse * 4,
+      Paint()..color = const Color(0xFFFCE6E8));
+    canvas.drawCircle(center, radius + 10 + pulse * 3,
+      Paint()..color = const Color(0xFFF9CDD1));
+    final side = (size.width - diameter - 50) / 2;
+    if (side < 24) return;
+    final gap = side / (_bars.length + 1);
+    final paint = Paint()
+      ..color = recording ? const Color(0xFFDA7A83) : const Color(0xFFBBDCCD)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.min(4.0, gap * .58);
+    for (var i = 0; i < _bars.length; i++) {
+      final modulation = recording
+          ? .8 + .2 * math.sin(animation.value * math.pi * 2 + i * .8)
+          : 1.0;
+      final half = _bars[i] * modulation / 2;
+      final x = gap * (i + 1);
+      canvas.drawLine(Offset(x, center.dy - half), Offset(x, center.dy + half), paint);
+      final other = size.width - x;
+      canvas.drawLine(Offset(other, center.dy - half), Offset(other, center.dy + half), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SosWavePainter oldDelegate) =>
+      oldDelegate.diameter != diameter || oldDelegate.recording != recording ||
+      oldDelegate.animation != animation;
 }

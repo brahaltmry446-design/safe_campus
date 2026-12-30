@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import '../services/file_download.dart';
+import 'campus_design.dart';
 
 /// يعرض التقرير أولاً، والتنزيل اختياري من الزر.
 class PdfPreviewScreen extends StatelessWidget {
@@ -34,11 +35,7 @@ class PdfPreviewScreen extends StatelessWidget {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xFFF4F7F5),
-        appBar: AppBar(
-          backgroundColor: _green,
-          foregroundColor: Colors.white,
-          title: const Text('عرض التقرير'),
-        ),
+        appBar: campusAppBar(context, title: 'عرض التقرير', isArabic: true),
         body: PdfPreview(
           // نسخة جديدة كل مرة لأن عارض الويب يستهلك المصفوفة.
           build: (_) => Uint8List.fromList(bytes),

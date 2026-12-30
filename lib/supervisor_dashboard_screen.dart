@@ -8,133 +8,12 @@ import 'package:flutter/material.dart';
 import 'services/session.dart';
 import 'supervisor_incident_report_screen.dart';
 import 'services/api_service.dart';
-import 'services/incident_report_pdf_service.dart';
 import 'staff_dashboard_screen.dart' show TechSignaturePadBox;
+import 'widgets/campus_design.dart';
+import 'widgets/supervisor_design.dart';
 
-class SupervisorWorkerOption {
-  final String employeeId;
-  final String labelAr;
-  final String labelEn;
-  final String teamName; // فئة الصيانة (كهرباء، تكييف، أمن...)
-
-  const SupervisorWorkerOption({
-    required this.employeeId,
-    required this.labelAr,
-    required this.labelEn,
-    this.teamName = '',
-  });
-}
-
-/// اختيار الفني على خطوتين: فئة الصيانة ثم الشخص.
-class TechnicianPicker extends StatefulWidget {
-  const TechnicianPicker({
-    super.key,
-    required this.workers,
-    required this.value,
-    required this.isArabic,
-    required this.enabled,
-    required this.label,
-    required this.onChanged,
-  });
-
-  final List<SupervisorWorkerOption> workers;
-  final String? value;
-  final bool isArabic;
-  final bool enabled;
-  final String label;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  State<TechnicianPicker> createState() => _TechnicianPickerState();
-}
-
-class _TechnicianPickerState extends State<TechnicianPicker> {
-  String? _team;
-
-  String t(String ar, String en) => widget.isArabic ? ar : en;
-
-  String _teamOf(SupervisorWorkerOption w) =>
-      w.teamName.isEmpty ? t('غير مصنف', 'Uncategorized') : w.teamName;
-
-  @override
-  void initState() {
-    super.initState();
-    // عند التعديل نبدأ بفئة الفني الحالي.
-    for (final w in widget.workers) {
-      if (w.employeeId == widget.value) _team = _teamOf(w);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final teams = widget.workers.map(_teamOf).toSet().toList()..sort();
-    final members =
-    widget.workers.where((w) => _teamOf(w) == _team).toList();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButtonFormField<String>(
-          initialValue: _team,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: t('فئة الصيانة', 'Maintenance category'),
-            border: const OutlineInputBorder(),
-          ),
-          items: [
-            for (final team in teams)
-              DropdownMenuItem(
-                value: team,
-                child: Text(
-                  team,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: widget.enabled
-              ? (team) {
-            if (team == _team) return;
-            setState(() => _team = team);
-            // تغيير الفئة يلغي اختيار الشخص السابق.
-            widget.onChanged(null);
-          }
-              : null,
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          key: ValueKey(_team),
-          initialValue: members.any((w) => w.employeeId == widget.value)
-              ? widget.value
-              : null,
-          isExpanded: true,
-          itemHeight: null,
-          decoration: InputDecoration(
-            labelText: widget.label,
-            border: const OutlineInputBorder(),
-          ),
-          hint: Text(
-            _team == null
-                ? t('اختر الفئة أولاً', 'Choose a category first')
-                : t('اختر الفني', 'Choose a technician'),
-          ),
-          disabledHint: Text(t('اختر الفئة أولاً', 'Choose a category first')),
-          items: [
-            for (final w in members)
-              DropdownMenuItem(
-                value: w.employeeId,
-                child: Text(
-                  widget.isArabic ? w.labelAr : w.labelEn,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-          onChanged: widget.enabled && _team != null ? widget.onChanged : null,
-        ),
-      ],
-    );
-  }
-}
+import 'widgets/supervisor_workflow.dart';
+export 'widgets/supervisor_workflow.dart' show SupervisorWorkerOption;
 
 class SupervisorReport {
   final String id;
@@ -153,6 +32,9 @@ class SupervisorReport {
   final String? assignmentNotes;
   final bool noPartsUsed;
   final String? submissionDate;
+  final String? categoryName;
+  final bool isEmergency;
+  final String? assignedTeamId, assignedTeamName;
   final List<Map<String, dynamic>> inspectionHistory;
 
   bool get canAssign =>
@@ -188,6 +70,10 @@ class SupervisorReport {
     this.assignmentNotes,
     this.noPartsUsed = false,
     this.submissionDate,
+    this.categoryName,
+    this.isEmergency = false,
+    this.assignedTeamId,
+    this.assignedTeamName,
     this.inspectionHistory = const [],
     this.assignedWorker,
     this.assignedEmployeeId,
@@ -299,6 +185,7 @@ class SupervisorReport {
         : null;
     String? workerName;
     String? workerId;
+    SupervisorWorkerOption? workerOption;
     List<String>? parsedParts;
     String? note;
     String? taskId;
@@ -310,6 +197,7 @@ class SupervisorReport {
 
     if (currentTask != null) {
       final tMap = currentTask;
+      workerOption = SupervisorWorkerOption.fromApiJson(tMap);
       taskId = (tMap['TaskID'] ?? tMap['taskId'] ?? tMap['id'])?.toString();
       taskStatus = normalizeTask(tMap);
       deadline = tMap['Deadline']?.toString();
@@ -334,7 +222,7 @@ class SupervisorReport {
           ),
         );
       }
-      workerId = (tMap['EmployeeID'] ?? tMap['employeeId'])?.toString();
+      workerId = workerOption?.employeeId ?? (tMap['EmployeeID'] ?? tMap['employeeId'])?.toString();
       final tech = tMap['technician'] is Map
           ? Map<String, dynamic>.from(tMap['technician'] as Map)
           : <String, dynamic>{};
@@ -418,7 +306,12 @@ class SupervisorReport {
       deadline: deadline,
       assignmentNotes: assignmentNotes,
       noPartsUsed: noPartsUsed,
-      submissionDate: json['SubmissionDate']?.toString(),
+      submissionDate: (json['SubmissionDate'] ?? json['submissionDate'])?.toString(),
+      categoryName: (cat['CategoryName'] ?? cat['categoryName'] ?? json['categoryName'])?.toString(),
+      isEmergency: json['IsEmergency'] == true || json['isEmergency'] == true ||
+          cleanId.toUpperCase().startsWith('SOS-'),
+      assignedTeamId: workerOption?.teamId,
+      assignedTeamName: workerOption?.teamName,
       inspectionHistory: inspectionHistory,
       assignedWorker: workerName,
       assignedEmployeeId: workerId,
@@ -435,6 +328,8 @@ class SupervisorDashboardScreen extends StatefulWidget {
   final String? supervisorId;
   final bool isArabic;
   final VoidCallback? onLogout;
+  final Future<List<Map<String, dynamic>>> Function()? loadReports;
+  final Future<List<Map<String, dynamic>>> Function()? loadWorkers;
 
   const SupervisorDashboardScreen({
     super.key,
@@ -442,6 +337,8 @@ class SupervisorDashboardScreen extends StatefulWidget {
     this.supervisorId,
     this.isArabic = true,
     this.onLogout,
+    this.loadReports,
+    this.loadWorkers,
   });
 
   @override
@@ -451,11 +348,12 @@ class SupervisorDashboardScreen extends StatefulWidget {
 
 class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   late bool _isAr;
+  final _workspaceKey = GlobalKey<SupervisorIncidentReportMainScreenState>();
+  int _activeTab = 0;
   String _filterStatus = 'all';
   bool _isLoading = false;
   bool _isUsingFallback = false;
   bool _isLoggingOut = false;
-  bool _isExportingPdf = false;
   bool _pollingReports = false;
   Future<void>? _pollFuture;
   Timer? _refreshTimer;
@@ -472,9 +370,11 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     _loadDashboardData();
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted &&
+          _activeTab == 0 &&
           !_isLoading &&
           !_pollingReports &&
           !_isLoggingOut &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           ModalRoute.of(context)?.isCurrent == true) {
         _pollFuture = _pollReports();
       }
@@ -515,6 +415,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     return const [];
   }
 
+  bool get _usesWorkerDirectory => widget.loadWorkers != null ||
+      (widget.loadReports == null && !ApiService.usesCatalog);
+
   Future<void> _loadDashboardData() async {
     if (!mounted) return;
     if (_pollingReports) await _pollFuture;
@@ -525,8 +428,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     });
 
     try {
-      if (!ApiService.usesCatalog) await _loadWorkersFromTasksApi();
-      if (mounted) await _loadReportsFromApi();
+      final workersReady = _usesWorkerDirectory
+          ? _loadWorkersFromTasksApi()
+          : Future<void>.value();
+      // Both calls are read-only. Fetch in parallel but merge in the same
+      // order as before so assigned technicians keep their full labels.
+      await _loadReportsFromApi(workersReady: workersReady);
+      await workersReady;
     } finally {
       if (mounted && _isLoading) {
         setState(() => _isLoading = false);
@@ -534,58 +442,71 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     }
   }
 
+  // Use the team's shorter technician labels in both assignment flows.
+  // Retain the employee ID in the label only when names collide within a
+  // department, so the supervisor cannot inadvertently choose the wrong person.
+  List<SupervisorWorkerOption> _workersForPicker() {
+    final counts = <(String, String, String), int>{};
+    for (final worker in _workersList) {
+      final ar = worker.displayName ?? worker.labelAr;
+      final en = worker.displayName ?? worker.labelEn;
+      final key = (worker.teamKey, ar, en);
+      counts.update(key, (n) => n + 1, ifAbsent: () => 1);
+    }
+    return [
+      for (final worker in _workersList)
+        _pickerOption(worker, counts),
+    ];
+  }
+
+  SupervisorWorkerOption _pickerOption(
+    SupervisorWorkerOption worker,
+    Map<(String, String, String), int> counts,
+  ) {
+    final ar = worker.displayName ?? worker.labelAr;
+    final en = worker.displayName ?? worker.labelEn;
+    final duplicate = (counts[(worker.teamKey, ar, en)] ?? 0) > 1;
+    return SupervisorWorkerOption(
+      employeeId: worker.employeeId,
+      labelAr: duplicate ? '$ar (${worker.employeeId})' : ar,
+      labelEn: duplicate ? '$en (${worker.employeeId})' : en,
+      teamId: worker.teamId,
+      teamName: worker.teamName,
+    );
+  }
+
   Future<void> _loadWorkersFromTasksApi() async {
     try {
-      final dynamic res = await ApiService.getMaintenanceWorkers();
-      final tasks = _extractReportList(res);
-      if (!mounted) return;
-
-      final Map<String, SupervisorWorkerOption> discovered = {};
-
-      for (final raw in tasks) {
+      final dynamic res = await (widget.loadWorkers?.call() ?? ApiService.getMaintenanceWorkers());
+      final discovered = <String, SupervisorWorkerOption>{};
+      for (final raw in _extractReportList(res)) {
         if (raw is! Map) continue;
-        final tMap = Map<String, dynamic>.from(raw);
-        final empId = (tMap['EmployeeID'] ?? tMap['employeeId'])
-            ?.toString()
-            .trim();
-        if (empId == null || empId.isEmpty) continue;
-
-        final tech = tMap['technician'] is Map
-            ? Map<String, dynamic>.from(tMap['technician'] as Map)
-            : tMap;
-        final team = tech['team'] is Map
-            ? Map<String, dynamic>.from(tech['team'] as Map)
-            : <String, dynamic>{};
-        final fullName = (tech['FullName'] ?? tech['fullName'] ?? empId)
-            .toString();
-        final teamName =
-            (team['TeamName'] ?? team['teamName'])?.toString() ?? '';
-        final label = fullName;
-
-        discovered[empId] = SupervisorWorkerOption(
-          employeeId: empId,
-          labelAr: label,
-          labelEn: label,
-          teamName: teamName.trim(),
-        );
+        final worker = SupervisorWorkerOption.fromApiJson(Map<String, dynamic>.from(raw));
+        if (worker != null) discovered[worker.employeeId] = worker;
       }
-
+      if (!mounted) return;
       setState(() {
         _workersList
           ..clear()
           ..addAll(discovered.values);
       });
     } catch (_) {
-      // الإبقاء على القائمة الافتراضية عند تعذر جلب المهام
+      if (mounted) setState(() => _workersList.clear());
     }
   }
 
-  Future<void> _loadReportsFromApi({bool silent = false}) async {
+  Future<void> _loadReportsFromApi({
+    bool silent = false,
+    Future<void>? workersReady,
+  }) async {
     try {
-      final dynamic res = await ApiService.getDashboardReports();
+      final dynamic res = await (widget.loadReports?.call() ?? ApiService.getDashboardReports());
+      if (workersReady != null) await workersReady;
       final List rawList = _extractReportList(res);
-      if (!mounted || (silent && ModalRoute.of(context)?.isCurrent != true))
+      if (!mounted ||
+          (silent && (_activeTab != 0 || ModalRoute.of(context)?.isCurrent != true))) {
         return;
+      }
 
       final seenIds = <String>{};
       final parsed = <SupervisorReport>[];
@@ -601,7 +522,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           if (seenIds.add(report.backendReportId)) {
             parsed.add(report);
           }
-          if (report.assignedEmployeeId != null &&
+          if (!_usesWorkerDirectory && report.assignedEmployeeId != null &&
               report.assignedEmployeeId!.isNotEmpty) {
             final id = report.assignedEmployeeId!;
             final name = report.assignedWorker ?? id;
@@ -611,6 +532,8 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 employeeId: id,
                 labelAr: name,
                 labelEn: name,
+                teamId: report.assignedTeamId,
+                teamName: report.assignedTeamName,
               ),
             );
           }
@@ -625,7 +548,6 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           ..clear()
           ..addAll(parsed);
         _isUsingFallback = false;
-        _isLoading = false;
         _backendNotice = parsed.isEmpty
             ? t(
           'لا توجد بلاغات مسجلة في قاعدة البيانات حالياً.',
@@ -639,7 +561,6 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       setState(() {
         _reports.clear();
         _isUsingFallback = true;
-        _isLoading = false;
         _backendNotice = t(
           'تعذر جلب البلاغات من الخادم ($errMsg).',
           'Failed to fetch reports ($errMsg).',
@@ -683,7 +604,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     if (_isUsingFallback ||
         (edit ? !report.canEditAssignment : !report.canAssign))
       return;
-    if (edit && ApiService.usesCatalog) {
+    if (edit && widget.loadReports == null && ApiService.usesCatalog) {
       _showMessage(
         t(
           'تعديل الإسناد غير متاح على هذا الخادم',
@@ -693,7 +614,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       );
       return;
     }
-    final workers = List<SupervisorWorkerOption>.from(_workersList);
+    final workers = _workersForPicker();
     if (workers.isEmpty) {
       _showMessage(
         t(
@@ -708,6 +629,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     workers.any((w) => w.employeeId == report.assignedEmployeeId)
         ? report.assignedEmployeeId
         : null;
+    String? department = SupervisorTechnicianPicker.departmentFor(workers, employeeId);
     final notes = TextEditingController(
       text: edit ? report.assignmentNotes ?? '' : '',
     );
@@ -720,39 +642,54 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     }
     bool busy = false;
     String? errorText;
+    ModalRoute<bool>? assignmentRoute;
     final saved = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) {
+        assignmentRoute = ModalRoute.of<bool>(ctx);
+        return StatefulBuilder(
         builder: (ctx, setDialogState) => Directionality(
           textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: AlertDialog(
-            title: Text(
-              edit
-                  ? t('تعديل الإسناد', 'Edit assignment')
-                  : t('إسناد الفني', 'Assign technician'),
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(report.displayTitle(_isAr)),
-                  const SizedBox(height: 14),
-                  TechnicianPicker(
-                    workers: workers,
-                    value: employeeId,
-                    isArabic: _isAr,
-                    enabled: !busy,
-                    label: t('الفني المسؤول', 'Technician'),
-                    onChanged: (value) => setDialogState(() => employeeId = value),
+          child: PopScope(
+            canPop: !busy,
+            child: Dialog(
+              backgroundColor: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  WorkflowDialogBanner(
+                    title: edit ? t('تعديل الإسناد', 'Edit assignment') : t('إسناد الفني', 'Assign technician'),
+                    subtitle: report.displayTitle(_isAr),
+                    onClose: busy ? null : () => Navigator.pop(ctx, false),
                   ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.event),
-                    label: Text(
-                      '${t('الموعد النهائي', 'Deadline')}: ${_dateText(selectedDate)}',
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 9, 16, 18),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      SupervisorTechnicianPicker(
+                        workers: workers, isArabic: _isAr, department: department,
+                        employeeId: employeeId, enabled: !busy,
+                        onDepartmentChanged: (value) => setDialogState(() {
+                          department = value;
+                          employeeId = null;
+                        }),
+                        onEmployeeChanged: (value) => setDialogState(() => employeeId = value),
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: campusGreen,
+                          minimumSize: const Size(0, 52),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                          side: const BorderSide(color: Color(0xFFB6D5C4)),
+                        ),
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text('${t('الموعد النهائي', 'Deadline')}: ${_dateText(selectedDate)}',
+                          textAlign: TextAlign.center),
                     onPressed: busy
                         ? null
                         : () async {
@@ -774,38 +711,35 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                       if (picked != null && ctx.mounted)
                         setDialogState(() => selectedDate = picked);
                     },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: notes,
-                    enabled: !busy,
-                    maxLines: 3,
-                    maxLength: 5000,
-                    decoration: InputDecoration(
-                      labelText: t('ملاحظات الإسناد', 'Assignment notes'),
-                      border: const OutlineInputBorder(),
-                    ),
-                  ),
-                  if (edit)
-                    Text(
-                      t(
-                        'تبقى بيانات وقطع الإصلاح السابقة محفوظة عند تغيير الفني.',
-                        'Previous repair notes and parts are retained when the technician changes.',
+
                       ),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  if (errorText != null)
-                    Text(errorText!, style: const TextStyle(color: Colors.red)),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: busy ? null : () => Navigator.pop(ctx, false),
-                child: Text(t('إلغاء', 'Cancel')),
-              ),
-              ElevatedButton(
-                onPressed: busy || employeeId == null
+                      const SizedBox(height: 12),
+                      WorkflowHeading(label: t('ملاحظات الإسناد', 'Assignment notes'), icon: Icons.edit_outlined),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: notes, enabled: !busy, maxLines: 3, maxLength: 5000,
+                        decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الإسناد...', 'Enter assignment notes...')),
+                      ),
+                      if (edit)
+                        Text(t('تبقى بيانات وقطع الإصلاح السابقة محفوظة عند تغيير الفني.',
+                          'Previous repair notes and parts are retained when the technician changes.'),
+                          style: const TextStyle(fontSize: 12, color: campusMuted)),
+                      if (errorText != null)
+                        Text(errorText!, style: const TextStyle(color: supervisorRed)),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(child: ElevatedButton.icon(
+                          key: const ValueKey('supervisor_assignment_save'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: campusGreen, foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 48),
+                            disabledBackgroundColor: campusBorder,
+                            shape: const StadiumBorder(),
+                          ),
+                          icon: const Icon(Icons.check_circle_outline),
+                          label: Text(busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')),
+                onPressed: busy || employeeId == null || department == null ||
+                    SupervisorTechnicianPicker.departmentFor(workers, employeeId) != department
                     ? null
                     : () async {
                   setDialogState(() {
@@ -839,16 +773,29 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                       });
                   }
                 },
-                child: Text(
-                  busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save'),
-                ),
+
+                        )),
+                        const SizedBox(width: 10),
+                        Expanded(child: OutlinedButton(
+                          key: const ValueKey('supervisor_assignment_cancel'),
+                          style: OutlinedButton.styleFrom(foregroundColor: campusGreen,
+                            minimumSize: const Size(0, 48), shape: const StadiumBorder()),
+                          onPressed: busy ? null : () => Navigator.pop(ctx, false),
+                          child: Text(t('إلغاء', 'Cancel')),
+                        )),
+                      ]),
+                    ]),
+                  ),
+                ]),
               ),
-            ],
+            ),
           ),
         ),
-      ),
+      );
+      },
     );
-    WidgetsBinding.instance.addPostFrameCallback((_) => notes.dispose());
+    await assignmentRoute?.completed;
+    notes.dispose();
     if (!mounted) return;
     if (saved == true) {
       _showMessage(
@@ -872,7 +819,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
   Future<void> _openInspection(SupervisorReport report) async {
     if (!report.canInspect || _isUsingFallback) return;
-    if (ApiService.usesCatalog) {
+    if (widget.loadReports == null && ApiService.usesCatalog) {
       _showMessage(
         t(
           'الفحص بالصور غير مدعوم على هذا الخادم',
@@ -887,7 +834,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       MaterialPageRoute(
         builder: (_) => _SupervisorInspectionPage(
           report: report,
-          workers: List.of(_workersList),
+          workers: _workersForPicker(),
           supervisorId: _effectiveSupervisorId,
           isArabic: _isAr,
         ),
@@ -929,9 +876,86 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     }
   }
 
+  String _reportDepartment(SupervisorReport report) {
+    for (final worker in _workersList) {
+      if (worker.employeeId == report.assignedEmployeeId) {
+        return worker.departmentLabel(_isAr);
+      }
+    }
+    final name = report.assignedTeamName;
+    if (name != null && name.isNotEmpty) return name;
+    if (report.assignedTeamId != null) return '${t('قسم', 'Team')} #${report.assignedTeamId}';
+    return t('غير محدد', 'Not specified');
+  }
+
+  String _reportDate(String? raw) {
+    if (raw == null || raw.isEmpty) return '—';
+    final date = DateTime.tryParse(raw);
+    return date == null ? raw : _dateText(date.toLocal());
+  }
+
+  String _reportType(SupervisorReport report) => report.isEmergency
+      ? t('طوارئ', 'Emergency')
+      : (report.categoryName ?? t('بلاغ سلامة', 'Safety report'));
+
+  IconData _reportIcon(SupervisorReport report) {
+    final title = report.titleEn.toLowerCase();
+    if (report.isEmergency && (title.contains('medical') || title.contains('طبي'))) {
+      return Icons.medical_services_outlined;
+    }
+    if (report.isEmergency && title.contains('voice')) return Icons.record_voice_over_outlined;
+    return Icons.warning_amber_rounded;
+  }
+
+  Widget _basicReportInfo(BuildContext context, SupervisorReport report) {
+    final date = DateTime.tryParse(report.submissionDate ?? '')?.toLocal();
+    final time = date == null ? '—' : MaterialLocalizations.of(context)
+        .formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    final entries = <(IconData, String, String)>[
+      (Icons.event_outlined, t('تاريخ البلاغ', 'Report date'), _reportDate(report.submissionDate)),
+      (Icons.notifications_active_outlined, t('نوع البلاغ', 'Report type'), _reportType(report)),
+      (Icons.warning_amber_rounded, t('الأولوية', 'Priority'),
+        report.severity == 'high' ? t('عالية', 'High') : report.severity == 'low' ? t('منخفضة', 'Low') : t('متوسطة', 'Medium')),
+      (Icons.person_outline, t('الفني', 'Technician'), report.assignedWorker ?? t('غير مسند', 'Unassigned')),
+      (Icons.layers_outlined, t('القسم', 'Department'), _reportDepartment(report)),
+      (Icons.schedule, t('وقت البلاغ', 'Report time'), time),
+    ];
+    return SupervisorPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      WorkflowHeading(label: t('المعلومات الأساسية', 'Basic information'), icon: Icons.info_outline),
+      const SizedBox(height: 12),
+      LayoutBuilder(builder: (context, c) {
+        final scaled = MediaQuery.textScalerOf(context).scale(14);
+        final columns = c.maxWidth >= 285 && scaled <= 16 ? 3 : c.maxWidth >= 180 && scaled <= 21 ? 2 : 1;
+        final width = (c.maxWidth - (columns - 1) * 6) / columns;
+        return Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var i=0; i<entries.length; i++)
+            SizedBox(width: width, child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
+              decoration: BoxDecoration(
+                color: i == 2 && report.severity == 'high' ? const Color(0xFFFFE8E8) : const Color(0xFFF1F8F4),
+                borderRadius: BorderRadius.circular(11)),
+              child: Column(children: [
+                Icon(entries[i].$1, color: i == 2 && report.severity == 'high' ? supervisorRed : campusGreen, size: 22),
+                const SizedBox(height: 4),
+                Text(entries[i].$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: campusMuted)),
+                const SizedBox(height: 3),
+                Text(entries[i].$3, textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13,
+                    color: i == 2 && report.severity == 'high' ? supervisorRed : campusDark)),
+              ]),
+            )),
+        ]);
+      }),
+    ]));
+  }
+
   Future<void> _openDetails(SupervisorReport report) async {
+    final assigned = report.assignedEmployeeId != null || report.taskId != null;
     final action = await showModalBottomSheet<String>(
       context: context,
+      backgroundColor: campusBg,
+      constraints: const BoxConstraints(maxWidth: 700),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -940,48 +964,74 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         child: SizedBox(
           height: MediaQuery.sizeOf(ctx).height * .76,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 28),
             children: [
-              Text(
-                report.displayTitle(_isAr),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
+              SupervisorPanel(
+                corner: true,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: SelectableText(report.id, textDirection: TextDirection.ltr,
+                      textAlign: _isAr ? TextAlign.right : TextAlign.left,
+                      style: const TextStyle(fontSize: 12, color: campusMuted, fontWeight: FontWeight.w600))),
+                    const SizedBox(width: 8),
+                    Flexible(child: SupervisorPill(
+                      label: _statusLabel(report),
+                      color: report.status == 'resolved' ? campusGreen : supervisorRed,
+                      background: report.status == 'resolved' ? supervisorMint : const Color(0xFFFFE2E2),
+                      icon: report.status == 'resolved' ? Icons.check_circle_outline : Icons.handyman_outlined)),
+                  ]),
+                  const SizedBox(height: 17),
+                  Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Container(width: 56, height: 56, decoration: BoxDecoration(color: supervisorMint,
+                      borderRadius: BorderRadius.circular(17)),
+                      child: Icon(_reportIcon(report), color: campusGreen, size: 32)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(report.displayTitle(_isAr), style: const TextStyle(fontSize: 19,
+                        fontWeight: FontWeight.w900, color: campusDark, height: 1.25)),
+                      const SizedBox(height: 4),
+                      Text(_reportType(report), style: const TextStyle(color: campusMuted)),
+                    ])),
+                  ]),
+                  const SizedBox(height: 10),
+                ]),
               ),
-              const SizedBox(height: 6),
-              SelectableText(
-                report.id,
-                textDirection: TextDirection.ltr,
-                textAlign: _isAr ? TextAlign.right : TextAlign.left,
-              ),
-              Text(
-                _statusLabel(report),
-                style: const TextStyle(
-                  color: Color(0xFF176B3A),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Divider(height: 28),
-              Text(
-                '${t('الموقع', 'Location')}: ${_isAr ? report.locationAr : report.locationEn}',
-              ),
-              Text(
-                '${t('الفني', 'Technician')}: ${report.assignedWorker ?? t('غير مسند', 'Unassigned')}',
-              ),
-              if (report.deadline != null)
-                Text(
-                  '${t('الموعد النهائي', 'Deadline')}: ${DateTime.tryParse(report.deadline!) == null ? report.deadline : _dateText(DateTime.parse(report.deadline!).toLocal())}',
-                ),
-              if ((report.assignmentNotes ?? '').isNotEmpty)
-                Text(
-                  '${t('ملاحظات الإسناد', 'Assignment notes')}: ${report.assignmentNotes}',
-                ),
-              if ((report.maintenanceNote ?? '').isNotEmpty)
-                Text(
-                  '${t('ملاحظات الإصلاح', 'Repair notes')}: ${report.maintenanceNote}',
-                ),
-
+              const SizedBox(height: 12),
+              if (!assigned) ...[
+                _basicReportInfo(ctx, report),
+                const SizedBox(height: 12),
+                SupervisorPanel(child: WorkflowValueRow(label: t('الموقع', 'Location'),
+                  value: _isAr ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, tinted: true, stack: true)),
+                const SizedBox(height: 12),
+                SupervisorPanel(child: WorkflowValueRow(label: t('القطع المستهلكة', 'Consumed parts'),
+                  value: _partsText(report, _isAr), icon: Icons.inventory_2_outlined, tinted: true, stack: true)),
+              ] else ...[
+                SupervisorPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  WorkflowHeading(label: t('تفاصيل البلاغ', 'Report details'), icon: Icons.info_outline),
+                  const Divider(height: 20),
+                  WorkflowValueRow(label: t('الموقع', 'Location'), value: _isAr ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('الفني المسؤول', 'Responsible technician'), value: report.assignedWorker ?? t('غير مسند', 'Unassigned'), icon: Icons.people_outline),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('القسم', 'Department'), value: _reportDepartment(report), icon: Icons.layers_outlined),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('الموعد النهائي', 'Deadline'), value: _reportDate(report.deadline), icon: Icons.event_outlined),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('القطع المستهلكة', 'Consumed parts'), value: _partsText(report, _isAr), icon: Icons.inventory_2_outlined),
+                ])),
+              ],
+              if ((report.assignmentNotes ?? '').trim().isNotEmpty || (report.maintenanceNote ?? '').trim().isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SupervisorPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  if ((report.assignmentNotes ?? '').trim().isNotEmpty)
+                    WorkflowValueRow(label: t('ملاحظات الإسناد', 'Assignment notes'), value: report.assignmentNotes!,
+                      icon: Icons.edit_note, stack: true),
+                  if ((report.maintenanceNote ?? '').trim().isNotEmpty)
+                    WorkflowValueRow(label: t('ملاحظات الإصلاح', 'Repair notes'), value: report.maintenanceNote!,
+                      icon: Icons.handyman_outlined, stack: true),
+                ])),
+              ],
+              const SizedBox(height: 12),
               if ((report.hazardPhoto ?? '').isNotEmpty) ...[
                 Text(
                   t('صورة البلاغ الأصلية', 'Original report photo'),
@@ -1023,30 +1073,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 const SizedBox(height: 16),
               ],
 
-              const SizedBox(height: 12),
-              Text(
-                t('القطع المستهلكة', 'Consumed parts'),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              if (report.noPartsUsed)
-                Text(t('لم تستخدم قطع', 'No parts used'))
-              else if (report.consumedParts?.isNotEmpty == true)
-                for (final part in report.consumedParts!) Text('• $part')
-              else
-                Text(t('لا توجد قطع مسجلة', 'No logged parts')),
-              const SizedBox(height: 12),
+
               if (report.canEditAssignment)
-                ElevatedButton.icon(
-                  onPressed: () => Navigator.pop(ctx, 'edit'),
-                  icon: const Icon(Icons.edit),
-                  label: Text(t('تعديل الإسناد', 'Edit assignment')),
-                ),
+                SupervisorButton(label: t('تعديل الإسناد', 'Edit assignment'),
+                  icon: Icons.edit_outlined, onPressed: () => Navigator.pop(ctx, 'edit')),
               if (report.canInspect)
-                ElevatedButton.icon(
-                  onPressed: () => Navigator.pop(ctx, 'inspect'),
-                  icon: const Icon(Icons.fact_check_outlined),
-                  label: Text(t('بدء الفحص الميداني', 'Start inspection')),
-                ),
+                SupervisorButton(label: t('بدء الفحص الميداني', 'Start inspection'),
+                  icon: Icons.fact_check_outlined, onPressed: () => Navigator.pop(ctx, 'inspect')),
               if (report.inspectionHistory.isNotEmpty) ...[
                 const Divider(height: 28),
                 Text(
@@ -1100,6 +1133,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     ),
                   ),
               ],
+
             ],
           ),
         ),
@@ -1108,140 +1142,6 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     if (!mounted) return;
     if (action == 'edit') await _assignWorkerDialog(report, edit: true);
     if (action == 'inspect') await _openInspection(report);
-  }
-
-  // PDF لأي بلاغ بحالته الحالية، مع التواقيع المحفوظة فقط.
-  Future<void> _exportReportPdf(SupervisorReport report) async {
-    if (_isExportingPdf) return;
-    _isExportingPdf = true;
-    try {
-      bool sameReport(Map row) =>
-          row['ReportID']?.toString() == report.backendReportId;
-      final tasks = (await ApiService.getMaintenanceTasks())
-          .where(sameReport)
-          .toList();
-      final incidents = (await ApiService.getIncidentReports())
-          .where(sameReport)
-          .toList();
-
-      Map? task;
-      for (final row in tasks) {
-        if (task == null || row['TaskID']?.toString() == report.taskId) {
-          task = row;
-        }
-      }
-      final Map? incident = incidents.isEmpty ? null : incidents.first;
-
-      Map? approval;
-      final inspections = task?['inspections'];
-      if (inspections is List) {
-        for (final row in inspections) {
-          if (row is Map && row['FinalDecision'] == 'Approved') {
-            approval = row;
-            break;
-          }
-        }
-      }
-
-      String date(Object? value) {
-        final parsed = DateTime.tryParse((value ?? '').toString());
-        return parsed == null ? '-' : _dateText(parsed.toLocal());
-      }
-
-      final parts = <String>[];
-      final taskParts = task?['consumedParts'];
-      if (taskParts is List) {
-        for (final p in taskParts) {
-          if (p is Map) parts.add('${p['PartName']} (x${p['Quantity']})');
-        }
-      }
-      final latestInspection =
-      inspections is List && inspections.isNotEmpty ? inspections.first : null;
-      // بيانات البلاغ نفسه (الوصف والخطورة والصور).
-      final reportRows =
-      (await ApiService.getReports()).where(sameReport).toList();
-      final Map? source = reportRows.isEmpty
-          ? task == null
-          ? null
-          : task['report'] as Map?
-          : reportRows.first;
-      final category = source?['category'];
-
-      final photos = IncidentReportPdfService.photosOf(source, task);
-      if (task != null && latestInspection is Map) {
-        try {
-          final evidence = await ApiService.getInspectionPhoto(
-            taskId: task['TaskID'].toString(),
-            inspectionId:
-            int.parse(latestInspection['InspectionID'].toString()),
-          );
-          photos['صورة الفحص الميداني'] = evidence['base64'].toString();
-        } catch (_) {
-          // التقرير يصدر حتى لو تعذّرت صورة الفحص.
-        }
-      }
-
-      var supervisorName = '-';
-      final incidentSupervisor = incident?['supervisor'];
-      if (approval != null) {
-        final id = approval['SupervisorID']?.toString() ?? '-';
-        supervisorName = id == _effectiveSupervisorId ? widget.userName : id;
-      } else if (incidentSupervisor is Map) {
-        supervisorName = (incidentSupervisor['FullName'] ?? '-').toString();
-      }
-
-      final status = _statusLabel(report);
-      await IncidentReportPdfService.exportReport(
-        context: context,
-        title: 'تقرير بلاغ - نظام السلامة الجامعية',
-        summary: {
-          'رقم البلاغ': report.id,
-          'الحالة': status,
-          'نوع الخطر': category is Map
-              ? (category['CategoryName'] ?? '-').toString()
-              : '-',
-          'مستوى الخطورة': (source?['RiskLevel'] ?? '-').toString(),
-          'الفني': report.assignedWorker ?? '-',
-          'الموقع': report.locationAr,
-          'المُبلّغ': report.reporterName,
-          'تاريخ البلاغ': date(report.submissionDate),
-          'تاريخ الإصلاح': date(task?['CompletionDate']),
-        },
-        incidents: [
-          {
-            'date': date(report.submissionDate),
-            'location': report.locationAr,
-            'category': '-',
-            'status': status,
-          },
-        ],
-        problemDescription:
-        (source?['ProblemDescription'] ?? '').toString(),
-        photos: photos,
-        inspectionSummary: latestInspection is Map
-            ? IncidentReportPdfService.describeInspection(latestInspection)
-            : '',
-        rootCause: (incident?['RootCause'] ?? '').toString(),
-        actionsTaken: (incident?['ActionsTaken'] ?? '').toString(),
-        impactAssessment: (incident?['ImpactAssessment'] ?? '').toString(),
-        preventiveRecommendations:
-        (incident?['PreventiveRecommendations'] ?? '').toString(),
-        consumedParts: parts,
-        maintenanceNotes: (task?['MaintenanceNotes'] ?? '').toString(),
-        technicianName: report.assignedWorker ?? '-',
-        supervisorName: supervisorName,
-        technicianSignatureBase64: task?['TechnicianSignature']?.toString(),
-        supervisorSignatureBase64: approval?['SupervisorSignature']?.toString(),
-        fileName: 'report_${report.backendReportId}.pdf',
-      );
-    } catch (e) {
-      _showMessage(
-        t('تعذر تصدير التقرير: $e', 'Failed to export report: $e'),
-        error: true,
-      );
-    } finally {
-      _isExportingPdf = false;
-    }
   }
 
   Future<void> _logout() async {
@@ -1262,594 +1162,270 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     }
   }
 
-  void _openIncidentModule(int initialTabIndex, {SupervisorReport? report}) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => SupervisorIncidentReportMainScreen(
-          userName: widget.userName,
-          supervisorId: _effectiveSupervisorId,
-          isArabic: _isAr,
-          initialTabIndex: initialTabIndex,
-          initialReport: report,
-          onLogout: () {
-            if (!_isLoggingOut) _logout();
-          },
-        ),
-      ),
+  void _openIncidentModule(int tabIndex, {SupervisorReport? report}) {
+    _workspaceKey.currentState?.openTab(
+      tabIndex,
+      reportId: report?.backendReportId,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    return SupervisorIncidentReportMainScreen(
+      key: _workspaceKey,
+      userName: widget.userName,
+      supervisorId: _effectiveSupervisorId,
+      isArabic: _isAr,
+      dashboard: _buildDashboard(context),
+      onTabChanged: (index) {
+        _activeTab = index;
+        if (index == 0 && mounted && !_isLoggingOut) {
+          _loadDashboardData();
+        }
+      },
+      onLogout: () {
+        if (!_isLoggingOut) _logout();
+      },
+    );
+  }
+
+  Widget _buildDashboard(BuildContext context) {
     final totalCount = _reports.length;
     final pendingCount = _reports.where((r) => r.canAssign).length;
     final progressCount = _reports
         .where((r) => ['in_progress', 'reassigned'].contains(r.status))
         .length;
     final inspectionCount = _reports.where((r) => r.canInspect).length;
-
+    final reports = _filteredList;
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7F5),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF0E4228),
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            tooltip: t('تغيير اللغة', 'Language'),
-            icon: const Icon(Icons.language, color: Colors.white),
-            onPressed: () => setState(() => _isAr = !_isAr),
-          ),
-          title: Text(
-            t('لوحة إشراف السلامة العامة', 'Safety Supervisor Dashboard'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15.5,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+        backgroundColor: campusBg,
+        appBar: supervisorHeader(context,
+          title: t('لوحة إشراف السلامة العامة', 'Safety Supervisor Dashboard'),
+          subtitle: t('متابعة البلاغات وإدارة السلامة', 'Monitor reports and campus safety'),
           actions: [
-            IconButton(
-              tooltip: t('تحديث', 'Refresh'),
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-              onPressed: _loadDashboardData,
-            ),
-            IconButton(
-              tooltip: t('تسجيل الخروج', 'Logout'),
-              icon: const Icon(Icons.logout_rounded, color: Colors.white),
-              onPressed: _isLoggingOut ? null : () => _logout(),
-            ),
+            SupervisorHeaderAction(icon: Icons.language_rounded,
+              label: t('تغيير اللغة', 'Language'),
+              onPressed: () => setState(() => _isAr = !_isAr)),
+            SupervisorHeaderAction(icon: Icons.refresh_rounded,
+              label: t('تحديث', 'Refresh'),
+              onPressed: _isLoading ? null : _loadDashboardData),
+            SupervisorHeaderAction(icon: Icons.logout_rounded,
+              label: t('تسجيل الخروج', 'Logout'),
+              onPressed: _isLoggingOut ? null : _logout),
           ],
         ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, constraints) => Column(
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: constraints.maxHeight * 0.65,
-                  ),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+        body: LayoutBuilder(builder: (context, constraints) {
+          final gutter = supervisorGutter(constraints.maxWidth);
+          return RefreshIndicator(
+            onRefresh: _loadDashboardData,
+            color: campusGreen,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(gutter, 7, gutter, 13),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Container(
-                          color: const Color(0xFF0E4228),
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                          child: Row(
-                            children: [
-                              _statBox(
-                                t('إجمالي البلاغات', 'Total'),
-                                totalCount.toString(),
-                                Colors.white,
-                              ),
-                              const SizedBox(width: 10),
-                              _statBox(
-                                t('بانتظار الإسناد', 'Unassigned'),
-                                pendingCount.toString(),
-                                const Color(0xFFFBBF24),
-                              ),
-                              const SizedBox(width: 10),
-                              _statBox(
-                                t('قيد المعالجة', 'In Progress'),
-                                progressCount.toString(),
-                                const Color(0xFF60A5FA),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (_backendNotice != null)
-                          Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _isUsingFallback
-                                  ? const Color(0xFFFEF3C7)
-                                  : const Color(0xFFECFDF5),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: _isUsingFallback
-                                    ? const Color(0xFFFDE68A)
-                                    : const Color(0xFFA7F3D0),
-                              ),
-                            ),
-                            child: Text(
-                              _backendNotice!,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.bold,
-                                color: _isUsingFallback
-                                    ? const Color(0xFFB45309)
-                                    : const Color(0xFF047857),
-                              ),
-                            ),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 44,
-                                  ),
-                                  child: ElevatedButton.icon(
-                                    onPressed: () => _openIncidentModule(0),
-                                    icon: const Icon(
-                                      Icons.note_add_rounded,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      t('نموذج تقرير حادث', 'Incident Report'),
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1A5D3A),
-                                      foregroundColor: Colors.white,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 44,
-                                  ),
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _openIncidentModule(2),
-                                    icon: const Icon(
-                                      Icons.picture_as_pdf_outlined,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      t(
-                                        'أرشيف التقارير (PDF)',
-                                        'Reports Archive',
-                                      ),
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF1A5D3A),
-                                      side: const BorderSide(
-                                        color: Color(0xFF1A5D3A),
-                                        width: 1.2,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                _filterBtn('all', t('الكل', 'All')),
-                                const SizedBox(width: 8),
-                                _filterBtn(
-                                  'pending',
-                                  t('بانتظار الإسناد', 'Pending'),
-                                ),
-                                const SizedBox(width: 8),
-                                _filterBtn(
-                                  'in_progress',
-                                  t('قيد العمل', 'In Progress'),
-                                ),
-                                const SizedBox(width: 8),
-                                _filterBtn(
-                                  'awaiting_inspection',
-                                  t(
-                                    'بانتظار الفحص ($inspectionCount)',
-                                    'To inspect ($inspectionCount)',
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                _filterBtn(
-                                  'reassigned',
-                                  t('أعيدت للصيانة', 'Returned'),
-                                ),
-                                const SizedBox(width: 8),
-                                _filterBtn(
-                                  'resolved',
-                                  t('المعتمدة', 'Verified'),
-                                ),
-                              ],
-                            ),
-                          ),
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(child: SupervisorStatCard(
+                            label: t('إجمالي البلاغات', 'Total'), value: '$totalCount',
+                            icon: Icons.layers_outlined, color: campusGreen, tint: supervisorMint,
+                          )),
+                          const SizedBox(width: 8),
+                          Expanded(child: SupervisorStatCard(
+                            label: t('بانتظار الإسناد', 'Unassigned'), value: '$pendingCount',
+                            icon: Icons.hourglass_empty_rounded, color: supervisorAmber, tint: supervisorAmberLight,
+                          )),
+                          const SizedBox(width: 8),
+                          Expanded(child: SupervisorStatCard(
+                            label: t('قيد المعالجة', 'In Progress'), value: '$progressCount',
+                            icon: Icons.handyman_outlined, color: supervisorBlue, tint: supervisorMint,
+                          )),
+                        ]),
+                        if (_backendNotice != null) ...[
+                          const SizedBox(height: 10),
+                          SupervisorPanel(color: _isUsingFallback ? supervisorAmberLight : supervisorMint,
+                            child: Text(_backendNotice!, style: TextStyle(
+                              fontSize: 12, color: _isUsingFallback ? supervisorAmber : campusGreen))),
+                        ],
+                        const SizedBox(height: 14),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          clipBehavior: Clip.hardEdge,
+                          child: Row(children: [
+                            _filterBtn('all', t('الكل', 'All')),
+                            _filterBtn('pending', t('بانتظار الإسناد', 'Pending')),
+                            _filterBtn('in_progress', t('قيد العمل', 'In Progress')),
+                            _filterBtn('awaiting_inspection',
+                              t('بانتظار الفحص ($inspectionCount)', 'To inspect ($inspectionCount)')),
+                            _filterBtn('reassigned', t('أعيدت للصيانة', 'Returned')),
+                            _filterBtn('resolved', t('المعتمدة', 'Verified')),
+                          ]),
                         ),
                       ],
                     ),
                   ),
                 ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _loadDashboardData,
-                    color: const Color(0xFF1A5D3A),
-                    child: _isLoading
-                        ? const Center(
-                      child: CircularProgressIndicator(
-                        color: Color(0xFF1A5D3A),
+                if (_isLoading && reports.isEmpty)
+                  const SliverToBoxAdapter(child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(child: CircularProgressIndicator(color: campusGreen)),
+                  ))
+                else if (reports.isEmpty)
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                    sliver: SliverToBoxAdapter(child: SupervisorPanel(
+                      child: Column(children: [
+                        const Icon(Icons.inbox_outlined, size: 34, color: campusGreen),
+                        const SizedBox(height: 8),
+                        Text(t('لا توجد بلاغات في هذا التصنيف', 'No reports in this filter'),
+                          textAlign: TextAlign.center, style: const TextStyle(color: campusMuted)),
+                        if (_isUsingFallback) ...[
+                          const SizedBox(height: 10),
+                          SupervisorButton(label: t('إعادة المحاولة', 'Retry'),
+                            icon: Icons.refresh_rounded, onPressed: _loadDashboardData),
+                        ],
+                      ]),
+                    )),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
+                    sliver: SliverList(delegate: SliverChildBuilderDelegate(
+                      (context, index) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _reportCard(reports[index]),
                       ),
-                    )
-                        : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: _filteredList.length,
-                      itemBuilder: (context, index) {
-                        final item = _filteredList[index];
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: const Color(0xFFE5ECE8),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: Text(
-                                      item.id,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textDirection: TextDirection.ltr,
-                                      textAlign: _isAr
-                                          ? TextAlign.right
-                                          : TextAlign.left,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF6B7C72),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: _buildSeverityBadge(
-                                      item.severity,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                item.displayTitle(_isAr),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF1A2E22),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF6B7C72),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                _statusLabel(item),
-                                style: TextStyle(
-                                  color: item.canInspect
-                                      ? const Color(0xFFB45309)
-                                      : const Color(0xFF176B3A),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: item.assignedWorker != null
-                                      ? const Color(0xFFE6F4EA)
-                                      : const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      item.assignedWorker != null
-                                          ? Icons.engineering
-                                          : Icons.warning_amber_rounded,
-                                      size: 16,
-                                      color: item.assignedWorker != null
-                                          ? const Color(0xFF135233)
-                                          : const Color(0xFFD97706),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        item.assignedWorker != null
-                                            ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
-                                            : t(
-                                          'لم يتم إسناد الفني بعد',
-                                          'Not assigned to any technician yet',
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color:
-                                          item.assignedWorker != null
-                                              ? const Color(0xFF135233)
-                                              : const Color(0xFFD97706),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              if (item.consumedParts != null &&
-                                  item.consumedParts!.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFF4F7F5),
-                                    borderRadius: BorderRadius.circular(
-                                      10,
-                                    ),
-                                    border: Border.all(
-                                      color: const Color(0xFFE5ECE8),
-                                    ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                    CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          const Icon(
-                                            Icons.build_circle_outlined,
-                                            size: 16,
-                                            color: Color(0xFF1A5D3A),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Text(
-                                              t(
-                                                'القطع المستهلكة الموثقة من الفني:',
-                                                'Consumed Parts from Worker:',
-                                              ),
-                                              style: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight:
-                                                FontWeight.bold,
-                                                color: Color(0xFF1A2E22),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      ...item.consumedParts!.map(
-                                            (part) => Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 22,
-                                            top: 2,
-                                          ),
-                                          child: Text(
-                                            '• $part',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: Color(0xFF15803D),
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      if (item.maintenanceNote !=
-                                          null) ...[
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: Color(0xFF6B7C72),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ],
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  OutlinedButton.icon(
-                                    onPressed: () => _openDetails(item),
-                                    icon: const Icon(
-                                      Icons.info_outline,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      t(
-                                        'بيانات البلاغ',
-                                        'Report details',
-                                      ),
-                                    ),
-                                  ),
-                                  if (item.canAssign)
-                                    ElevatedButton.icon(
-                                      onPressed: () =>
-                                          _assignWorkerDialog(item),
-                                      icon: const Icon(
-                                        Icons.assignment_ind_rounded,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        t(
-                                          'إسناد الفني',
-                                          'Assign technician',
-                                        ),
-                                      ),
-                                    ),
-                                  if (item.canInspect)
-                                    ElevatedButton.icon(
-                                      onPressed: () =>
-                                          _openInspection(item),
-                                      icon: const Icon(
-                                        Icons.fact_check_outlined,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        t(
-                                          'فحص الإصلاح',
-                                          'Inspect repair',
-                                        ),
-                                      ),
-                                    ),
-                                  OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _exportReportPdf(item),
-                                    icon: const Icon(
-                                      Icons.picture_as_pdf_outlined,
-                                      size: 16,
-                                    ),
-                                    label: Text(t('عرض PDF', 'View PDF')),
-                                  ),
-                                  if (item.status == 'resolved')
-                                    OutlinedButton.icon(
-                                      onPressed: () =>
-                                          _openIncidentModule(
-                                            0,
-                                            report: item,
-                                          ),
-                                      icon: const Icon(
-                                        Icons.description_outlined,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        t(
-                                          'تقرير الحادث',
-                                          'Incident report',
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                      childCount: reports.length,
+                    )),
                   ),
-                ),
+                const SupervisorFooterSliver(),
               ],
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
 
-  Widget _statBox(String label, String count, Color color) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
+  Widget _reportCard(SupervisorReport item) {
+    final waiting = item.canAssign || item.canInspect;
+    final statusColor = waiting ? supervisorAmber : campusGreen;
+    final statusTint = waiting ? supervisorAmberLight : supervisorMint;
+    final statusIcon = item.canInspect ? Icons.fact_check_outlined
+        : item.canAssign ? Icons.hourglass_empty_rounded
+        : item.status == 'resolved' ? Icons.check_circle_outline : Icons.handyman_outlined;
+    final hasWorker = item.assignedWorker != null;
+    final workerColor = hasWorker ? campusGreen : supervisorAmber;
+    final actions = <Widget>[
+          SupervisorButton(key: ValueKey('supervisor_details_${item.backendReportId}'),
+            label: t('بيانات البلاغ', 'Report details'), icon: Icons.info_outline,
+            onPressed: () => _openDetails(item), outlined: true, color: supervisorPurple),
+          if (item.canAssign)
+            SupervisorButton(key: ValueKey('supervisor_assign_${item.backendReportId}'), label: t('إسناد الفني', 'Assign technician'),
+              icon: Icons.assignment_ind_rounded, onPressed: () => _assignWorkerDialog(item)),
+          if (item.canInspect)
+            SupervisorButton(label: t('فحص الإصلاح', 'Inspect repair'),
+              icon: Icons.fact_check_outlined, onPressed: () => _openInspection(item)),
+          if (item.status == 'resolved')
+            SupervisorButton(label: t('تقرير الحادث', 'Incident report'), icon: Icons.description_outlined,
+              outlined: true, onPressed: () => _openIncidentModule(1, report: item)),
+    ];
+    return SupervisorPanel(
+      key: ValueKey('supervisor_report_${item.backendReportId}'),
+      accent: campusGreen,
+      corner: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(item.id,
+            maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
+            textAlign: _isAr ? TextAlign.right : TextAlign.left,
+            style: const TextStyle(color: campusMuted, fontSize: 12, fontWeight: FontWeight.w700))),
+          const SizedBox(width: 8),
+          Flexible(child: _buildSeverityBadge(item.severity)),
+        ]),
+        const SizedBox(height: 8),
+        Text(item.displayTitle(_isAr),
+          style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
+        const SizedBox(height: 4),
+        Text('${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
+          style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
+        const SizedBox(height: 9),
+        SupervisorPill(label: _statusLabel(item), color: statusColor,
+          background: statusTint, icon: statusIcon),
+        const SizedBox(height: 9),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+          decoration: BoxDecoration(
+            color: hasWorker ? supervisorMint : supervisorAmberLight,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Row(children: [
+            Icon(hasWorker ? Icons.engineering_rounded : Icons.warning_amber_rounded,
+              color: workerColor, size: 23),
+            const SizedBox(width: 7),
+            Expanded(child: Text(
+              hasWorker
+                ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
+                : t('لم يتم إسناد الفني بعد', 'Not assigned to any technician yet'),
+              style: TextStyle(fontSize: 12.5, height: 1.3, fontWeight: FontWeight.w800, color: workerColor))),
+          ]),
         ),
-        child: Column(
-          children: [
-            Text(
-              count,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: color,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
-            ),
-          ],
-        ),
-      ),
+        if (item.consumedParts != null && item.consumedParts!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: campusBg, borderRadius: BorderRadius.circular(10)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.inventory_2_outlined, color: campusGreen, size: 18),
+                const SizedBox(width: 6),
+                Expanded(child: Text(t('القطع المستهلكة الموثقة من الفني:', 'Consumed Parts from Worker:'),
+                  style: const TextStyle(fontSize: 12, color: campusDark, fontWeight: FontWeight.w800))),
+              ]),
+              for (final part in item.consumedParts!)
+                Padding(padding: const EdgeInsetsDirectional.only(start: 24, top: 4),
+                  child: Text('• $part', style: const TextStyle(fontSize: 12, color: campusGreen))),
+              if (item.maintenanceNote != null)
+                Padding(padding: const EdgeInsets.only(top: 5),
+                  child: Text('${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                    style: const TextStyle(fontSize: 11.5, color: campusMuted))),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (actions.length == 1)
+          SizedBox(width: double.infinity, child: actions.single)
+        else
+          SupervisorActions(children: actions),
+      ]),
     );
   }
 
   Widget _filterBtn(String value, String label) {
     final active = _filterStatus == value;
-    return GestureDetector(
-      onTap: () => setState(() => _filterStatus = value),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFF1A5D3A) : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: active ? const Color(0xFF1A5D3A) : const Color(0xFFE5ECE8),
-          ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: active ? Colors.white : const Color(0xFF4A5D52),
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 7),
+      child: Semantics(selected: active, button: true,
+        child: Material(
+          borderRadius: BorderRadius.circular(24),
+          color: active ? campusGreen : Colors.white,
+          elevation: 1,
+          shadowColor: const Color(0x25074F35),
+          child: InkWell(
+            key: ValueKey('supervisor_filter_$value'),
+            borderRadius: BorderRadius.circular(24),
+            onTap: () => setState(() => _filterStatus = value),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800,
+                color: active ? Colors.white : campusDark)),
+            ),
           ),
         ),
       ),
@@ -1858,54 +1434,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
   Widget _buildSeverityBadge(String severity) {
     if (severity == 'high') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEE2E2),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          t('خطورة عالية', 'High'),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFFDC2626),
-          ),
-        ),
-      );
+      return SupervisorPill(label: t('خطورة عالية', 'High'),
+        color: supervisorRed, background: const Color(0xFFFDE6E6),
+        icon: Icons.warning_amber_rounded);
     }
     if (severity == 'low') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFDCFCE7),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          t('منخفضة', 'Low'),
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF15803D),
-          ),
-        ),
-      );
+      return SupervisorPill(label: t('منخفضة', 'Low'), color: campusGreen,
+        background: supervisorMint, icon: Icons.check_circle_outline);
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFEF3C7),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(
-        t('متوسطة', 'Medium'),
-        style: const TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-          color: Color(0xFFD97706),
-        ),
-      ),
-    );
+    return SupervisorPill(label: t('متوسطة', 'Medium'), color: supervisorAmber,
+      background: supervisorAmberLight, icon: Icons.warning_amber_rounded);
   }
 }
 
@@ -1920,6 +1458,14 @@ String _deadlineIso(DateTime value) => DateTime(
   59,
   59,
 ).toUtc().toIso8601String();
+
+String _partsText(SupervisorReport report, bool arabic) {
+  if (report.noPartsUsed) return arabic ? 'لم تستخدم قطع' : 'No parts used';
+  if (report.consumedParts?.isNotEmpty == true) {
+    return report.consumedParts!.map((part) => '• $part').join('\n');
+  }
+  return arabic ? 'لا توجد قطع مسجلة' : 'No logged parts';
+}
 
 class _SupervisorInspectionPage extends StatefulWidget {
   final SupervisorReport report;
@@ -1948,7 +1494,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
   String? _mime;
   String? _signature;
   String _decision = 'Approved';
-  String? _employee;
+  String? _employee, _department;
   DateTime _deadline = DateTime.now().add(const Duration(days: 2));
   bool _busy = false;
   bool _capturing = false;
@@ -1963,6 +1509,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
           (w) => w.employeeId == widget.report.assignedEmployeeId,
     )) {
       _employee = widget.report.assignedEmployeeId;
+      _department = SupervisorTechnicianPicker.departmentFor(widget.workers, _employee);
     }
   }
 
@@ -2131,64 +1678,55 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
         'Parts verified or no parts used confirmed',
       ),
     ];
+
+    const checkIcons = [
+      Icons.shield_outlined, Icons.check_circle_outline, Icons.warning_amber_rounded,
+      Icons.photo_outlined, Icons.inventory_2_outlined,
+    ];
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
         canPop: !_busy,
         child: Scaffold(
-          backgroundColor: const Color(0xFFF4F7F5),
-          appBar: AppBar(
-            backgroundColor: const Color(0xFF0E4228),
-            foregroundColor: Colors.white,
-            title: Text(
-              t('الفحص الميداني للإصلاح', 'On-site repair inspection'),
-            ),
-          ),
+          backgroundColor: campusBg,
+          appBar: supervisorHeader(context,
+            title: t('الفحص الميداني للإصلاح', 'On-site repair inspection'),
+            actions: [
+              SupervisorHeaderAction(icon: Icons.arrow_back_rounded,
+                label: t('رجوع', 'Back'),
+                onPressed: _busy ? null : () => Navigator.maybePop(context)),
+            ]),
           body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _section([
-                    Text(
-                      report.displayTitle(widget.isArabic),
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(widget.isArabic ? report.locationAr : report.locationEn),
-                    Text(
-                      '${t('الفني', 'Technician')}: ${report.assignedWorker ?? ''}',
-                    ),
-                    if ((report.maintenanceNote ?? '').isNotEmpty)
-                      Text(
-                        '${t('ملاحظات الفني', 'Technician notes')}: ${report.maintenanceNote}',
-                      ),
-                    const Divider(),
-                    Text(
-                      t('القطع المستخدمة', 'Consumed parts'),
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    if (report.noPartsUsed)
-                      Text(t('لم تستخدم قطع', 'No parts used'))
-                    else if (report.consumedParts?.isNotEmpty == true)
-                      for (final part in report.consumedParts!) Text('• $part')
-                    else
-                      Text(t('لا توجد قطع مسجلة', 'No logged parts')),
+            top: false,
+            child: SupervisorPageScroll(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _section([
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Container(width: 54, height: 54, decoration: BoxDecoration(color: supervisorMint,
+                      borderRadius: BorderRadius.circular(15)),
+                      child: const Icon(Icons.handyman_rounded, size: 30, color: campusGreen)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(report.displayTitle(widget.isArabic),
+                      style: const TextStyle(color: campusDark, fontSize: 17, fontWeight: FontWeight.w900, height: 1.35))),
                   ]),
+                  const SizedBox(height: 8),
+                  WorkflowValueRow(label: t('الموقع', 'Location'),
+                    value: widget.isArabic ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, stack: true),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('الفني المسؤول', 'Responsible technician'),
+                    value: report.assignedWorker ?? t('غير مسند', 'Unassigned'), icon: Icons.person_outline, stack: true),
+                  const Divider(height: 1),
+                  WorkflowValueRow(label: t('ملاحظات الفني', 'Technician notes'),
+                    value: (report.maintenanceNote ?? '').trim().isEmpty ? '—' : report.maintenanceNote!,
+                    icon: Icons.notes_rounded, stack: true),
+                  const SizedBox(height: 8),
+                  WorkflowValueRow(label: t('القطع المستخدمة', 'Consumed parts'), value: _partsText(report, widget.isArabic),
+                    icon: Icons.inventory_2_outlined, tinted: true, stack: true),
+                ]),
+                const SizedBox(height: 12),
+                _section([
+                  WorkflowHeading(label: t('صورة الفحص (مطلوبة)', 'Inspection photo (required)'), icon: Icons.camera_alt_outlined),
                   const SizedBox(height: 12),
-                  _section([
-                    Text(
-                      t('صورة الفحص (مطلوبة)', 'Inspection photo (required)'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
                     if (_photo != null)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
@@ -2199,74 +1737,56 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                           fit: BoxFit.contain,
                         ),
                       ),
-                    OutlinedButton.icon(
-                      onPressed: _busy || _capturing ? null : _takePhoto,
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: Text(
-                        _capturing
-                            ? t('جاري فتح الكاميرا...', 'Opening camera...')
-                            : _photo == null
-                            ? t('التقاط صورة من الموقع', 'Capture site photo')
-                            : t('إعادة التصوير', 'Retake photo'),
-                      ),
+
+                  WorkflowCaptureButton(
+                    label: _capturing ? t('جاري فتح الكاميرا...', 'Opening camera...')
+                        : _photo == null ? t('التقاط صورة من الموقع', 'Capture site photo')
+                        : t('إعادة التصوير', 'Retake photo'),
+                    onPressed: _busy || _capturing ? null : _takePhoto,
+                  ),
+
+                  if (_photo != null)
+                    TextButton(
+                      onPressed: _busy || _capturing ? null : () => setState(() {
+                        _photo = null;
+                        _mime = null;
+                        _checks[3] = false;
+                      }),
+                      child: Text(t('حذف الصورة', 'Remove photo')),
                     ),
-                    if (_photo != null)
-                      TextButton(
-                        onPressed: _busy || _capturing
-                            ? null
-                            : () => setState(() {
-                          _photo = null;
-                          _mime = null;
-                          _checks[3] = false;
-                        }),
-                        child: Text(t('حذف الصورة', 'Remove photo')),
-                      ),
-                  ]),
-                  const SizedBox(height: 12),
-                  _section([
-                    Text(
-                      t('قائمة التحقق', 'Inspection checklist'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                ]),
+                const SizedBox(height: 12),
+                _section([
+                  WorkflowHeading(label: t('قائمة التحقق', 'Inspection checklist'), icon: Icons.fact_check_outlined),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < labels.length; i++) ...[
+                    CheckboxListTile(
+                      key: ValueKey('supervisor_inspection_check_$i'),
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      activeColor: campusGreen,
+                      title: Row(children: [
+                        Icon(checkIcons[i], color: campusGreen, size: 22),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(labels[i], style: const TextStyle(fontSize: 14, height: 1.35))),
+                      ]),
+                      value: _checks[i],
+                      onChanged: _busy ? null : (value) => setState(() => _checks[i] = value ?? false),
                     ),
-                    for (var i = 0; i < labels.length; i++)
-                      CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        activeColor: const Color(0xFF176B3A),
-                        title: Text(labels[i]),
-                        value: _checks[i],
-                        onChanged: _busy
-                            ? null
-                            : (value) =>
-                            setState(() => _checks[i] = value ?? false),
-                      ),
-                    TextField(
-                      controller: _notes,
-                      enabled: !_busy,
-                      maxLines: 3,
-                      maxLength: 5000,
-                      decoration: InputDecoration(
-                        labelText: t(
-                          'ملاحظات الفحص (اختياري)',
-                          'Inspection notes (optional)',
-                        ),
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  _section([
-                    Text(
-                      t('نتيجة الفحص', 'Inspection decision'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    if (i < labels.length - 1) const Divider(height: 1),
+                  ],
+                ]),
+                const SizedBox(height: 12),
+                _section([
+                  WorkflowHeading(label: t('ملاحظات الفحص (اختياري)', 'Inspection notes (optional)'), icon: Icons.edit_note_rounded),
+                  const SizedBox(height: 9),
+                  TextField(controller: _notes, enabled: !_busy, maxLines: 3, maxLength: 5000,
+                    decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الفحص هنا...', 'Enter inspection notes...'))),
+                ]),
+                const SizedBox(height: 12),
+                _section([
+                  WorkflowHeading(label: t('نتيجة الفحص', 'Inspection decision'), icon: Icons.verified_outlined),
+                  const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
@@ -2296,22 +1816,18 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                         enabled: !_busy,
                         maxLines: 3,
                         maxLength: 5000,
-                        decoration: InputDecoration(
-                          labelText: t(
-                            'سبب الرفض (مطلوب)',
-                            'Rejection reason (required)',
-                          ),
-                          border: const OutlineInputBorder(),
-                        ),
+                        decoration: workflowInputDecoration(label: t(
+                          'سبب الرفض (مطلوب)', 'Rejection reason (required)')),
                       ),
                       const SizedBox(height: 8),
-                      TechnicianPicker(
-                        workers: widget.workers,
-                        value: _employee,
-                        isArabic: widget.isArabic,
-                        enabled: !_busy,
-                        label: t('الفني لإعادة الإسناد', 'Reassign technician'),
-                        onChanged: (value) => setState(() => _employee = value),
+                      SupervisorTechnicianPicker(
+                        workers: widget.workers, isArabic: widget.isArabic,
+                        department: _department, employeeId: _employee,
+                        reassignment: true, enabled: !_busy,
+                        onDepartmentChanged: (value) => setState(() {
+                          _department = value; _employee = null;
+                        }),
+                        onEmployeeChanged: (value) => setState(() => _employee = value),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
@@ -2335,49 +1851,30 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                         },
                       ),
                     ],
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(color: Color(0xFFB91C1C)),
-                        ),
-                      ),
                     if (_decision == 'Approved') ...[
                       const SizedBox(height: 12),
-                      TechSignaturePadBox(
+                      AbsorbPointer(absorbing: _busy, child: TechSignaturePadBox(
                         title: t('توقيع المشرف', 'Supervisor signature'),
                         initialBase64: _signature,
                         onChanged: (value) => setState(() => _signature = value),
-                      ),
+                      )),
                     ],
-                    const SizedBox(height: 8),
-                    ElevatedButton(
-                      onPressed: _busy || _capturing ? null : _submit,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: _decision == 'Approved'
-                            ? const Color(0xFF176B3A)
-                            : const Color(0xFFB91C1C),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      child: Text(
-                        _busy
-                            ? t('جاري حفظ الفحص...', 'Saving inspection...')
-                            : _decision == 'Approved'
-                            ? t(
-                          'اعتماد الفحص وإغلاق البلاغ',
-                          'Approve and close report',
-                        )
-                            : t(
-                          'رفض الفحص وإعادة الإسناد',
-                          'Reject and reassign',
-                        ),
-                      ),
-                    ),
-                  ]),
-                ],
-              ),
+
+                  if (_error != null)
+                    Padding(padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(_error!, style: const TextStyle(color: supervisorRed))),
+                ]),
+                const SizedBox(height: 12),
+                SupervisorButton(
+                  key: const ValueKey('supervisor_inspection_submit'),
+                  label: _busy ? t('جاري حفظ الفحص...', 'Saving inspection...')
+                      : _decision == 'Approved' ? t('اعتماد الفحص وإغلاق البلاغ', 'Approve and close report')
+                      : t('رفض الفحص وإعادة الإسناد', 'Reject and reassign'),
+                  icon: _decision == 'Approved' ? Icons.check_circle_outline : Icons.assignment_return_outlined,
+                  color: _decision == 'Approved' ? campusGreen : supervisorRed,
+                  onPressed: _busy || _capturing ? null : _submit,
+                ),
+              ]),
             ),
           ),
         ),
@@ -2385,16 +1882,7 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
     );
   }
 
-  Widget _section(List<Widget> children) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFE5ECE8)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
-    ),
+  Widget _section(List<Widget> children) => SupervisorPanel(
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
   );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/incident_report_pdf_service.dart';
+import '../widgets/campus_design.dart';
 
 class StatisticsScreen extends StatefulWidget {
   final List<Map<String, dynamic>> incidents;
@@ -52,7 +53,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: const Text('إحصائيات البلاغات')),
+        appBar: campusAppBar(context, title: 'إحصائيات البلاغات', isArabic: true),
         body: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(

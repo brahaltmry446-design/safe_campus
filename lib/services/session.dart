@@ -13,8 +13,9 @@ String get _server {
   }
 
   if (kIsWeb) {
-    // على https يقدّم الخادم الموقع والواجهة البرمجية من نفس العنوان.
-    if (Uri.base.scheme == 'https') return '${Uri.base.origin}/api';
+    if (Uri.base.scheme == 'https' || Uri.base.port == 8081) {
+      return '${Uri.base.origin}/api';
+    }
     return 'http://${Uri.base.host}:5000/api';
   }
 
@@ -28,15 +29,14 @@ String get _server {
 class DeviceTokenStore implements TokenStore {
   // لا تُرسل جلسة محفوظة لمضيف مختلف عند تغيير عنوان السيرفر.
   DeviceTokenStore(String baseUrl)
-      : _key = 'salamtak.v1.${base64Url.encode(utf8.encode(baseUrl))}';
+    : _key = 'salamtak.v1.${base64Url.encode(utf8.encode(baseUrl))}';
   final String _key;
   final _storage = const FlutterSecureStorage();
 
   // تخزين احتياطي للويب عبر HTTP (مثل 192.168.1.160) أثناء التطوير فقط.
   static final Map<String, String> _memoryFallback = <String, String>{};
 
-  bool get _useMemoryFallback =>
-      kIsWeb && Uri.base.scheme != 'https';
+  bool get _useMemoryFallback => kIsWeb && Uri.base.scheme != 'https';
 
   @override
   Future<String?> read() async {
@@ -76,7 +76,13 @@ final api = CampusClient(
   baseUrl: _server,
   store: DeviceTokenStore(_server),
   onSessionChanged: (user) => currentUser.value = user,
-  allowLocalHttp: kDebugMode,
+  allowLocalHttp:
+      kDebugMode ||
+      (kIsWeb &&
+          Uri.base.scheme == 'http' &&
+          Uri.base.port == 8081 &&
+          const {'localhost', '127.0.0.1'}.contains(Uri.base.host) &&
+          _server == '${Uri.base.origin}/api'),
 );
 
 final sessionWarning = ValueNotifier<String?>(null);
@@ -90,7 +96,7 @@ Future<void> signOut() async {
     await api.logout();
   } catch (_) {
     sessionWarning.value =
-    'تعذّر مسح الجلسة من الجهاز. أعد المحاولة قبل مشاركة الجهاز.';
+        'تعذّر مسح الجلسة من الجهاز. أعد المحاولة قبل مشاركة الجهاز.';
   }
 }
 
@@ -101,5 +107,5 @@ String get currentUserRole =>
 
 bool get isSupervisor =>
     activeUser?.role == CampusRole.supervisor ||
-        currentUserRole.contains('supervisor') ||
-        currentUserRole.contains('admin');
+    currentUserRole.contains('supervisor') ||
+    currentUserRole.contains('admin');
