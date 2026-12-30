@@ -34,9 +34,19 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   int _seconds = 0;
 
   bool _isRecording = false;
-  bool _isSending = false;
+  bool _isAnalyzing = false;
+  bool _isConfirming = false;
+  bool _isConfirmedSent = false;
+
   String? _audioPath;
-  Map<String, dynamic>? _lastResult;
+  Position? _lastPosition;
+  Map<String, dynamic>? _analysisResult;
+
+  final TextEditingController _transcriptCtrl = TextEditingController();
+  final TextEditingController _categoryCtrl = TextEditingController();
+  final TextEditingController _severityCtrl = TextEditingController();
+  final TextEditingController _locationCtrl = TextEditingController();
+  final TextEditingController _summaryCtrl = TextEditingController();
 
   bool get _ar => widget.isArabic;
   String t(String ar, String en) => _ar ? ar : en;
@@ -54,6 +64,11 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       unawaited(_recorder.stop());
     }
     _recorder.dispose();
+    _transcriptCtrl.dispose();
+    _categoryCtrl.dispose();
+    _severityCtrl.dispose();
+    _locationCtrl.dispose();
+    _summaryCtrl.dispose();
     super.dispose();
   }
 
@@ -61,6 +76,30 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     final m = (totalSec ~/ 60).toString().padLeft(2, '0');
     final s = (totalSec % 60).toString().padLeft(2, '0');
     return '$m:$s';
+  }
+
+  void _clearReviewState() {
+    _analysisResult = null;
+    _isConfirmedSent = false;
+    _transcriptCtrl.clear();
+    _categoryCtrl.clear();
+    _severityCtrl.clear();
+    _locationCtrl.clear();
+    _summaryCtrl.clear();
+  }
+
+  Future<void> _discardDraftIfExists() async {
+    final reportId =
+        (_analysisResult?['reportId'] ?? _analysisResult?['ReportID'] ?? '')
+            .toString()
+            .trim();
+    if (reportId.isEmpty || _isConfirmedSent) return;
+    try {
+      await ApiService.deleteVoiceSosDraft(
+        reportId: reportId,
+        bearerToken: widget.bearerToken,
+      );
+    } catch (_) {}
   }
 
   Future<void> _startRecording() async {
@@ -81,6 +120,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         return;
       }
 
+      await _discardDraftIfExists();
+
       final dir = await getTemporaryDirectory();
       final filePath =
           '${dir.path}/sos_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
@@ -99,7 +140,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         _isRecording = true;
         _seconds = 0;
         _audioPath = null;
-        _lastResult = null;
+        _lastPosition = null;
+        _clearReviewState();
       });
 
       _timer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -109,7 +151,9 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t('تعذر بدء التسجيل: $e', 'Failed to record: $e'))),
+        SnackBar(
+          content: Text(t('تعذر بدء التسجيل: $e', 'Failed to record: $e')),
+        ),
       );
     }
   }
@@ -123,12 +167,17 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         _isRecording = false;
         _audioPath = path;
       });
+      if (path != null) {
+        await _analyzeVoiceSos();
+      }
     } catch (e) {
       _timer?.cancel();
       if (!mounted) return;
       setState(() => _isRecording = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(t('تعذر إيقاف التسجيل: $e', 'Failed to stop: $e'))),
+        SnackBar(
+          content: Text(t('تعذر إيقاف التسجيل: $e', 'Failed to stop: $e')),
+        ),
       );
     }
   }
@@ -158,8 +207,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     }
   }
 
-  Future<void> _sendSosReport() async {
-    if (_audioPath == null || _isSending) return;
+  Future<void> _analyzeVoiceSos() async {
+    if (_audioPath == null || _isAnalyzing) return;
     final file = File(_audioPath!);
     if (!await file.exists()) {
       if (!mounted) return;
@@ -173,37 +222,137 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       return;
     }
 
-    setState(() => _isSending = true);
+    setState(() {
+      _isAnalyzing = true;
+      _isConfirmedSent = false;
+    });
+
     try {
       final pos = await _tryGetCurrentPosition();
       final response = await ApiService.sendVoiceSos(
         audioFile: file,
         latitude: pos?.latitude,
         longitude: pos?.longitude,
+        durationSec: _seconds,
+        userConfirmed: false,
         mimeType: 'audio/mp4',
         bearerToken: widget.bearerToken,
       );
 
       final alert = response['alert'] is Map
           ? Map<String, dynamic>.from(response['alert'] as Map)
-          : response;
+          : (response['data'] is Map
+              ? Map<String, dynamic>.from(response['data'] as Map)
+              : response);
+
+      final rawTranscript = (alert['transcript'] ??
+              alert['Transcript'] ??
+              alert['text'] ??
+              '')
+          .toString()
+          .trim();
+      final category = (alert['category'] ??
+              alert['alertType'] ??
+              alert['CategoryName'] ??
+              '')
+          .toString();
+      final severity =
+          (alert['severity'] ?? alert['RiskLevel'] ?? alert['riskLevel'] ?? '')
+              .toString();
+      final location =
+          (alert['location'] ?? alert['locationText'] ?? '').toString();
+      final summary = (alert['summary'] ??
+              alert['ProblemDescription'] ??
+              rawTranscript)
+          .toString();
+      final transcript =
+          rawTranscript.isNotEmpty ? rawTranscript : summary.trim();
 
       if (!mounted) return;
-      setState(() => _lastResult = alert);
+      setState(() {
+        _lastPosition = pos;
+        _analysisResult = alert;
+        _transcriptCtrl.text = transcript;
+        _categoryCtrl.text = category;
+        _severityCtrl.text = severity;
+        _locationCtrl.text = location;
+        _summaryCtrl.text = summary;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: _emergencyRed,
+          content: Text(
+            t('تعذر تحليل التسجيل: $e', 'Failed to analyze voice: $e'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isAnalyzing = false);
+    }
+  }
+
+  Future<void> _confirmAndSendToSupervisor() async {
+    if (_audioPath == null || _analysisResult == null || _isConfirming) return;
+
+    setState(() => _isConfirming = true);
+    try {
+      final confirmedTranscript = _transcriptCtrl.text.trim();
+      final confirmedSummary = _summaryCtrl.text.trim().isNotEmpty
+          ? _summaryCtrl.text.trim()
+          : confirmedTranscript;
+
+      final reportId =
+          (_analysisResult?['reportId'] ?? _analysisResult?['ReportID'] ?? '')
+              .toString()
+              .trim();
+
+      if (reportId.isNotEmpty) {
+        await ApiService.confirmVoiceSos(
+          reportId: reportId,
+          category: _categoryCtrl.text,
+          severity: _severityCtrl.text,
+          location: _locationCtrl.text,
+          summary: confirmedSummary.isNotEmpty
+              ? confirmedSummary
+              : confirmedTranscript,
+          audioDurationSec: _seconds,
+          bearerToken: widget.bearerToken,
+        );
+      } else {
+        final file = File(_audioPath!);
+        if (!await file.exists()) {
+          throw Exception('Audio file missing.');
+        }
+        await ApiService.sendVoiceSos(
+          audioFile: file,
+          latitude: _lastPosition?.latitude,
+          longitude: _lastPosition?.longitude,
+          fallbackCategory: _categoryCtrl.text,
+          durationSec: _seconds,
+          userConfirmed: true,
+          mimeType: 'audio/mp4',
+          bearerToken: widget.bearerToken,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() => _isConfirmedSent = true);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: _primaryGreen,
           content: Text(
             t(
-              'تم إرسال البلاغ الصوتي وتحليله تلقائياً للمشرف.',
-              'Voice SOS analyzed and sent to supervisor.',
+              'تم تأكيد البيانات وحفظ التسجيل الصوتي وإرساله للمشرف.',
+              'Confirmed, audio preserved, and sent to supervisor.',
             ),
           ),
         ),
       );
 
-      await Future.delayed(const Duration(milliseconds: 900));
+      await Future.delayed(const Duration(milliseconds: 700));
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (e) {
@@ -212,13 +361,171 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         SnackBar(
           backgroundColor: _emergencyRed,
           content: Text(
-            t('فشل إرسال البلاغ: $e', 'Failed to send SOS: $e'),
+            t('فشل تأكيد الإرسال: $e', 'Confirmation failed: $e'),
           ),
         ),
       );
     } finally {
-      if (mounted) setState(() => _isSending = false);
+      if (mounted) setState(() => _isConfirming = false);
     }
+  }
+
+  Widget _buildConfirmationCard() {
+    final res = _analysisResult!;
+    final audioUrl = (res['audioUrl'] ?? res['AudioURL'] ?? '').toString();
+    final confidence =
+        res['aiConfidence'] ?? res['confidence'] ?? res['AiConfidence'];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.fact_check_rounded, color: _primaryGreen),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  t(
+                    'مراجعة البيانات المستخرجة قبل الإرسال للمشرف',
+                    'Review Extracted Details Before Sending',
+                  ),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: _textDark,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            t(
+              'النص الذي تم سماعه من التسجيل (يمكنك تعديله):',
+              'What was heard in your recording (editable):',
+            ),
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: _textDark,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _transcriptCtrl,
+            maxLines: 3,
+            decoration: InputDecoration(
+              hintText: t(
+                'إذا لم يظهر النص تلقائياً، اكتبي ما قلتيه للتأكيد...',
+                'If transcript is empty, type what you said to confirm...',
+              ),
+              filled: true,
+              fillColor: _bgLight,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _categoryCtrl,
+            decoration: InputDecoration(
+              labelText: t('نوع البلاغ / الفئة', 'Category'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _severityCtrl,
+            decoration: InputDecoration(
+              labelText: t('درجة الخطورة', 'Severity'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _locationCtrl,
+            decoration: InputDecoration(
+              labelText: t('الموقع (مبنى / طابق / غرفة)', 'Location'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _summaryCtrl,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: t('ملخص المشكلة', 'Summary'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            t(
+              'التسجيل الصوتي: محفوظ للمشرف (${_formatDuration(_seconds)})${audioUrl.isNotEmpty ? ' • رابط الصوت متوفر' : ''}${confidence != null ? ' • دقة التحليل: $confidence' : ''}',
+              'Audio preserved for supervisor (${_formatDuration(_seconds)})${confidence != null ? ' • Confidence: $confidence' : ''}',
+            ),
+            style: const TextStyle(color: _textMuted, fontSize: 12),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: (_isConfirming || _isAnalyzing)
+                      ? null
+                      : _startRecording,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(t('إعادة التسجيل', 'Record Again')),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _emergencyRed,
+                    side: const BorderSide(color: _emergencyRed),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: (_isConfirming || _isConfirmedSent)
+                      ? null
+                      : _confirmAndSendToSupervisor,
+                  icon: _isConfirming
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_circle_rounded),
+                  label: Text(
+                    t('تأكيد وإرسال', 'Confirm & Send'),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _primaryGreen,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -255,8 +562,8 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
                     children: [
                       Text(
                         t(
-                          'التصنيف يتم تلقائياً بالذكاء الاصطناعي',
-                          'Automatic AI Triage',
+                          'التصنيف يتم تلقائياً بالذكاء الاصطناعي مع مراجعة قبل الإرسال',
+                          'Automatic AI Triage with Pre-Send Review',
                         ),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
@@ -267,15 +574,15 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
                       const SizedBox(height: 6),
                       Text(
                         t(
-                          'اذكري بوضوح: نوع الحالة الطارئة، المبنى/الطابق/الغرفة، ووصفاً مختصراً. لا يوجد اختيار يدوي للخطر.',
-                          'State clearly: emergency type, building/floor/room, and a brief description. No manual category selection.',
+                          'سجّلي نوع الحالة والموقع والوصف، ثم راجعي البيانات الظاهرة وأكّدي الإرسال أو أعيدي التسجيل.',
+                          'Record type, location, and description, then review and confirm or re-record.',
                         ),
                         style: const TextStyle(color: _textMuted, fontSize: 13.5),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Center(
                   child: Column(
                     children: [
@@ -291,20 +598,22 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
                       Text(
                         _isRecording
                             ? t('جاري التسجيل...', 'Recording...')
-                            : hasAudio
-                                ? t('التسجيل جاهز للإرسال', 'Recording ready')
-                                : t('اضغطي لبدء التسجيل', 'Tap to start recording'),
+                            : _isAnalyzing
+                                ? t('جاري تحليل الصوت...', 'Analyzing voice...')
+                                : hasAudio
+                                    ? t('راجعي البيانات أدناه', 'Review details below')
+                                    : t('اضغطي لبدء التسجيل', 'Tap to start recording'),
                         style: TextStyle(
                           color: _isRecording ? _emergencyRed : _textMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
                       SizedBox(
-                        width: 112,
-                        height: 112,
+                        width: 108,
+                        height: 108,
                         child: FloatingActionButton(
-                          onPressed: _isSending
+                          onPressed: (_isAnalyzing || _isConfirming)
                               ? null
                               : (_isRecording ? _stopRecording : _startRecording),
                           backgroundColor:
@@ -320,75 +629,15 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: (hasAudio && !_isSending) ? _sendSosReport : null,
-                    icon: _isSending
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.send_rounded),
-                    label: Text(
-                      _isSending
-                          ? t('جاري التحليل والإرسال...', 'Analyzing & Sending...')
-                          : t('إرسال البلاغ الآن', 'Send SOS Now'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: _primaryGreen,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                const SizedBox(height: 24),
+                if (_isAnalyzing)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: CircularProgressIndicator(color: _primaryGreen),
                     ),
                   ),
-                ),
-                if (hasAudio) ...[
-                  const SizedBox(height: 10),
-                  TextButton.icon(
-                    onPressed: _isSending ? null : _startRecording,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(t('إعادة التسجيل', 'Record Again')),
-                  ),
-                ],
-                if (_lastResult != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFD1FAE5)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t('نتيجة التحليل:', 'Triage Result:'),
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${t('الفئة', 'Category')}: ${_lastResult!['category'] ?? _lastResult!['alertType'] ?? '-'}',
-                        ),
-                        if (_lastResult!['transcript'] != null)
-                          Text(
-                            '${t('النص', 'Transcript')}: ${_lastResult!['transcript']}',
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                if (_analysisResult != null) _buildConfirmationCard(),
               ],
             ),
           ),

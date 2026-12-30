@@ -548,6 +548,28 @@ class ApiService {
     return Uri.parse('$normalizedBase/api/sos/voice');
   }
 
+  static Uri _sosVoiceConfirmUri(String reportId) {
+    final normalizedBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final cleanId = _clean(reportId);
+    if (normalizedBase.endsWith('/api')) {
+      return Uri.parse('$normalizedBase/sos/voice/$cleanId/confirm');
+    }
+    return Uri.parse('$normalizedBase/api/sos/voice/$cleanId/confirm');
+  }
+
+  static Uri _sosVoiceDraftUri(String reportId) {
+    final normalizedBase = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final cleanId = _clean(reportId);
+    if (normalizedBase.endsWith('/api')) {
+      return Uri.parse('$normalizedBase/sos/voice/$cleanId/draft');
+    }
+    return Uri.parse('$normalizedBase/api/sos/voice/$cleanId/draft');
+  }
+
   static MediaType? _audioMediaType(String fileName, String mimeType) {
     final lowerMime = mimeType.toLowerCase();
     if (lowerMime.contains('/')) {
@@ -569,6 +591,8 @@ class ApiService {
     double? latitude,
     double? longitude,
     String? fallbackCategory,
+    int? durationSec,
+    bool? userConfirmed,
     String mimeType = 'audio/mp4',
     String? bearerToken,
   }) async {
@@ -580,6 +604,8 @@ class ApiService {
       latitude: latitude,
       longitude: longitude,
       fallbackCategory: fallbackCategory,
+      durationSec: durationSec,
+      userConfirmed: userConfirmed,
       mimeType: mimeType,
       bearerToken: bearerToken,
     );
@@ -591,6 +617,8 @@ class ApiService {
     double? latitude,
     double? longitude,
     String? fallbackCategory,
+    int? durationSec,
+    bool? userConfirmed,
     String mimeType = 'audio/mp4',
     String? bearerToken,
   }) async {
@@ -604,6 +632,12 @@ class ApiService {
     if (longitude != null) request.fields['longitude'] = longitude.toString();
     if (fallbackCategory != null && fallbackCategory.trim().isNotEmpty) {
       request.fields['fallbackCategory'] = fallbackCategory.trim();
+    }
+    if (durationSec != null) {
+      request.fields['durationSec'] = durationSec.toString();
+    }
+    if (userConfirmed != null) {
+      request.fields['userConfirmed'] = userConfirmed.toString();
     }
 
     request.files.add(
@@ -629,6 +663,68 @@ class ApiService {
     if (decoded is Map<String, dynamic>) return decoded;
     if (decoded is Map) return Map<String, dynamic>.from(decoded);
     return <String, dynamic>{'data': decoded};
+  }
+
+  static Future<Json> confirmVoiceSos({
+    required String reportId,
+    required String category,
+    required String severity,
+    required String location,
+    required String summary,
+    int? audioDurationSec,
+    String? bearerToken,
+  }) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (bearerToken != null && bearerToken.trim().isNotEmpty)
+        'Authorization': 'Bearer ${bearerToken.trim()}',
+    };
+
+    final res = await http.post(
+      _sosVoiceConfirmUri(reportId),
+      headers: headers,
+      body: jsonEncode({
+        'userConfirmed': true,
+        'category': category.trim(),
+        'severity': severity.trim(),
+        'location': location.trim(),
+        'summary': summary.trim(),
+        if (audioDurationSec != null) 'audioDurationSec': audioDurationSec,
+      }),
+    );
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        'Confirm Voice SOS failed (${res.statusCode}): ${res.body}',
+      );
+    }
+
+    if (res.body.trim().isEmpty) return <String, dynamic>{};
+    final decoded = jsonDecode(res.body);
+    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    return <String, dynamic>{'data': decoded};
+  }
+
+  static Future<void> deleteVoiceSosDraft({
+    required String reportId,
+    String? bearerToken,
+  }) async {
+    final headers = <String, String>{
+      if (bearerToken != null && bearerToken.trim().isNotEmpty)
+        'Authorization': 'Bearer ${bearerToken.trim()}',
+    };
+
+    final res = await http.delete(
+      _sosVoiceDraftUri(reportId),
+      headers: headers,
+    );
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(
+        'Delete Voice SOS draft failed (${res.statusCode}): ${res.body}',
+      );
+    }
   }
 
   static Future<Object?> sendSosAlert(

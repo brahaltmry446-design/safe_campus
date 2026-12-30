@@ -1,4 +1,6 @@
 const express = require('express');
+const fs = require('fs');
+const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const prisma = require('./prisma');
@@ -13,6 +15,9 @@ const operationsRoutes = require('./routes/operationsRoutes');
 const sosRoutes = require('./routes/sosRoutes');
 
 const app = express();
+
+const SOS_AUDIO_DIR = path.join(process.cwd(), 'uploads', 'sos-audio');
+fs.mkdirSync(SOS_AUDIO_DIR, { recursive: true });
 
 
 // ==========================================
@@ -64,6 +69,29 @@ app.use(cors({
 app.use(express.json({
     limit: '2mb',
 }));
+
+
+// ==========================================
+// Protected SOS Audio Storage (Supervisor / Admin)
+// ==========================================
+
+app.use(
+    '/uploads/sos-audio',
+    authenticateToken,
+    (req, res, next) => {
+        const role = String(req.user?.role || '').toLowerCase();
+        if (role !== 'supervisor' && role !== 'admin') {
+            return res.status(403).json({
+                message: 'Access denied: supervisor role required',
+            });
+        }
+        return next();
+    },
+    express.static(SOS_AUDIO_DIR, {
+        dotfiles: 'deny',
+        index: false,
+    })
+);
 
 
 // ==========================================

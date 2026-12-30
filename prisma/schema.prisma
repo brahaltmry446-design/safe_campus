@@ -8,16 +8,16 @@ generator client {
 }
 
 model STUDENT {
-  StudentID          String          @id
+  StudentID          String         @id
   FullName           String
   Password           String
   ContactInfo        String
-  LanguagePreference String          @default("Arabic")
+  LanguagePreference String         @default("Arabic")
   reports            HAZARD_REPORT[]
 }
 
 model LOCATION {
-  LocationID          Int                   @id @default(autoincrement())
+  LocationID          Int                  @id @default(autoincrement())
   BuildingName        String
   FloorLevel          String
   RoomOrDetails       String
@@ -59,51 +59,55 @@ model TECHNICIAN {
 }
 
 model PERIODIC_INSPECTION {
-  PeriodicID      Int                         @id @default(autoincrement())
-  SupervisorID    String
-  supervisor      SUPERVISOR                  @relation(fields: [SupervisorID], references: [SupervisorID])
-  LocationID      Int
-  location        LOCATION                    @relation(fields: [LocationID], references: [LocationID])
+  PeriodicID     Int                          @id @default(autoincrement())
+  SupervisorID   String
+  supervisor     SUPERVISOR                   @relation(fields: [SupervisorID], references: [SupervisorID])
+  LocationID     Int
+  location       LOCATION                     @relation(fields: [LocationID], references: [LocationID])
   InspectionTitle String
-  FrequencyType   String
-  Status          String                      @default("Scheduled")
-  ScheduledDate   DateTime
-  ApprovedDate    DateTime?
-  checklistItems  INSPECTION_CHECKLIST_ITEM[]
+  FrequencyType  String
+  Status         String                       @default("Scheduled")
+  ScheduledDate  DateTime
+  ApprovedDate   DateTime?
+  checklistItems INSPECTION_CHECKLIST_ITEM[]
 }
 
 model INSPECTION_CHECKLIST_ITEM {
-  ItemID             Int                 @id @default(autoincrement())
-  PeriodicID         Int
-  periodicInspection PERIODIC_INSPECTION @relation(fields: [PeriodicID], references: [PeriodicID])
-  CriteriaName       String
-  CheckResult        String
-  ConvertedToReport  Boolean             @default(false)
-  reports            HAZARD_REPORT[]
+  ItemID              Int                  @id @default(autoincrement())
+  PeriodicID          Int
+  periodicInspection  PERIODIC_INSPECTION  @relation(fields: [PeriodicID], references: [PeriodicID])
+  CriteriaName        String
+  CheckResult         String
+  ConvertedToReport   Boolean              @default(false)
+  reports             HAZARD_REPORT[]
 }
 
 model HAZARD_REPORT {
-  ReportID           String                     @id
-  StudentID          String?
-  student            STUDENT?                   @relation(fields: [StudentID], references: [StudentID])
-  LocationID         Int
-  location           LOCATION                   @relation(fields: [LocationID], references: [LocationID])
-  CategoryID         Int
-  category           HAZARD_CATEGORY            @relation(fields: [CategoryID], references: [CategoryID])
-  ChecklistItemID    Int?
-  checklistItem      INSPECTION_CHECKLIST_ITEM? @relation(fields: [ChecklistItemID], references: [ItemID])
+  ReportID          String                     @id
+  StudentID         String?
+  student           STUDENT?                   @relation(fields: [StudentID], references: [StudentID])
+  LocationID        Int
+  location          LOCATION                   @relation(fields: [LocationID], references: [LocationID])
+  CategoryID        Int
+  category          HAZARD_CATEGORY            @relation(fields: [CategoryID], references: [CategoryID])
+  ChecklistItemID   Int?
+  checklistItem     INSPECTION_CHECKLIST_ITEM? @relation(fields: [ChecklistItemID], references: [ItemID])
   ProblemDescription String
-  RiskLevel          String
-  IsEmergency        Boolean                    @default(false)
-  Latitude           Decimal                    @db.Decimal(10, 6)
-  Longitude          Decimal                    @db.Decimal(10, 6)
-  CurrentStatus      String                     @default("Pending")
-  SubmissionDate     DateTime                   @default(now())
-  photos             REPORT_PHOTO[]
-  statusHistory      STATUS_TRACKING[]
-  incidentReports    INCIDENT_REPORT[]
-  maintenanceTasks   MAINTENANCE_TASK[]
-  notifications      NOTIFICATION[]
+  RiskLevel         String
+  IsEmergency       Boolean                    @default(false)
+  AudioURL          String?
+  Transcript        String?
+  AiConfidence      Float?
+  TriageSource      String                     @default("MANUAL")
+  Latitude          Decimal                    @db.Decimal(10, 6)
+  Longitude         Decimal                    @db.Decimal(10, 6)
+  CurrentStatus     String                     @default("Pending")
+  SubmissionDate    DateTime                   @default(now())
+  photos            REPORT_PHOTO[]
+  statusHistory     STATUS_TRACKING[]
+  incidentReports   INCIDENT_REPORT[]
+  maintenanceTasks  MAINTENANCE_TASK[]
+  notifications     NOTIFICATION[]
 }
 
 model REPORT_PHOTO {
@@ -123,36 +127,36 @@ model STATUS_TRACKING {
 }
 
 model INCIDENT_REPORT {
-  IncidentReportID          Int           @id @default(autoincrement())
-  ReportID                  String
-  report                    HAZARD_REPORT @relation(fields: [ReportID], references: [ReportID])
-  SupervisorID              String
-  supervisor                SUPERVISOR    @relation(fields: [SupervisorID], references: [SupervisorID])
-  RootCause                 String
-  ActionsTaken              String
-  ImpactAssessment          String
+  IncidentReportID            Int           @id @default(autoincrement())
+  ReportID                    String
+  report                      HAZARD_REPORT @relation(fields: [ReportID], references: [ReportID])
+  SupervisorID                String
+  supervisor                  SUPERVISOR    @relation(fields: [SupervisorID], references: [SupervisorID])
+  RootCause                   String
+  ActionsTaken                String
+  ImpactAssessment            String
   PreventiveRecommendations String
-  ReportStatus              String        @default("Draft")
-  SupervisorSignature       String?
-  ApprovedAt                DateTime?
+  ReportStatus                String        @default("Draft")
+  SupervisorSignature         String?
+  ApprovedAt                  DateTime?
 }
 
 model MAINTENANCE_TASK {
-  TaskID           String          @id
-  ReportID         String
-  report           HAZARD_REPORT   @relation(fields: [ReportID], references: [ReportID])
-  EmployeeID       String
-  technician       TECHNICIAN      @relation(fields: [EmployeeID], references: [EmployeeID])
-  SupervisorID     String
-  supervisor       SUPERVISOR      @relation(fields: [SupervisorID], references: [SupervisorID])
-  TaskStatus       String          @default("Assigned")
-  NoPartsUsed      Boolean         @default(false)
+  TaskID         String         @id
+  ReportID       String
+  report         HAZARD_REPORT  @relation(fields: [ReportID], references: [ReportID])
+  EmployeeID     String
+  technician     TECHNICIAN     @relation(fields: [EmployeeID], references: [EmployeeID])
+  SupervisorID   String
+  supervisor     SUPERVISOR     @relation(fields: [SupervisorID], references: [SupervisorID])
+  TaskStatus     String         @default("Assigned")
+  NoPartsUsed    Boolean        @default(false)
   MaintenanceNotes String?
-  Deadline         DateTime
-  CompletionDate   DateTime?
-  consumedParts    CONSUMED_PART[]
-  taskPhotos       TASK_PHOTO[]
-  inspections      INSPECTION[]
+  Deadline       DateTime
+  CompletionDate DateTime?
+  consumedParts  CONSUMED_PART[]
+  taskPhotos     TASK_PHOTO[]
+  inspections    INSPECTION[]
 }
 
 model CONSUMED_PART {
