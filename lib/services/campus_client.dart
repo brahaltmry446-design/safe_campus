@@ -86,7 +86,7 @@ class CampusClient {
   final bool allowLocalHttp;
   final TokenStore store;
   final void Function(CampusUser?) onSessionChanged;
-  final http.Client _client;
+  http.Client _client;
   String? _token;
   final String mode;
   CampusUser? _user;
@@ -497,6 +497,11 @@ class CampusClient {
       default:
         return 'jpeg';
     }
+  }
+
+  void replaceClientForTesting(http.Client client) {
+    _client.close();
+    _client = client;
   }
 
   void close() => _client.close();

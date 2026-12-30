@@ -125,6 +125,18 @@ class ApiService {
     if (!api.legacy && (locationId == null || categoryId == null)) {
       throw const ApiException('اختر موقعًا وفئة من بيانات الجامعة.');
     }
+    if (!api.legacy) {
+      return api.createReport(
+        locationId: locationId!,
+        categoryId: categoryId!,
+        description: problemDescription,
+        riskLevel: riskLevel,
+        isEmergency: isEmergency,
+        latitude: latitude,
+        longitude: longitude,
+        photoUrls: imageUrls,
+      );
+    }
     return api.request(
       'POST',
       '/reports',
