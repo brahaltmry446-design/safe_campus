@@ -433,10 +433,11 @@ AppBar campusAppBar(
   required bool isArabic,
   String? subtitle,
   bool illustrated = false,
+  VoidCallback? onBack,
 }) {
   final back = IconButton(
     tooltip: isArabic ? 'رجوع' : 'Back',
-    onPressed: () => Navigator.maybePop(context),
+    onPressed: onBack ?? () => Navigator.maybePop(context),
     icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
   );
   final extra = (MediaQuery.textScalerOf(context).scale(17) - 17).clamp(0.0, 40.0).toDouble();

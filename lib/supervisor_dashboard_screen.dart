@@ -13,6 +13,7 @@ import 'widgets/campus_design.dart';
 import 'widgets/supervisor_design.dart';
 
 import 'widgets/supervisor_workflow.dart';
+import 'widgets/repair_rating_panel.dart';
 export 'widgets/supervisor_workflow.dart' show SupervisorWorkerOption;
 
 class SupervisorReport {
@@ -1074,6 +1075,14 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               ],
 
 
+              if (report.status == 'resolved' && isSupervisor) ...[
+                RepairRatingPanel(
+                  reportId: report.backendReportId,
+                  isArabic: widget.isArabic,
+                  readOnly: true,
+                ),
+                const SizedBox(height: 16),
+              ],
               if (report.canEditAssignment)
                 SupervisorButton(label: t('تعديل الإسناد', 'Edit assignment'),
                   icon: Icons.edit_outlined, onPressed: () => Navigator.pop(ctx, 'edit')),

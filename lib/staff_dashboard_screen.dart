@@ -14,6 +14,7 @@ import 'widgets/staff_accept_slider.dart';
 import 'widgets/campus_role_navigation.dart';
 import 'screens/campus_notifications_screen.dart';
 import 'screens/staff_task_locations_screen.dart';
+import 'screens/periodic_inspections_screen.dart';
 
 import 'dart:io';
 import 'package:image_picker/image_picker.dart';
@@ -616,6 +617,19 @@ class _StaffDashboardScreenState extends State<StaffDashboardScreen> {
                                   Expanded(child: _statBox(t('منجزة', 'Done'), resolvedCount, campusGreen, const Color(0xFFE5F5E8), Icons.check_circle_rounded)),
                                 ],
                               ),
+                              if (_tabIndex == 0 || _tabIndex == 1) ...[
+                                const SizedBox(height: 10),
+                                CampusAction(
+                                  key: const ValueKey('staff_periodic_inspections'),
+                                  label: t('مهام التفتيش الدوري', 'Periodic inspections'),
+                                  icon: Icons.fact_check_outlined,
+                                  outlined: true,
+                                  onPressed: () => Navigator.push(context, MaterialPageRoute(
+                                    builder: (_) => PeriodicInspectionsScreen(
+                                      isArabic: _isAr, isSupervisor: false))),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               if (_tabIndex == 1 && !_isUsingFallback && !_isLoading) ...[
                                 CampusAction(
                                   key: const ValueKey('staff_task_locations'),

@@ -10,6 +10,9 @@
  const maintenanceRoutes = require("./routes/maintenanceRoutes");
  const notificationRoutes = require("./routes/notificationRoutes");
  const operationsRoutes = require("./routes/operationsRoutes");
+ const periodicInspectionRoutes = require("./routes/periodicInspectionRoutes");
+ const repairRatingRoutes = require("./routes/repairRatingRoutes");
+ const supervisorStatisticsRoutes = require("./routes/supervisorStatisticsRoutes");
  const uploadRoutes = require("./routes/uploadRoutes");
  const sosRoutes = require("./routes/sosRoutes");
 
@@ -110,6 +113,10 @@
 
  // Operations
  app.use("/api/operations", authenticateToken, operationsRoutes);
+ app.use("/api/periodic-inspections", authenticateToken, periodicInspectionRoutes);
+ app.use("/api/repair-ratings", authenticateToken, repairRatingRoutes);
+ // Supervisor-only analytics; optional sections report availability separately.
+ app.use("/api/supervisor-statistics", authenticateToken, supervisorStatisticsRoutes);
 
  // Image Upload
  app.use("/api/upload", authenticateToken, uploadRoutes);

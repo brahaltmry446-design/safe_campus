@@ -282,7 +282,7 @@ class SupervisorPageScroll extends StatelessWidget {
   });
 }
 
-/// Single persistent navigation surface across the four existing destinations.
+/// Five visible destinations; index 1 remains the internal incident form.
 class SupervisorNavigationBar extends StatelessWidget {
   const SupervisorNavigationBar({
     super.key, required this.index, required this.isArabic, required this.onSelected,
@@ -294,10 +294,15 @@ class SupervisorNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = isArabic
-        ? const ['الرئيسية', 'البلاغات', 'الأرشيف', 'الملف الشخصي']
-        : const ['Home', 'Reports', 'Archive', 'Profile'];
-    const icons = [Icons.home_outlined, Icons.assignment_outlined, Icons.folder_outlined, Icons.person_outline];
-    const filled = [Icons.home_rounded, Icons.assignment_rounded, Icons.folder_rounded, Icons.person_rounded];
+        ? const ['الرئيسية', 'التفتيش الدوري', 'الإحصائيات', 'الأرشيف', 'الملف الشخصي']
+        : const ['Home', 'Inspections', 'Analytics', 'Archive', 'Profile'];
+    // Preserve existing internal IDs for home, report creation, archive, profile.
+    const destinations = [0, 4, 5, 2, 3];
+    const icons = [Icons.home_outlined, Icons.fact_check_outlined,
+      Icons.analytics_outlined, Icons.folder_outlined, Icons.person_outline];
+    const filled = [Icons.home_rounded, Icons.fact_check_rounded,
+      Icons.analytics_rounded, Icons.folder_rounded, Icons.person_rounded];
+    final selected = index == 1 ? 0 : index;
     return DecoratedBox(
       decoration: const BoxDecoration(gradient: LinearGradient(
         begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -321,12 +326,12 @@ class SupervisorNavigationBar extends StatelessWidget {
                 child: Row(children: [
                   for (var i = 0; i < labels.length; i++)
                     Expanded(child: Semantics(
-                      button: true, selected: i == index,
+                      button: true, selected: destinations[i] == selected,
                       child: AnimatedContainer(
-                        key: ValueKey('supervisor_tab_$i'),
+                        key: ValueKey('supervisor_tab_${destinations[i]}'),
                         duration: salamtakMotionDuration(context, const Duration(milliseconds: 150)),
                         decoration: BoxDecoration(
-                          color: i == index ? campusGreen : Colors.transparent,
+                          color: destinations[i] == selected ? campusGreen : Colors.transparent,
                           borderRadius: BorderRadius.circular(19),
                         ),
                         child: Material(
@@ -334,20 +339,20 @@ class SupervisorNavigationBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(19),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
-                            onTap: () => onSelected(i),
+                            onTap: () => onSelected(destinations[i]),
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(minHeight: 56),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
                                 child: Column(mainAxisSize: MainAxisSize.min,
                                   mainAxisAlignment: MainAxisAlignment.center, children: [
-                                    Icon(i == index ? filled[i] : icons[i], size: 24,
-                                      color: i == index ? Colors.white : campusDark),
+                                    Icon(destinations[i] == selected ? filled[i] : icons[i], size: 24,
+                                      color: destinations[i] == selected ? Colors.white : campusDark),
                                     const SizedBox(height: 3),
                                     Text(labels[i], textAlign: TextAlign.center, maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(fontSize: 11, height: 1.1,
-                                        color: i == index ? Colors.white : campusDark, fontWeight: FontWeight.w700)),
+                                        color: destinations[i] == selected ? Colors.white : campusDark, fontWeight: FontWeight.w700)),
                                   ]),
                               ),
                             ),

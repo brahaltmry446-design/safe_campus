@@ -8,6 +8,11 @@ import 'services/incident_report_pdf_service.dart';
 import 'services/session.dart';
 import 'widgets/campus_design.dart';
 import 'widgets/supervisor_design.dart';
+import 'widgets/repair_rating_panel.dart';
+import 'screens/periodic_inspections_screen.dart';
+import 'screens/statistics_screen.dart';
+import 'services/periodic_inspection_api.dart';
+import 'services/supervisor_statistics_api.dart';
 
 class IncidentReportData {
   String id;
@@ -343,6 +348,8 @@ class SupervisorIncidentReportMainScreen extends StatefulWidget {
   final Future<List<IncidentReportData>> Function()? loadArchive;
   final Future<List<Map<String, dynamic>>> Function()? loadReports;
   final Future<List<Map<String, dynamic>>> Function()? loadTasks;
+  final PeriodicInspectionApi periodicGateway;
+  final SupervisorStatisticsGateway statisticsGateway;
 
   const SupervisorIncidentReportMainScreen({
     super.key,
@@ -355,6 +362,8 @@ class SupervisorIncidentReportMainScreen extends StatefulWidget {
     this.loadArchive,
     this.loadReports,
     this.loadTasks,
+    this.periodicGateway = const PeriodicInspectionApi(),
+    this.statisticsGateway = const SupervisorStatisticsApi(),
   });
 
   @override
@@ -365,6 +374,7 @@ class SupervisorIncidentReportMainScreen extends StatefulWidget {
 class SupervisorIncidentReportMainScreenState
     extends State<SupervisorIncidentReportMainScreen> {
   int _currentIndex = 0;
+  final Set<int> _visitedModules = {};
   bool get _isAr => widget.isArabic;
   bool _isLoadingArchive = false;
   bool _hasRequestedArchive = false;
@@ -424,7 +434,7 @@ class SupervisorIncidentReportMainScreenState
   /// Card shortcuts select a real report ID. Never fall back silently to a
   /// different incident when that ID is not in the loaded data.
   void openTab(int index, {String? reportId}) {
-    if (!mounted || index < 0 || index > 3) return;
+    if (!mounted || index < 0 || index > 5) return;
     final selected = reportId?.replaceFirst('#', '').trim();
     if (_currentIndex == index &&
         (selected == null || selected == _activeReportId)) {
@@ -433,12 +443,13 @@ class SupervisorIncidentReportMainScreenState
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _currentIndex = index;
+      if (index >= 4) _visitedModules.add(index);
       if (index == 1 && selected != null && selected.isNotEmpty) {
         _activeReportId = selected;
       }
     });
     widget.onTabChanged?.call(index);
-    if (index != 0 &&
+    if (index >= 1 && index <= 3 &&
         (!_hasRequestedArchive ||
             (index == 1 && selected != null && _activeReport == null))) {
       _loadArchiveFromApi();
@@ -653,6 +664,24 @@ class SupervisorIncidentReportMainScreenState
                 _buildIncidentTab(),
                 _buildArchiveTab(),
                 _buildProfileTab(),
+                if (_visitedModules.contains(4))
+                  PeriodicInspectionsScreen(
+                    isArabic: _isAr, isSupervisor: true,
+                    active: _currentIndex == 4,
+                    gateway: widget.periodicGateway,
+                    onBack: () => openTab(0),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedModules.contains(5))
+                  SupervisorStatisticsScreen(
+                    isArabic: _isAr,
+                    active: _currentIndex == 5,
+                    gateway: widget.statisticsGateway,
+                    onBack: () => openTab(0),
+                  )
+                else
+                  const SizedBox.shrink(),
               ].asMap().entries)
                 TickerMode(
                   enabled: entry.key == _currentIndex,
@@ -1798,6 +1827,14 @@ class _PreviewIncidentReportScreenState
                       report.inspectionSummary, Icons.fact_check_outlined),
                   const SizedBox(height: 10),
                   _partsCard(report),
+                  if (approved && isSupervisor && report.backendId.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    RepairRatingPanel(
+                      reportId: report.backendId,
+                      isArabic: widget.isArabic,
+                      readOnly: true,
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   _signatures(report),
                 ],

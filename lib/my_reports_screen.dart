@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'services/api_service.dart';
+import 'services/session.dart' show activeUser;
+import 'services/campus_client.dart' show CampusRole;
+import 'widgets/repair_rating_panel.dart';
 import 'widgets/campus_design.dart';
 
 class ReportStatusEntry {
@@ -148,6 +151,7 @@ class ReportItem {
       'under review' => t('قيد المراجعة', 'Under review'),
       'assigned' => t('تم الإسناد', 'Assigned'),
       'reassigned' => t('أعيد الإسناد', 'Reassigned'),
+      'reopened' => t('أعيد فتح البلاغ', 'Reopened'),
       'in progress' => t('جاري المعالجة', 'In progress'),
       'completed' || 'awaiting inspection' => t('بانتظار الفحص', 'Awaiting inspection'),
       'resolved' || 'done' => t('تم الحل', 'Resolved'),
@@ -349,176 +353,177 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      backgroundColor: campusBg,
+      clipBehavior: Clip.antiAlias,
+      constraints: const BoxConstraints(maxWidth: 680),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => Directionality(
         textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    flex: 2,
-                    child: SelectableText(
-                      report.id,
-                      textDirection: TextDirection.ltr,
-                      textAlign: widget.isArabic
-                          ? TextAlign.right
-                          : TextAlign.left,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF6B7C72),
-                      ),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              key: const ValueKey('student_report_details_sheet'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 9, 16, 13),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: AlignmentDirectional.topStart,
+                      end: AlignmentDirectional.bottomEnd,
+                      colors: [Color(0xFF21714F), campusGreen],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusStyle['bg'],
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        statusStyle['label'],
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: statusStyle['text'],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.isArabic ? report.titleAr : report.titleEn,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1A2E22),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 42, height: 4, decoration: BoxDecoration(
+                      color: Colors.white54, borderRadius: BorderRadius.circular(4))),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      const Icon(Icons.assignment_outlined, color: Colors.white, size: 26),
+                      const SizedBox(width: 9),
+                      Expanded(child: Text(t('تفاصيل البلاغ', 'Report details'),
+                        style: const TextStyle(color: Colors.white, fontSize: 18,
+                          fontWeight: FontWeight.w800))),
+                    ]),
+                  ]),
                 ),
-              ),
-              const SizedBox(height: 16),
-              _detailRow(
-                Icons.category_outlined,
-                t('الفئة', 'Category'),
-                widget.isArabic ? report.categoryAr : report.categoryEn,
-              ),
-              const SizedBox(height: 10),
-              _detailRow(
-                Icons.location_on_outlined,
-                t('الموقع', 'Location'),
-                widget.isArabic ? report.locationAr : report.locationEn,
-              ),
-              const SizedBox(height: 10),
-              _detailRow(
-                Icons.calendar_today_outlined,
-                t('تاريخ الإرسال', 'Submitted Date'),
-                report.date,
-              ),
-              const SizedBox(height: 18),
-              CampusSectionTitle(title: t('مراحل متابعة البلاغ', 'Report status history'),
-                icon: Icons.history_rounded),
-              const SizedBox(height: 10),
-              if (report.history.isEmpty)
-                Text(t('لا يوجد سجل تغييرات متاح لهذا البلاغ.', 'No status history available for this report.'),
-                  style: const TextStyle(color: campusMuted, fontSize: 12))
-              else
-                for (final entry in report.history)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.check_circle_outline_rounded, color: campusGreen, size: 20),
+                Flexible(child: SingleChildScrollView(
+                  key: const ValueKey('student_report_details_scroll'),
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(13, 12, 13, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Expanded(child: SelectableText(report.id,
+                          textDirection: TextDirection.ltr,
+                          textAlign: widget.isArabic ? TextAlign.right : TextAlign.left,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: campusMuted))),
                         const SizedBox(width: 8),
-                        Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(ReportItem.displayStatus(entry.status, widget.isArabic),
-                              style: const TextStyle(color: campusDark, fontWeight: FontWeight.w700)),
-                            if (entry.updatedAt != null)
-                              Text('${MaterialLocalizations.of(ctx).formatCompactDate(entry.updatedAt!.toLocal())}  ${MaterialLocalizations.of(ctx).formatTimeOfDay(TimeOfDay.fromDateTime(entry.updatedAt!.toLocal()))}',
-                                style: const TextStyle(color: campusMuted, fontSize: 11)),
-                          ],
-                        )),
-                      ],
-                    ),
+                        Flexible(flex: 1, child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(color: statusStyle['bg'],
+                            borderRadius: BorderRadius.circular(18)),
+                          child: Text(statusStyle['label'], textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
+                              color: statusStyle['text'])))),
+                      ]),
+                      const SizedBox(height: 12),
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Container(padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(color: report.categoryColor.withValues(alpha: .13),
+                            borderRadius: BorderRadius.circular(13)),
+                          child: Icon(report.icon, color: report.categoryColor, size: 25)),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(widget.isArabic ? report.titleAr : report.titleEn,
+                          style: const TextStyle(fontSize: 18, height: 1.35,
+                            fontWeight: FontWeight.w900, color: campusDark))),
+                      ]),
+                      const SizedBox(height: 13),
+                      const Divider(height: 1, color: campusBorder),
+                      const SizedBox(height: 9),
+                      _detailRow(Icons.category_outlined, t('الفئة', 'Category'),
+                        widget.isArabic ? report.categoryAr : report.categoryEn),
+                      const Divider(height: 13, color: campusBorder),
+                      _detailRow(Icons.location_on_outlined, t('الموقع', 'Location'),
+                        widget.isArabic ? report.locationAr : report.locationEn),
+                      const Divider(height: 13, color: campusBorder),
+                      _detailRow(Icons.calendar_today_outlined, t('تاريخ الإرسال', 'Submitted Date'), report.date),
+                    ])),
+                    const SizedBox(height: 12),
+                    CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      CampusSectionTitle(title: t('مراحل متابعة البلاغ', 'Report status history'),
+                        icon: Icons.history_rounded),
+                      const SizedBox(height: 13),
+                      if (report.history.isEmpty)
+                        Text(t('لا يوجد سجل تغييرات متاح لهذا البلاغ.', 'No status history available for this report.'),
+                          style: const TextStyle(color: campusMuted, fontSize: 12))
+                      else
+                        for (var index = 0; index < report.history.length; index++)
+                          _historyStep(ctx, report.history[index], index == report.history.length - 1),
+                    ])),
+                    if (report.status == 'resolved' && activeUser?.role == CampusRole.student) ...[
+                      const SizedBox(height: 12),
+                      RepairRatingPanel(reportId: report.id, isArabic: widget.isArabic, readOnly: false),
+                    ],
+                    if (report.status == 'resolved' && !report.isEmergency && widget.onReportAgain != null) ...[
+                      const SizedBox(height: 12),
+                      CampusAction(key: const ValueKey('report_again'),
+                        label: t('الإبلاغ عن تكرار الخطر', 'Report this hazard again'),
+                        icon: Icons.add_circle_outline, outlined: true,
+                        onPressed: () { Navigator.pop(ctx); widget.onReportAgain!(report); }),
+                    ],
+                  ]),
+                )),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(13, 8, 13, 12),
+                  decoration: const BoxDecoration(color: campusBg,
+                    border: Border(top: BorderSide(color: campusBorder))),
+                  child: CampusAction(
+                    key: const ValueKey('student_report_details_close'),
+                    label: t('إغلاق', 'Close'), icon: Icons.close_rounded,
+                    onPressed: () => Navigator.pop(ctx),
                   ),
-              if (report.status == 'resolved' && !report.isEmergency && widget.onReportAgain != null) ...[
-                const SizedBox(height: 12),
-                CampusAction(
-                  key: const ValueKey('report_again'),
-                  label: t('الإبلاغ عن تكرار الخطر', 'Report this hazard again'),
-                  icon: Icons.add_circle_outline,
-                  outlined: true,
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    widget.onReportAgain!(report);
-                  },
                 ),
               ],
-              const SizedBox(height: 18),
-              Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1A5D3A),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: Text(
-                    t('إغلاق', 'Close'),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _detailRow(IconData icon, String label, String value) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: const Color(0xFF1A5D3A)),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            '$label: ',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF6B7C72)),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1A2E22),
-            ),
-          ),
-        ),
-      ],
-    );
+  Widget _historyStep(BuildContext context, ReportStatusEntry entry, bool last) {
+    final state = ReportItem.groupStatus(entry.status);
+    final color = state == 'rejected' ? const Color(0xFFB82530) : campusGreen;
+    final updated = entry.updatedAt?.toLocal();
+    return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(width: 27, child: Column(children: [
+        Container(width: 26, height: 26,
+          decoration: BoxDecoration(color: last ? color : const Color(0xFFE4F1E9),
+            shape: BoxShape.circle),
+          child: Icon(last && state == 'resolved' ? Icons.check_rounded : Icons.history_rounded,
+            size: 16, color: last ? Colors.white : color)),
+        if (!last) Expanded(child: Container(width: 2, color: campusBorder)),
+      ])),
+      const SizedBox(width: 11),
+      Expanded(child: Container(
+        margin: EdgeInsets.only(bottom: last ? 0 : 10),
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(color: last ? const Color(0xFFE2F1E7) : const Color(0xFFF4F8F5),
+          borderRadius: BorderRadius.circular(11)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ReportItem.displayStatus(entry.status, widget.isArabic),
+            style: const TextStyle(color: campusDark, fontWeight: FontWeight.w800)),
+          if (updated != null) ...[
+            const SizedBox(height: 4),
+            Text('${MaterialLocalizations.of(context).formatCompactDate(updated)}  '
+              '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(updated))}',
+              style: const TextStyle(color: campusMuted, fontSize: 12)),
+          ],
+        ]),
+      )),
+    ]));
   }
+
+  Widget _detailRow(IconData icon, String label, String value) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Container(padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(color: const Color(0xFFE5F2E9), borderRadius: BorderRadius.circular(9)),
+        child: Icon(icon, size: 19, color: campusGreen)),
+      const SizedBox(width: 9),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$label: ', style: const TextStyle(fontSize: 12, color: campusMuted)),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: campusDark)),
+      ])),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
