@@ -433,20 +433,27 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     final roles = <String, Type>{
-      'طالب/موظف': StudentHomeScreen,
+      'طالب / موظف': StudentHomeScreen,
       'الصيانة': StaffDashboardScreen,
       'مشرف': SupervisorDashboardScreen,
     };
     for (final entry in roles.entries) {
       expect(find.byType(EnhancedLoginScreen), findsOneWidget);
-      await tester.tap(find.text(entry.key));
-      await tester.pump();
-      await tester.enterText(find.byType(TextField).first, 'A1');
-      await tester.enterText(find.byType(TextField).last, 'synthetic-password');
-      await tester.ensureVisible(find.text('تسجيل الدخول'));
-      await tester.tap(find.text('تسجيل الدخول'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      final role = find.text(entry.key);
+      await tester.ensureVisible(role);
+      await tester.pumpAndSettle();
+      expect(role.hitTestable(), findsOneWidget);
+      await tester.tap(role);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('salamtak_login_id')), 'A1');
+      await tester.enterText(find.byKey(const ValueKey('salamtak_login_password')), 'synthetic-password');
+      FocusManager.instance.primaryFocus?.unfocus();
+      final submit = find.byKey(const ValueKey('salamtak_login_submit'));
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
       expect(find.byType(entry.value), findsOneWidget);
       expect(currentUser.value!.name, 'عبود');
       if (entry.value == StaffDashboardScreen) {
@@ -465,14 +472,32 @@ void main() {
           'A1',
         );
       }
-      await tester.tap(find.byIcon(Icons.logout_rounded).first);
-      await tester.pump();
-      if (entry.key == 'طالب/موظف') {
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.tap(find.widgetWithText(ElevatedButton, 'خروج'));
+      if (entry.value == SupervisorDashboardScreen) {
+        // Supervisor retains the header sign-out action.
+        final logout = find.byTooltip('تسجيل الخروج');
+        expect(logout.hitTestable(), findsOneWidget);
+        await tester.tap(logout);
+      } else {
+        // Student and technician use their current profile navigation.
+        final profile = find.byKey(ValueKey(
+          entry.value == StudentHomeScreen ? 'student_tab_3' : 'staff_tab_3',
+        ));
+        expect(profile.hitTestable(), findsOneWidget);
+        await tester.tap(profile);
+        await tester.pumpAndSettle();
+        final logout = find.text('تسجيل الخروج');
+        await Scrollable.ensureVisible(tester.element(logout), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(logout.hitTestable(), findsOneWidget);
+        await tester.tap(logout);
+        await tester.pumpAndSettle();
+        final confirmation = find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('خروج'),
+        );
+        expect(confirmation.hitTestable(), findsOneWidget);
+        await tester.tap(confirmation);
       }
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       expect(currentUser.value, isNull);
       expect(await api.store.read(), isNull);
     }

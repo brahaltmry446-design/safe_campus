@@ -43,7 +43,10 @@ Future<void> openPage(WidgetTester tester, FixtureGateway gateway, bool supervis
 }
 
 Future<void> click(WidgetTester tester, Finder finder) async {
-  await tester.ensureVisible(finder);
+  expect(finder, findsOneWidget);
+  await Scrollable.ensureVisible(tester.element(finder), alignment: .5);
+  await tester.pumpAndSettle();
+  expect(finder.hitTestable(), findsOneWidget);
   await tester.tap(finder);
   await tester.pumpAndSettle();
 }

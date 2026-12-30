@@ -128,7 +128,9 @@ void main() {
     phone(tester, width: 390);
     supervisorSession();
     final report = fixture('archived-1', 'كهرباء', 'كلية العلوم', 'resolved', status: 'approved');
+    final workspace = GlobalKey<SupervisorIncidentReportMainScreenState>();
     await tester.pumpWidget(MaterialApp(home: SupervisorIncidentReportMainScreen(
+      key: workspace,
       userName: 'مشرف', supervisorId: 'test-supervisor',
       dashboard: const Scaffold(body: Center(child: Text('الرئيسية التجريبية'))),
       loadArchive: () async => [report],
@@ -141,8 +143,15 @@ void main() {
       await tester.tap(find.descendant(of: nav, matching: find.text(label)));
       await tester.pumpAndSettle();
     }
-    await tab('البلاغات');
-    await tester.tap(find.byTooltip('معاينة التقرير المحفوظ'));
+    expect(find.descendant(of: nav, matching: find.text('البلاغات')), findsNothing);
+    // Simulate the existing report-card shortcut rather than the removed tab.
+    workspace.currentState!.openTab(1, reportId: report.backendId);
+    await tester.pumpAndSettle();
+    final preview = find.byTooltip('معاينة التقرير المحفوظ');
+    await tester.ensureVisible(preview);
+    await tester.pumpAndSettle();
+    expect(preview.hitTestable(), findsOneWidget);
+    await tester.tap(preview);
     await tester.pumpAndSettle();
     expect(find.byKey(pdfKey), findsNothing);
     expect(tester.widget<PreviewIncidentReportScreen>(

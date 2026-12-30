@@ -21,7 +21,7 @@ Future<void> showPage(
 }
 
 void main() {
-  testWidgets('Shield stays square inside a tall narrow slot', (tester) async {
+  testWidgets('University crest keeps its aspect ratio inside a tall narrow slot', (tester) async {
     await showPage(
       tester,
       const Scaffold(
@@ -34,17 +34,20 @@ void main() {
         ),
       ),
     );
-    final paint = find.descendant(
+    final logo = find.descendant(
       of: find.byType(CampusEmblem),
-      matching: find.byType(CustomPaint),
+      matching: find.byKey(const ValueKey('campus_university_logo')),
     );
-    expect(paint, findsOneWidget);
-    expect(tester.getSize(paint), const Size(40, 40));
+    expect(logo, findsOneWidget);
+    final size = tester.getSize(logo);
+    expect(size.height, closeTo(40, .01));
+    expect(size.width, closeTo(40 * 1093 / 1207, .01));
+    expect(tester.widget<Image>(logo).fit, BoxFit.contain);
     expect(tester.takeException(), isNull);
   });
 
   for (final direction in [TextDirection.rtl, TextDirection.ltr]) {
-    testWidgets('App bar shield remains square in $direction', (tester) async {
+    testWidgets('App bar crest retains its proportions in $direction', (tester) async {
       await showPage(
         tester,
         Builder(
@@ -62,12 +65,15 @@ void main() {
         direction: direction,
         width: 320,
       );
-      final paint = find.descendant(
+      final logo = find.descendant(
         of: find.byType(CampusEmblem),
-        matching: find.byType(CustomPaint),
+        matching: find.byKey(const ValueKey('campus_university_logo')),
       );
-      final rect = tester.getRect(paint);
-      expect(rect.size, const Size(40, 40));
+      expect(logo, findsOneWidget);
+      final rect = tester.getRect(logo);
+      expect(rect.height, closeTo(40, .01));
+      expect(rect.width, closeTo(40 * 1093 / 1207, .01));
+      expect(tester.widget<Image>(logo).fit, BoxFit.contain);
       final appBar = tester.getRect(find.byType(AppBar));
       expect(rect.top, greaterThanOrEqualTo(appBar.top));
       expect(rect.bottom, lessThan(appBar.bottom));

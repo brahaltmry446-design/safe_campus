@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:safe_campus/location_service.dart';
 import 'package:safe_campus/safety_guide_screen.dart';
 import 'package:safe_campus/widgets/campus_design.dart';
@@ -72,12 +73,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('GPS placeholder does not claim a real map or location', (tester) async {
+  testWidgets('GPS placeholder waits for coordinates before displaying the real map', (tester) async {
     await showPage(tester, const Scaffold(body: SingleChildScrollView(
       padding: EdgeInsets.all(12), child: MiniLocationMapCard(position: null),
     )), scale: 1.3);
     expect(find.text('بانتظار تحديد الموقع'), findsOneWidget);
-    expect(find.text('معاينة توضيحية وليست خريطة فعلية'), findsOneWidget);
+    expect(find.text('حدد موقعك باستخدام GPS لعرض الخريطة'), findsOneWidget);
+    expect(find.byType(FlutterMap), findsNothing);
+    expect(find.byType(MarkerLayer), findsNothing);
+    expect(find.text('اضغط على الخريطة لفتح الاتجاهات'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
