@@ -96,6 +96,10 @@
  // ==========================================
 
  // Login does not require a JWT
+const push = require('./services/push');
+app.use(push.watch);
+app.use('/api/push', authenticateToken, push.router);
+
  app.use("/api/auth", authRoutes);
 
  // ==========================================

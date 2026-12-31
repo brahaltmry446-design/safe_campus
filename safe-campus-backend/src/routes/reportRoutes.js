@@ -8,6 +8,7 @@
  const { Prisma } = require('@prisma/client');
 
  const { authorizeRoles } = require('../middleware/roleMiddleware');
+ const { SUPERVISORS, entry } = require('../services/notify');
 
  // ==========================================
  // Validation Helpers
@@ -461,6 +462,11 @@
                              create: {
                                  StatusName: 'Pending',
                              },
+                         },
+
+                         notifications: {
+                             create: entry(SUPERVISORS, 'NewReport', 'بلاغ جديد',
+                                 emergency ? 'وصل بلاغ طوارئ جديد.' : 'وصل بلاغ جديد بانتظار المعالجة.'),
                          },
 
                          ...(imageUrls && imageUrls.length > 0

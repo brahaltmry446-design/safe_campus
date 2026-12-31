@@ -53,3 +53,5 @@ node_modules/
 
 node_modules/
 .env
+push-data.json
+*.bak

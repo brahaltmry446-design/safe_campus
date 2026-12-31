@@ -35,7 +35,7 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
   List<Map<String, dynamic>> _rows = [];
   bool _loading = true;
   bool _failed = false;
-  bool _unreadOnly = false;
+  static bool _unreadOnly = false;
   int _request = 0;
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
@@ -61,7 +61,8 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
       final rows = result.where((row) {
         final receiver = row['ReceiverID'] ?? row['receiverId'];
         final role = (row['ReceiverRole'] ?? row['receiverRole'] ?? '').toString().trim().toLowerCase();
-        return (receiver == null || receiver.toString() == widget.receiverId) &&
+        return (receiver == null || receiver.toString() == widget.receiverId ||
+            (widget.receiverRole == 'supervisor' && receiver == 'SUPERVISOR')) &&
           (widget.receiverRole == null || role.isEmpty ||
             role == widget.receiverRole || (widget.receiverRole == 'technician' && role == 'worker'));
       }).toList();
@@ -77,6 +78,18 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
     } catch (_) {
       if (!mounted || _request != request) return;
       setState(() { _loading = false; _failed = true; _rows = []; });
+    }
+  }
+
+  Future<void> _markRead(Map<String, dynamic> row) async {
+    final id = row['NotificationID'] ?? row['id'];
+    // SOS يُغلق من زر تأكيد الاستلام في لوحة المشرف، لا من هنا.
+    if (id == null || !_unread(row) || row['NotificationType'] == 'SOS') return;
+    try {
+      await api.request('PATCH', '/notifications/$id/read');
+      if (mounted) setState(() => row['IsRead'] = true);
+    } catch (_) {
+      // يبقى غير مقروء، ويمكن الضغط عليه مرة أخرى.
     }
   }
 
@@ -130,7 +143,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
                     else
                       for (final row in rows) Padding(
                         padding: const EdgeInsets.only(bottom: 9),
-                        child: CampusCard(
+                        child: GestureDetector(
+                          onTap: () => _markRead(row),
+                          child: CampusCard(
                           color: _unread(row) ? const Color(0xFFF0FAF3) : Colors.white,
                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Icon(_unread(row) ? Icons.notifications_active : Icons.notifications_none,
@@ -140,7 +155,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
                               Text((row['Title'] ?? row['title'] ?? t('إشعار', 'Notification')).toString(),
                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: campusDark)),
                               const SizedBox(height: 5),
-                              Text((row['MessageContent'] ?? row['messageContent'] ?? row['message'] ?? '').toString(),
+                              Text(row['NotificationType'] == 'SOS'
+                                  ? t('نداء طوارئ. افتح لوحة المشرف للتفاصيل.', 'Emergency alert. See the dashboard.')
+                                  : (row['MessageContent'] ?? row['messageContent'] ?? row['message'] ?? '').toString(),
                                 style: const TextStyle(color: campusMuted, fontSize: 13)),
                               if (_date(row) != null) ...[
                                 const SizedBox(height: 6),
@@ -153,7 +170,7 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
                               decoration: const BoxDecoration(color: campusGreen, shape: BoxShape.circle),
                             ),
                           ]),
-                        ),
+                        )),
                       ),
                   ],
                 ),
@@ -171,8 +188,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
 class CampusNotificationBell extends StatefulWidget {
   const CampusNotificationBell({
     super.key, required this.receiverId, required this.receiverRole,
-    required this.label, required this.onOpen, this.compact = false,
+    required this.label, required this.onOpen, this.compact = false, this.color,
   });
+  final Color? color;
   final String receiverId;
   final String receiverRole;
   final String label;
@@ -239,7 +257,8 @@ class _CampusNotificationBellState extends State<CampusNotificationBell>
         final receiver = row['ReceiverID'] ?? row['receiverId'];
         final role = (row['ReceiverRole'] ?? row['receiverRole'] ?? '').toString().trim().toLowerCase();
         final unread = (row['IsRead'] ?? row['isRead']) == false;
-        return unread && (receiver == null || receiver.toString() == receiverId) &&
+        return unread && (receiver == null || receiver.toString() == receiverId ||
+                (receiverRole == 'supervisor' && receiver == 'SUPERVISOR')) &&
             (role.isEmpty || role == receiverRole || (receiverRole == 'technician' && role == 'worker'));
       }).length;
       if (mounted && _canRead && widget.receiverId == receiverId && widget.receiverRole == receiverRole) {
@@ -263,6 +282,7 @@ class _CampusNotificationBellState extends State<CampusNotificationBell>
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: widget.label,
+    color: widget.color,
     constraints: widget.compact ? const BoxConstraints(minWidth: 36, minHeight: 44) : null,
     padding: widget.compact ? const EdgeInsets.symmetric(horizontal: 5) : null,
     iconSize: widget.compact ? 21 : 24,
