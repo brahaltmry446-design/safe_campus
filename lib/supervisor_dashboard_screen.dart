@@ -14,6 +14,7 @@ import 'widgets/supervisor_design.dart';
 
 import 'widgets/supervisor_workflow.dart';
 import 'widgets/repair_rating_panel.dart';
+import 'screens/campus_notifications_screen.dart';
 export 'widgets/supervisor_workflow.dart' show SupervisorWorkerOption;
 
 class SupervisorReport {
@@ -1214,6 +1215,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           title: t('لوحة إشراف السلامة العامة', 'Safety Supervisor Dashboard'),
           subtitle: t('متابعة البلاغات وإدارة السلامة', 'Monitor reports and campus safety'),
           actions: [
+            CampusNotificationBell(
+              receiverId: widget.supervisorId ?? activeUser?.id ?? '',
+              receiverRole: 'supervisor', compact: true, color: Colors.white,
+              label: t('الإشعارات', 'Notifications'),
+              onOpen: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => CampusNotificationsScreen(isArabic: _isAr,
+                  receiverId: widget.supervisorId ?? activeUser?.id ?? '',
+                  receiverRole: 'supervisor'),
+              )),
+            ),
             SupervisorHeaderAction(icon: Icons.language_rounded,
               label: t('تغيير اللغة', 'Language'),
               onPressed: () => setState(() => _isAr = !_isAr)),

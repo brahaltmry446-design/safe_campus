@@ -5,6 +5,7 @@
  const { Prisma } = require('@prisma/client');
  const { z } = require('zod');
  const { authorizeRoles } = require('../middleware/roleMiddleware');
+const { SUPERVISORS, notify } = require('../services/notify');
 
  // ==========================================
  // Helpers
@@ -588,6 +589,11 @@
                          });
                      }
 
+                     await notify(tx, reportId, { id: employeeId, role: 'technician' },
+                         'TaskAssigned', 'مهمة جديدة', 'تم تكليفك بمهمة صيانة جديدة.');
+                     await notify(tx, reportId, { id: report.StudentID, role: 'student' },
+                         'StatusUpdate', 'بلاغك قيد المعالجة', 'تم تكليف فني بمعالجة بلاغك.');
+
                      return {
                          task: await tx.mAINTENANCE_TASK.findUnique({
                              where: { TaskID: createdTask.TaskID },
@@ -646,6 +652,10 @@
                      ...(changed ? { TaskStatus: 'Reassigned', CompletionDate: null, TechnicianSignature: null } : {}),
                  },
              });
+             if (changed) {
+                 await notify(tx, existing.ReportID, { id: employeeId, role: 'technician' },
+                     'TaskAssigned', 'مهمة محوّلة إليك', 'تم تحويل مهمة صيانة إليك.');
+             }
              // A rejected task remains Reopened until the new assignee accepts it.
              if (!['In Progress', 'Reopened'].includes(existing.report.CurrentStatus)) {
                  await tx.hAZARD_REPORT.update({
@@ -873,6 +883,11 @@
                          });
                      }
 
+                     if (finalStatus === 'Completed') {
+                         await notify(tx, existingTask.ReportID, SUPERVISORS,
+                             'AwaitingInspection', 'إصلاح بانتظار الفحص', 'أنهى الفني الإصلاح وهو بانتظار اعتمادك.');
+                     }
+
                      // Fetch after updating the report, so the nested report status
                      // and the task status in the response agree.
                      return tx.mAINTENANCE_TASK.findUnique({
@@ -1079,6 +1094,14 @@
                              },
                          });
                      }
+
+                     const worker = { id: isApproved ? task.EmployeeID : reassignEmployeeId, role: 'technician' };
+                     await notify(tx, task.ReportID, worker, isApproved ? 'RepairApproved' : 'TaskAssigned',
+                         isApproved ? 'تم اعتماد الإصلاح' : 'مهمة أعيدت للإصلاح',
+                         isApproved ? 'اعتمد المشرف إصلاحك.' : 'رُفض الإصلاح وأُسندت المهمة إليك.');
+                     await notify(tx, task.ReportID, { id: task.report.StudentID, role: 'student' }, 'StatusUpdate',
+                         isApproved ? 'تم إصلاح بلاغك' : 'أعيد فتح بلاغك',
+                         isApproved ? 'اعتُمد الإصلاح. يمكنك الآن تقييمه.' : 'لم يُعتمد الإصلاح وسيعاد العمل عليه.');
 
                      return createdInspection;
                  },

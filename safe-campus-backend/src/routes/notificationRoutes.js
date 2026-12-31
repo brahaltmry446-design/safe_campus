@@ -17,7 +17,7 @@ const idSchema = z.string()
 
 const getNotificationsSchema = z.object({
     reportId: idSchema.optional(),
-
+    receiverId: idSchema.optional(),
     unreadOnly: z.enum([
         'true',
         'false',
@@ -109,7 +109,9 @@ router.get(
             const { reportId, unreadOnly } = query;
 
             const where = {
-                ReceiverID: req.user.id,
+                ReceiverID: req.user.role === 'supervisor'
+                    ? { in: [req.user.id, 'SUPERVISOR'] }
+                    : req.user.id,
 
                 ReceiverRole: {
                     equals: req.user.role,
@@ -319,7 +321,13 @@ router.patch(
                     where: {
                         NotificationID: notificationId,
 
-                        ReceiverID: req.user.id,
+                        // قراءة SOS تعني تأكيد استلامه، ولها مسارها الخاص.
+                        OR: [
+                            { ReceiverID: req.user.id },
+                            ...(req.user.role === 'supervisor'
+                                ? [{ ReceiverID: 'SUPERVISOR', NotificationType: { not: 'SOS' } }]
+                                : []),
+                        ],
 
                         ReceiverRole: {
                             equals: req.user.role,
