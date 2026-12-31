@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/campus_client.dart';
 import '../services/session.dart';
@@ -124,6 +125,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
         password: enteredPassword,
         role: _roleApiValue(),
       );
+      TextInput.finishAutofillContext();
       // تغيير currentUser ينقلنا تلقائيًا إلى لوحة الحساب.
     } catch (e) {
       if (!mounted) return;
@@ -137,12 +139,12 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
           'Login route not found. Check your server.',
         ),
         ApiException(
-          message: 'Cannot reach the server' || 'Connection timed out',
+        message: 'Cannot reach the server' || 'Connection timed out',
         ) =>
-          t(
-            'تعذّر الاتصال بالسيرفر. تأكّد من تشغيله ومن عنوان الاتصال.',
-            'Check the server address and connection.',
-          ),
+            t(
+              'تعذّر الاتصال بالسيرفر. تأكّد من تشغيله ومن عنوان الاتصال.',
+              'Check the server address and connection.',
+            ),
         ApiException() => t(
           'تعذّر تسجيل الدخول. تحقّق من إعدادات السيرفر وردّه.',
           'Could not sign in. Check the server response.',
@@ -441,7 +443,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
       ),
       child: Padding(
         padding: EdgeInsets.all(narrow ? 14 : 18),
-        child: Column(
+        child: AutofillGroup(child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -466,9 +468,9 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
               builder: (_, warning, _) => warning == null
                   ? const SizedBox.shrink()
                   : Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(warning, style: const TextStyle(color: Color(0xFFB42318))),
-                    ),
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(warning, style: const TextStyle(color: Color(0xFFB42318))),
+              ),
             ),
             const SizedBox(height: 19),
             _label(idLabel),
@@ -478,6 +480,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
               child: TextField(
                 key: const ValueKey('salamtak_login_id'),
                 controller: _idController,
+                autofillHints: const [AutofillHints.username],
                 enabled: !_isLoading,
                 keyboardType: TextInputType.text,
                 textInputAction: TextInputAction.next,
@@ -501,6 +504,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
               child: TextField(
                 key: const ValueKey('salamtak_login_password'),
                 controller: _passwordController,
+                autofillHints: const [AutofillHints.password],
                 focusNode: _passwordFocus,
                 enabled: !_isLoading,
                 obscureText: _obscurePassword,
@@ -558,7 +562,7 @@ class _EnhancedLoginScreenState extends State<EnhancedLoginScreen>
               ),
             ),
           ],
-        ),
+        )),
       ),
     );
   }

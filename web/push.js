@@ -1,6 +1,7 @@
-// زر «تفعيل الإشعارات» يظهر للمشرف فقط بعد تسجيل الدخول.
+// للمشرف فقط: زر «تفعيل الإشعارات»، وإنذار SOS بصفارة وشاشة حمراء والتطبيق مفتوح.
 (() => {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  // بعض المتصفحات (سفاري بدون تثبيت) لا تدعم الإشعارات، لكن إنذار SOS يعمل فيها.
+  const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
   const realFetch = window.fetch.bind(window);
   let token = null;
@@ -60,10 +61,127 @@
     document.body.appendChild(button);
   };
 
+  // ---------- إنذار SOS ----------
+  const FRESH_MS = 10 * 60 * 1000; // النداءات الأقدم لا تطلق الصفارة
+  const seen = new Set();
+  let siren = null;
+  let overlay = null;
+  let shownId = null;
+  let poll = null;
+
+  // عنصر الصوت العادي يعمل على الآيفون أكثر من Web Audio. المتصفح يسمح به
+  // فقط بعد أن يُشغَّل مرة أثناء لمسة من المستخدم، لذلك نجهّزه مع أول لمسة.
+  const sound = new Audio('/sos-siren.wav');
+  sound.loop = true;
+  sound.preload = 'auto';
+  let unlocked = false;
+
+  const ring = () => {
+    sound.muted = false;
+    sound.play().then(() => { unlocked = true; }).catch(() => {});
+    if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
+  };
+
+  const unlockAudio = () => {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // آيفون
+    if (overlay) { if (sound.paused) ring(); return; }
+    if (unlocked) return;
+    sound.muted = true;
+    sound.play().then(() => {
+      unlocked = true;
+      if (!overlay) { sound.pause(); sound.currentTime = 0; }
+      sound.muted = false;
+    }).catch(() => {});
+  };
+  // الآيفون يعتبر نهاية اللمسة (وليس بدايتها) تفاعلاً من المستخدم
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach((e) => window.addEventListener(e, unlockAudio, true));
+
+  const closeAlarm = () => {
+    clearInterval(siren);
+    siren = null;
+    sound.pause();
+    sound.currentTime = 0;
+    if (overlay) overlay.remove();
+    overlay = null;
+    shownId = null;
+  };
+
+  const names = { medical: 'حالة طبية', fire: 'حريق', security: 'أمن / خطر' };
+
+  const alarm = (sos) => {
+    shownId = sos.id;
+    overlay = document.createElement('div');
+    overlay.setAttribute('role', 'alertdialog');
+    overlay.dir = 'rtl';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#b91c1c;color:#fff;'
+      + 'display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;'
+      + 'padding:24px;text-align:center;font-family:sans-serif';
+    const line = (text, size) => {
+      const el = document.createElement('div');
+      el.textContent = text; // textContent حتى لا يُنفَّذ أي نص قادم من البلاغ
+      el.style.cssText = 'font-weight:bold;max-width:520px;font-size:' + size + 'px';
+      overlay.appendChild(el);
+    };
+    line('🚨', 72);
+    line('تحذير: نداء طوارئ SOS', 30);
+    line(names[sos.alertType] || 'طوارئ', 24);
+    if (sos.transcript) line(sos.transcript, 18);
+    line('المس الشاشة إذا لم تسمع الصفارة', 14);
+    const ok = document.createElement('button');
+    ok.textContent = 'استلمت النداء';
+    ok.style.cssText = 'background:#fff;color:#b91c1c;border:0;border-radius:30px;'
+      + 'padding:16px 36px;font:bold 20px sans-serif';
+    ok.onclick = async () => {
+      const id = shownId;
+      closeAlarm();
+      try {
+        await realFetch('/api/sos/' + id + '/acknowledge', {
+          method: 'PATCH', headers: { Authorization: token },
+        });
+      } catch (_) {}
+    };
+    overlay.appendChild(ok);
+    document.body.appendChild(overlay);
+    sound.currentTime = 0;
+    ring();
+    siren = setInterval(ring, 2000); // يعيد المحاولة ويكرر الاهتزاز
+  };
+
+  const checkSos = async () => {
+    if (!token) return;
+    const res = await realFetch('/api/sos', { headers: { Authorization: token }, cache: 'no-store' });
+    if (res.status === 401 || res.status === 403) return stopSos();
+    if (!res.ok) return;
+    const { alerts = [] } = await res.json();
+    // وقت السيرفر حتى لا تؤثر ساعة الهاتف الخاطئة
+    const now = Date.parse(res.headers.get('Date')) || Date.now();
+    if (shownId !== null && !alerts.some((a) => a.id === shownId)) closeAlarm();
+    const next = alerts.find((a) => !seen.has(a.id) && now - Date.parse(a.createdAt) < FRESH_MS);
+    if (next && !overlay) {
+      seen.add(next.id);
+      alarm(next);
+    }
+  };
+
+  const startSos = () => {
+    if (poll) return;
+    const tick = () => checkSos().catch(() => {});
+    tick();
+    poll = setInterval(tick, 5000);
+  };
+
+  function stopSos() {
+    clearInterval(poll);
+    poll = null;
+    closeAlarm();
+  }
+
   let checked = null;
   const onLogin = async () => {
     const res = await call('key');
-    if (!res.ok) return hide(); // ليس مشرفاً
+    if (!res.ok) { stopSos(); return hide(); } // ليس مشرفاً
+    startSos();
+    if (!canPush) return;
     publicKey = (await res.json()).publicKey;
     if (Notification.permission === 'granted') {
       await register();
@@ -74,6 +192,8 @@
 
   const onLogout = async () => {
     hide();
+    stopSos();
+    if (!canPush) { token = null; checked = null; return; }
     const reg = await navigator.serviceWorker.getRegistration('/push/');
     const sub = reg && await reg.pushManager.getSubscription();
     if (sub && token) await call('unsubscribe', { endpoint: sub.endpoint });

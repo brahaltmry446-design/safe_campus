@@ -55,7 +55,7 @@ router.post('/unsubscribe', (req, res) => {
   return res.json({ message: 'Unsubscribed' });
 });
 
-async function send(body) {
+async function send(message) {
   const data = load();
   if (!data.devices.length) return;
   const options = {
@@ -64,7 +64,7 @@ async function send(body) {
     urgency: 'high',
     timeout: 10000,
   };
-  const payload = JSON.stringify({ title: 'سلامتك', body });
+  const payload = JSON.stringify(message);
   const gone = [];
   await Promise.all(data.devices.map((device) =>
     webpush.sendNotification(device, payload, options).catch((error) => {
@@ -78,19 +78,27 @@ async function send(body) {
   }
 }
 
-function alertText(url) {
-  if (/^\/api\/sos(\/voice)?\/?$/i.test(url)) return '🚨 نداء طوارئ SOS. افتح لوحة المشرف الآن.';
-  if (/^\/api\/reports\/?$/i.test(url)) return '📋 وصل بلاغ جديد.';
+function alertMessage(url, body) {
+  if (/^\/api\/sos(\/voice)?\/?$/i.test(url)) {
+    const type = { medical: 'حالة طبية', fire: 'حريق', security: 'أمن / خطر' }[body && body.alertType];
+    return {
+      sos: true,
+      title: '🚨🚨 تحذير: طوارئ SOS 🚨🚨',
+      body: `${type ? `${type} — ` : ''}افتح لوحة المشرف فوراً!`,
+    };
+  }
+  if (/^\/api\/reports\/?$/i.test(url)) return { title: 'سلامتك', body: '📋 وصل بلاغ جديد.' };
   return null;
 }
 
 // يعمل بعد نجاح الطلب فقط، ولا يؤخر الرد ولا يُفشله.
 function watch(req, res, next) {
-  const text = req.method === 'POST' && alertText(req.originalUrl.split('?')[0]);
-  if (text) {
+  if (req.method === 'POST') {
     res.on('finish', () => {
       if (res.statusCode < 200 || res.statusCode >= 300) return;
-      send(text).catch((error) => console.error('Push failed:', error.name));
+      // يُقرأ الجسم هنا لأنه لم يكن محللاً بعد عند وصول الطلب
+      const message = alertMessage(req.originalUrl.split('?')[0], req.body);
+      if (message) send(message).catch((error) => console.error('Push failed:', error.name));
     });
   }
   next();
