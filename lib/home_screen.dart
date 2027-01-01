@@ -49,6 +49,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
   bool _hasLoaded = false;
   bool _navigationPending = false;
 
+  String _selectedSosType = 'medical';
+  bool _isSendingSos = false;
+
   @override
   void initState() {
     super.initState();
@@ -203,6 +206,267 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       _navigationPending = false;
     }
     if (refresh) await _loadReportsStats();
+  Future<void> _sendSosAlert(String alertType) async {
+    if (_isSendingSos) return;
+    setState(() => _isSendingSos = true);
+
+    try {
+      final res = await ApiService.sendSosAlert(alertType: alertType);
+      if (!mounted) return;
+      final id = (res['id'] ?? res['ReportID'] ?? '').toString();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: _emergencyRed,
+          content: Text(
+            t(
+              'تم إرسال نداء الطوارئ بنجاح${id.isNotEmpty ? ' ($id)' : ''}',
+              'SOS alert sent${id.isNotEmpty ? ' ($id)' : ''}',
+            ),
+          ),
+        ),
+      );
+      await _loadReportsStats();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            t('تعذر إرسال نداء الطوارئ: $e', 'Failed to send SOS: $e'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSendingSos = false);
+      }
+    }
+  }
+
+  void _showEmergencySheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final types = [
+            (
+              'medical',
+              t('حالة طبية', 'Medical'),
+              Icons.medical_services_rounded,
+            ),
+            ('security', t('أمن / خطر', 'Security'), Icons.shield_rounded),
+            (
+              'fire',
+              t('حريق / إخلاء', 'Fire'),
+              Icons.local_fire_department_rounded,
+            ),
+          ];
+
+          return Directionality(
+            textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: _borderColor,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: _emergencyRed.withValues(alpha: 0.12),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.sos_rounded,
+                            color: _emergencyRed,
+                            size: 26,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            t('وصول سريع للطوارئ', 'Quick Emergency Access'),
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              color: _textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: types.map((item) {
+                        final (code, label, icon) = item;
+                        final selected = _selectedSosType == code;
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: InkWell(
+                              onTap: _isSendingSos
+                                  ? null
+                                  : () => setModalState(
+                                      () => _selectedSosType = code,
+                                    ),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                  horizontal: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? _emergencyRed.withValues(alpha: 0.12)
+                                      : _surfaceSoft,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: selected
+                                        ? _emergencyRed
+                                        : _borderColor,
+                                    width: selected ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Icon(
+                                      icon,
+                                      size: 20,
+                                      color: selected
+                                          ? _emergencyRed
+                                          : _textMuted,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      label,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: selected
+                                            ? _emergencyRed
+                                            : _textDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: ElevatedButton.icon(
+                        onPressed: _isSendingSos
+                            ? null
+                            : () async {
+                                final typeToSend = _selectedSosType;
+                                Navigator.pop(ctx);
+                                await _sendSosAlert(typeToSend);
+                              },
+                        icon: _isSendingSos
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.notifications_active_rounded,
+                                size: 20,
+                              ),
+                        label: Text(
+                          t('إرسال نداء طوارئ فوري', 'Send Immediate SOS'),
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _emergencyRed,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      constraints: const BoxConstraints(minHeight: 46),
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _openSafetyGuide();
+                        },
+                        icon: const Icon(
+                          Icons.health_and_safety_outlined,
+                          size: 20,
+                        ),
+                        label: Text(
+                          t(
+                            'فتح صفحة الطوارئ وإرشادات السلامة',
+                            'Open Emergency & Safety Guide',
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _emergencyRed,
+                          side: const BorderSide(color: Color(0xFFFECACA)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        t('إغلاق', 'Close'),
+                        style: const TextStyle(
+                          color: _textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _confirmLogout() {
@@ -542,4 +806,111 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       child:CampusAction(label:'SOS',icon:Icons.notifications_active_outlined,color:const Color(0xFFD31125),radius:32,onPressed:_onSosPressed),
     ),
   );
+}
+  Widget _buildStatCard({
+    required String count,
+    required String label,
+    required Color numberColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Column(
+        children: [
+          Text(
+            count,
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.bold,
+              color: numberColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              color: _textMuted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUpdateCard({
+    required String title,
+    required String location,
+    required String status,
+    required Color statusBgColor,
+    required Color statusTextColor,
+    required IconData icon,
+    required Color iconColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _borderColor),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: _surfaceSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: iconColor, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.bold,
+                    color: _textDark,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  location,
+                  style: const TextStyle(fontSize: 12, color: _textMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusBgColor,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                status,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: statusTextColor,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

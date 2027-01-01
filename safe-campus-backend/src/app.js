@@ -1,3 +1,9 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const cors = require('cors');
+const helmet = require('helmet');
+const prisma = require('./prisma');
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -17,7 +23,17 @@ const uploadRoutes = require("./routes/uploadRoutes");
 const sosRoutes = require("./routes/sosRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 
+const authRoutes = require('./routes/authRoutes');
+const reportRoutes = require('./routes/reportRoutes');
+const maintenanceRoutes = require('./routes/maintenanceRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const operationsRoutes = require('./routes/operationsRoutes');
+const sosRoutes = require('./routes/sosRoutes');
 const app = express();
+
+const SOS_AUDIO_DIR = path.join(process.cwd(), 'uploads', 'sos-audio');
+fs.mkdirSync(SOS_AUDIO_DIR, { recursive: true });
+
 const catalogRoutes = require("./routes/catalogRoutes");
 
 // ==========================================
@@ -68,6 +84,29 @@ app.use(
     limit: "2mb",
   }),
 );
+
+// ==========================================
+// Protected SOS Audio Storage (Supervisor / Admin)
+// ==========================================
+
+app.use(
+    '/uploads/sos-audio',
+    authenticateToken,
+    (req, res, next) => {
+        const role = String(req.user?.role || '').toLowerCase();
+        if (role !== 'supervisor' && role !== 'admin') {
+            return res.status(403).json({
+                message: 'Access denied: supervisor role required',
+            });
+        }
+        return next();
+    },
+    express.static(SOS_AUDIO_DIR, {
+        dotfiles: 'deny',
+        index: false,
+    })
+);
+
 
 // ==========================================
 // Public Health Check
@@ -141,6 +180,13 @@ app.use("/api/upload", authenticateToken, uploadRoutes);
 
 // SOS Emergency Alerts
 app.use("/api/sos", authenticateToken, sosRoutes);
+// Emergency SOS
+app.use(
+    '/api/sos',
+    authenticateToken,
+    sosRoutes
+);
+
 
 // ==========================================
 // Route Not Found
@@ -174,5 +220,6 @@ app.use((error, req, res, next) => {
           : "Internal server error",
   });
 });
+
 
 module.exports = app;
