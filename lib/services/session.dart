@@ -106,6 +106,7 @@ String get currentUserRole =>
     (activeUser?.role?.toString() ?? '').trim().toLowerCase();
 
 bool get isSupervisor =>
-    activeUser?.role == CampusRole.supervisor ||
-    currentUserRole.contains('supervisor') ||
-    currentUserRole.contains('admin');
+    activeUser?.role == CampusRole.supervisor;
+
+bool get canAccessAdminDashboard =>
+    activeUser?.canAccessAdminDashboard ?? false;

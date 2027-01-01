@@ -15,6 +15,7 @@ import 'widgets/supervisor_design.dart';
 import 'widgets/supervisor_workflow.dart';
 import 'widgets/repair_rating_panel.dart';
 import 'screens/campus_notifications_screen.dart';
+import 'screens/admin_dashboard_screen.dart';
 export 'widgets/supervisor_workflow.dart' show SupervisorWorkerOption;
 
 class SupervisorReport {
@@ -1244,6 +1245,19 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     receiverRole: 'supervisor'),
               )),
             ),
+            if (canAccessAdminDashboard)
+              SupervisorHeaderAction(
+                icon: Icons.admin_panel_settings_rounded,
+                label: t('لوحة الإدارة', 'Admin Dashboard'),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AdminDashboardScreen(isArabic: _isAr),
+                    ),
+                  );
+                },
+              ),
             SupervisorHeaderAction(icon: Icons.language_rounded,
                 label: t('تغيير اللغة', 'Language'),
                 onPressed: () => setState(() => _isAr = !_isAr)),
