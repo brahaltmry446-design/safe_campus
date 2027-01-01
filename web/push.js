@@ -76,14 +76,19 @@
   sound.preload = 'auto';
   let unlocked = false;
 
+  // 'playback' يمنع الميكروفون على الآيفون، لذلك نستخدمه أثناء الإنذار فقط ثم نعيده.
+  const audioMode = (type) => { if (navigator.audioSession) navigator.audioSession.type = type; };
+  let notSupervisor = false;
+
   const ring = () => {
+    audioMode('playback');
     sound.muted = false;
     sound.play().then(() => { unlocked = true; }).catch(() => {});
     if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
   };
 
   const unlockAudio = () => {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // آيفون
+    if (notSupervisor) return;
     if (overlay) { if (sound.paused) ring(); return; }
     if (unlocked) return;
     sound.muted = true;
@@ -101,6 +106,7 @@
     siren = null;
     sound.pause();
     sound.currentTime = 0;
+    audioMode('auto');
     if (overlay) overlay.remove();
     overlay = null;
     shownId = null;
@@ -147,12 +153,19 @@
     siren = setInterval(ring, 2000); // يعيد المحاولة ويكرر الاهتزاز
   };
 
+  let primed = false; // النداءات الموجودة قبل الدخول لا تطلق الصافرة
+
   const checkSos = async () => {
     if (!token) return;
     const res = await realFetch('/api/sos', { headers: { Authorization: token }, cache: 'no-store' });
     if (res.status === 401 || res.status === 403) return stopSos();
     if (!res.ok) return;
     const { alerts = [] } = await res.json();
+    if (!primed) {
+      primed = true;
+      alerts.forEach((a) => seen.add(a.id));
+      return;
+    }
     // وقت السيرفر حتى لا تؤثر ساعة الهاتف الخاطئة
     const now = Date.parse(res.headers.get('Date')) || Date.now();
     if (shownId !== null && !alerts.some((a) => a.id === shownId)) closeAlarm();
@@ -173,12 +186,14 @@
   function stopSos() {
     clearInterval(poll);
     poll = null;
+    primed = false;
     closeAlarm();
   }
 
   let checked = null;
   const onLogin = async () => {
     const res = await call('key');
+    notSupervisor = res.status === 403;
     if (!res.ok) { stopSos(); return hide(); } // ليس مشرفاً
     startSos();
     if (!canPush) return;
@@ -191,6 +206,7 @@
   };
 
   const onLogout = async () => {
+    notSupervisor = false;
     hide();
     stopSos();
     if (!canPush) { token = null; checked = null; return; }
