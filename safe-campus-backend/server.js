@@ -7,11 +7,9 @@
   const PORT = process.env.PORT || 5000;
   const HOST = '0.0.0.0';
 
-<<<<<<< HEAD
  app.listen(PORT, HOST, () => {
    console.log(`Server is running on http://localhost:${PORT}`);
  });
-=======
   app.listen(PORT, HOST, () => {
     console.log(`Server is running on http://localhost:${PORT}`);
   });
@@ -29,4 +27,3 @@
      console.log('Web app is running on http://localhost:8081');
    });
  }
->>>>>>> main

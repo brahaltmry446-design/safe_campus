@@ -165,7 +165,6 @@ class ApiService {
     );
   }
 
-<<<<<<< Updated upstream
   static Future<void> separateLinkedReport(String primaryId, String childId) async {
     final owner = api.user;
     await api.request(
@@ -174,7 +173,6 @@ class ApiService {
       body: <String, dynamic>{},
     );
     _ensureSame(owner);
-=======
   static Future<Json> sendSosAlert({
     required String alertType,
     double? latitude,
@@ -218,7 +216,6 @@ class ApiService {
           .toList();
     }
     return const [];
->>>>>>> Stashed changes
   }
 
   static Future<Object?> updateReportStatus({
@@ -639,7 +636,6 @@ class ApiService {
     }
     return api.getNotifications(unreadOnly: unreadOnly);
   }
-<<<<<<< Updated upstream
 
   // ==========================================
   // SOS Emergency Alerts
@@ -868,9 +864,5 @@ class ApiService {
     return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }
-<<<<<<< HEAD
-=======
-=======
 }
->>>>>>> Stashed changes
->>>>>>> main
+

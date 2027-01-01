@@ -1,20 +1,16 @@
-<<<<<<< HEAD
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const prisma = require('./prisma');
-=======
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
 const prisma = require("./prisma");
->>>>>>> main
 
 const { authenticateToken } = require("./middleware/authMiddleware");
 
-<<<<<<< Updated upstream
 const authRoutes = require("./routes/authRoutes");
 const reportRoutes = require("./routes/reportRoutes");
 const maintenanceRoutes = require("./routes/maintenanceRoutes");
@@ -27,23 +23,18 @@ const uploadRoutes = require("./routes/uploadRoutes");
 const sosRoutes = require("./routes/sosRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 
-=======
 const authRoutes = require('./routes/authRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const maintenanceRoutes = require('./routes/maintenanceRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const operationsRoutes = require('./routes/operationsRoutes');
 const sosRoutes = require('./routes/sosRoutes');
->>>>>>> Stashed changes
 const app = express();
-<<<<<<< HEAD
 
 const SOS_AUDIO_DIR = path.join(process.cwd(), 'uploads', 'sos-audio');
 fs.mkdirSync(SOS_AUDIO_DIR, { recursive: true });
 
-=======
 const catalogRoutes = require("./routes/catalogRoutes");
->>>>>>> main
 
 // ==========================================
 // Security Middleware
@@ -184,13 +175,11 @@ app.use(
   supervisorStatisticsRoutes,
 );
 
-<<<<<<< Updated upstream
 // Image Upload
 app.use("/api/upload", authenticateToken, uploadRoutes);
 
 // SOS Emergency Alerts
 app.use("/api/sos", authenticateToken, sosRoutes);
-=======
 // Emergency SOS
 app.use(
     '/api/sos',
@@ -198,7 +187,6 @@ app.use(
     sosRoutes
 );
 
->>>>>>> Stashed changes
 
 // ==========================================
 // Route Not Found
@@ -233,11 +221,5 @@ app.use((error, req, res, next) => {
   });
 });
 
-<<<<<<< Updated upstream
-=======
 
-<<<<<<< HEAD
-=======
->>>>>>> Stashed changes
->>>>>>> main
 module.exports = app;

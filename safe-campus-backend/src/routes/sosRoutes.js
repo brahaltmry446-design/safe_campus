@@ -1,4 +1,3 @@
-<<<<<<< Updated upstream
  const express = require('express');
  const crypto = require('crypto');
  const multer = require('multer');
@@ -282,19 +281,15 @@
  });
 
  module.exports = router;
-=======
 const express = require('express');
-<<<<<<< HEAD
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const router = express.Router();
-=======
->>>>>>> main
+
 const prisma = require('../prisma');
 
-<<<<<<< HEAD
 const AUDIO_UPLOAD_DIR = path.join(process.cwd(), 'uploads', 'sos-audio');
 fs.mkdirSync(AUDIO_UPLOAD_DIR, { recursive: true });
 
@@ -313,9 +308,7 @@ const upload = multer({
   storage,
   limits: { fileSize: 15 * 1024 * 1024 },
 });
-=======
 const router = express.Router();
->>>>>>> main
 
 const ALLOWED_TYPES = new Set(['medical', 'security', 'fire']);
 
@@ -325,7 +318,6 @@ function isValidCoord(lat, lng) {
   return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 }
 
-<<<<<<< HEAD
 function safeUnlink(filePath) {
   if (!filePath) return;
   fs.unlink(filePath, () => {});
@@ -371,16 +363,13 @@ function buildAudioUrl(req, filename) {
 
 // إرسال نداء طوارئ SOS (كما هو بدون تغيير)
 router.post('/', async (req, res) => {
-=======
 router.post('/', async (req, res, next) => {
->>>>>>> main
   try {
     const rawType = String(req.body?.alertType || '').trim().toLowerCase();
     if (!ALLOWED_TYPES.has(rawType)) {
       return res.status(400).json({ message: 'Invalid alertType' });
     }
 
-<<<<<<< HEAD
     const { locationId, categoryId } = await ensureSosLocationAndCategory();
     const reportId = `SOS-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
     const senderId = req.user?.id ? String(req.user.id) : 'unknown';
@@ -653,7 +642,6 @@ router.delete('/voice/:reportId/draft', async (req, res) => {
 
 // جلب نداءات SOS النشطة للمشرف (مع رابط الصوت)
 router.get('/', async (req, res) => {
-=======
     const latitude = req.body?.latitude;
     const longitude = req.body?.longitude;
     if (!isValidCoord(latitude, longitude)) {
@@ -716,7 +704,6 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/', async (req, res, next) => {
->>>>>>> main
   try {
     const activeOnly = String(req.query?.activeOnly || 'true') === 'true';
     const alerts = await prisma.hAZARD_REPORT.findMany({
@@ -730,7 +717,6 @@ router.get('/', async (req, res, next) => {
         student: { select: { StudentID: true, FullName: true, ContactInfo: true } },
       },
     });
-<<<<<<< HEAD
 
     const reportIds = rows.map((r) => r.ReportID);
     const reports = await prisma.hAZARD_REPORT.findMany({
@@ -795,16 +781,11 @@ router.patch('/:id/acknowledge', async (req, res) => {
   } catch (err) {
     console.error('SOS acknowledge error:', err);
     return res.status(500).json({ message: 'Failed to acknowledge SOS' });
-=======
     return res.status(200).json({ items: alerts });
   } catch (error) {
     return next(error);
->>>>>>> main
   }
 });
 
 module.exports = router;
-<<<<<<< HEAD
-=======
->>>>>>> Stashed changes
->>>>>>> main
+

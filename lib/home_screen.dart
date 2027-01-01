@@ -169,7 +169,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     if (mounted && _tabIndex != index) setState(() => _tabIndex = index);
   }
 
-<<<<<<< Updated upstream
   void _openMyReports() => _selectTab(1);
   void _openSafetyGuide() => _selectTab(2);
 
@@ -207,7 +206,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
       _navigationPending = false;
     }
     if (refresh) await _loadReportsStats();
-=======
   Future<void> _sendSosAlert(String alertType) async {
     if (_isSendingSos) return;
     setState(() => _isSendingSos = true);
@@ -469,7 +467,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
         },
       ),
     );
->>>>>>> Stashed changes
   }
 
   void _confirmLogout() {
@@ -800,7 +797,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     );
   }
 
-<<<<<<< Updated upstream
   Widget _buildSosButton() => ScaleTransition(
     scale:_pulseAnimation,
     child:Container(
@@ -811,7 +807,6 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     ),
   );
 }
-=======
   Widget _buildStatCard({
     required String count,
     required String label,
@@ -919,4 +914,3 @@ class _StudentHomeScreenState extends State<StudentHomeScreen>
     );
   }
 }
->>>>>>> Stashed changes

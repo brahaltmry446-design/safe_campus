@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 const VALID_CATEGORIES = ['Fire', 'Security', 'Medical', 'General', 'Unknown'];
 const VALID_SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Unknown'];
 
@@ -74,7 +73,6 @@ function normalizeSeverity(raw) {
   const exact = VALID_SEVERITIES.find((s) => s.toLowerCase() === cleaned);
   return exact || 'Unknown';
 }
-=======
  const VALID_CATEGORIES = ['Fire', 'Security', 'Medical', 'General'];
 
  function normalizeCategory(raw) {
@@ -105,7 +103,6 @@ function normalizeSeverity(raw) {
    const exact = VALID_CATEGORIES.find((c) => c.toLowerCase() === cleaned);
    return exact || 'General';
  }
->>>>>>> main
 
  function clampConfidence(value) {
    const num = Number(value);
@@ -113,7 +110,6 @@ function normalizeSeverity(raw) {
    return Math.max(0, Math.min(1, num));
  }
 
-<<<<<<< HEAD
 function isUnintelligiblePlaceholder(text) {
   if (!text || typeof text !== 'string') return true;
   const cleaned = text.trim().toLowerCase();
@@ -144,7 +140,6 @@ function extractJsonObject(text) {
     return null;
   }
 }
-=======
  function extractJsonObject(text) {
    if (!text || typeof text !== 'string') return null;
    const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -164,7 +159,6 @@ function extractJsonObject(text) {
      return null;
    }
  }
->>>>>>> main
 
  function resolveAudioMimeType(mimeType) {
    if (!mimeType || typeof mimeType !== 'string') return 'audio/mp4';
@@ -179,7 +173,6 @@ function extractJsonObject(text) {
    return cleaned;
  }
 
-<<<<<<< HEAD
 async function analyzeSosAudio({
   buffer,
   mimeType = 'audio/m4a',
@@ -220,7 +213,6 @@ async function analyzeSosAudio({
       modelVersion: model,
     };
   }
-=======
  async function analyzeSosAudio({ buffer, mimeType = 'audio/m4a', fallbackCategory = 'General' }) {
    const apiKey = process.env.GEMINI_API_KEY;
    const model =
@@ -251,13 +243,11 @@ async function analyzeSosAudio({
        model,
      };
    }
->>>>>>> main
 
    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
      model
    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-<<<<<<< HEAD
   const prompt = [
     'You are an emergency triage assistant for a university campus SOS system.',
     'Listen carefully to the audio recording and preserve the exact spoken language (Arabic—including Jordanian/Levantine dialect—or English). Do NOT translate Arabic speech into English.',
@@ -269,7 +259,6 @@ async function analyzeSosAudio({
     '- "summary": concise one-line emergency summary in the spoken language ("" if unclear).',
     '- "confidence": number between 0 and 1 (0 if unclear).',
   ].join('\n');
-=======
    const prompt = [
      'You are an emergency triage assistant for a university campus SOS system.',
      'Listen to the audio recording and return ONLY a valid JSON object (no markdown, no extra text) with:',
@@ -278,7 +267,6 @@ async function analyzeSosAudio({
      '- "confidence": number between 0 and 1.',
      '- "summary": concise one-line emergency summary.',
    ].join('\n');
->>>>>>> main
 
    const body = {
      contents: [
@@ -324,7 +312,6 @@ async function analyzeSosAudio({
        throw new Error('Failed to parse Gemini JSON response');
      }
 
-<<<<<<< HEAD
     const rawTranscript =
       typeof parsed.transcript === 'string' ? parsed.transcript.trim() : '';
     const transcript = isUnintelligiblePlaceholder(rawTranscript)
@@ -378,7 +365,6 @@ async function analyzeSosAudio({
     };
   }
 }
-=======
      return {
        category: normalizeCategory(parsed.category || safeFallback),
        transcript: typeof parsed.transcript === 'string' ? parsed.transcript.trim() : '',
@@ -399,7 +385,6 @@ async function analyzeSosAudio({
      };
    }
  }
->>>>>>> main
 
  module.exports = {
    analyzeSosAudio,

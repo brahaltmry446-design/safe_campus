@@ -37,7 +37,6 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   int _seconds = 0;
 
   bool _isRecording = false;
-<<<<<<< HEAD
   bool _isAnalyzing = false;
   bool _isConfirming = false;
   bool _isConfirmedSent = false;
@@ -51,13 +50,13 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
   final TextEditingController _severityCtrl = TextEditingController();
   final TextEditingController _locationCtrl = TextEditingController();
   final TextEditingController _summaryCtrl = TextEditingController();
-=======
+
   bool _isSending = false;
   bool _isChangingRecording = false;
   String? _audioPath;
   String _mimeType = 'audio/mp4';
   Map<String, dynamic>? _lastResult;
->>>>>>> main
+
 
   bool get _ar => widget.isArabic;
   String t(String ar, String en) => _ar ? ar : en;
@@ -83,7 +82,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     super.dispose();
   }
 
-<<<<<<< HEAD
+
   String _formatDuration(int totalSec) {
     final m = (totalSec ~/ 60).toString().padLeft(2, '0');
     final s = (totalSec % 60).toString().padLeft(2, '0');
@@ -114,8 +113,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     } catch (_) {}
   }
 
-=======
->>>>>>> main
+
   Future<void> _startRecording() async {
     if (_isChangingRecording || _isRecording || _isSending) return;
     // المتصفح لا يسمح بالمايك إلا على https أو localhost.
@@ -153,13 +151,13 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         return;
       }
 
-<<<<<<< HEAD
+
       await _discardDraftIfExists();
 
       final dir = await getTemporaryDirectory();
       final filePath =
           '${dir.path}/sos_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
-=======
+
       var filePath = '';
       if (!kIsWeb) {
         final dir = await getTemporaryDirectory();
@@ -169,7 +167,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       final aac = await _recorder.isEncoderSupported(AudioEncoder.aacLc);
       if (!mounted) return;
       _mimeType = aac ? 'audio/mp4' : 'audio/webm';
->>>>>>> main
+
 
       await _recorder.start(
         RecordConfig(
@@ -259,7 +257,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
     }
   }
 
-<<<<<<< HEAD
+
   Future<void> _analyzeVoiceSos() async {
     if (_audioPath == null || _isAnalyzing) return;
     final file = File(_audioPath!);
@@ -280,13 +278,13 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
       _isConfirmedSent = false;
     });
 
-=======
+
   Future<void> _sendSosReport() async {
     if (_audioPath == null || _audioPath!.isEmpty || _isSending ||
         _isRecording || _isChangingRecording) return;
     // Do not construct dart:io File on the web; record returns a blob URL.
     setState(() => _isSending = true);
->>>>>>> main
+
     try {
       final file = kIsWeb ? null : File(_audioPath!);
       if (file != null && !await file.exists()) {
@@ -311,11 +309,11 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
             : 'sos_audio.webm',
         latitude: pos?.latitude,
         longitude: pos?.longitude,
-<<<<<<< HEAD
+
         durationSec: _seconds,
         userConfirmed: false,
         mimeType: 'audio/mp4',
-=======
+
         mimeType: _mimeType,
         bearerToken: widget.bearerToken,
       )
@@ -324,7 +322,7 @@ class _VoiceSosScreenState extends State<VoiceSosScreen> {
         latitude: pos?.latitude,
         longitude: pos?.longitude,
         mimeType: _mimeType,
->>>>>>> main
+
         bearerToken: widget.bearerToken,
       );
 
@@ -688,7 +686,7 @@ class VoiceSosView extends StatelessWidget {
                   CampusCard(child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-<<<<<<< HEAD
+
                       Text(
                         t(
                           'التصنيف يتم تلقائياً بالذكاء الاصطناعي مع مراجعة قبل الإرسال',
@@ -767,7 +765,7 @@ class VoiceSosView extends StatelessWidget {
                     ),
                   ),
                 if (_analysisResult != null) _buildConfirmationCard(),
-=======
+
                       Text(t('نتيجة التحليل:', 'Triage result:'),
                         style: const TextStyle(fontWeight: FontWeight.w800,
                           fontSize: 15, color: campusGreen)),
@@ -778,7 +776,7 @@ class VoiceSosView extends StatelessWidget {
                     ],
                   )),
                 ],
->>>>>>> main
+
               ],
             ),
           );
@@ -909,8 +907,8 @@ class VoiceSosView extends StatelessWidget {
     );
   }
 }
-<<<<<<< HEAD
-=======
+
+
 
 /// Purely decorative waveform; it does not claim to show measured audio level.
 /// Only the small CustomPaint repaints while currently recording.
@@ -1067,4 +1065,3 @@ class _SosWavePainter extends CustomPainter {
       oldDelegate.diameter != diameter || oldDelegate.recording != recording ||
       oldDelegate.animation != animation;
 }
->>>>>>> main
