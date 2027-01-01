@@ -119,7 +119,7 @@ class SafetyGuideScreen extends StatelessWidget {
                   attachLocation: true,
                   onSendEmergency: (alertType, {latitude, longitude}) async {
                     await ApiService.sendSosAlert(
-                      alertType,
+                      alertType: alertType,
                       latitude: latitude,
                       longitude: longitude,
                     );

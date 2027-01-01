@@ -165,7 +165,10 @@ class ApiService {
     );
   }
 
-  static Future<void> separateLinkedReport(String primaryId, String childId) async {
+  static Future<void> separateLinkedReport(
+    String primaryId,
+    String childId,
+  ) async {
     final owner = api.user;
     await api.request(
       'POST',
@@ -173,18 +176,24 @@ class ApiService {
       body: <String, dynamic>{},
     );
     _ensureSame(owner);
+  }
+
   static Future<Json> sendSosAlert({
-    required String alertType,
+    String? alertType,
+    String? alertTypeNamed,
     double? latitude,
     double? longitude,
     String? message,
   }) async {
+    final resolvedType = (alertType ?? alertTypeNamed ?? '').trim().toLowerCase();
+    if (resolvedType.isEmpty) {
+      throw const ApiException('alertType is required');
+    }
     if (api.user?.role != CampusRole.student) {
       throw const ApiException('Student sign-in required');
     }
-    final normalized = alertType.trim().toLowerCase();
     final payload = <String, dynamic>{
-      'alertType': normalized,
+      'alertType': resolvedType,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       if (message != null && message.trim().isNotEmpty)
@@ -830,22 +839,6 @@ class ApiService {
     }
   }
 
-  static Future<Object?> sendSosAlert(
-    String alertType, {
-    double? latitude,
-    double? longitude,
-  }) {
-    return api.request(
-      'POST',
-      '/sos',
-      body: {
-        'alertType': alertType,
-        if (latitude != null) 'latitude': latitude,
-        if (longitude != null) 'longitude': longitude,
-      },
-    );
-  }
-
   static Future<List<Json>> getActiveSosAlerts() async {
     final res = await api.request('GET', '/sos');
     if (res is Map && res['alerts'] is List) {
@@ -855,7 +848,10 @@ class ApiService {
           .toList();
     }
     if (res is List) {
-      return res.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
+      return res
+          .whereType()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     }
     return const [];
   }
@@ -864,5 +860,3 @@ class ApiService {
     return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }
-}
-
