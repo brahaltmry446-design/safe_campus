@@ -4,10 +4,6 @@ const path = require('path');
 const cors = require('cors');
 const helmet = require('helmet');
 const prisma = require('./prisma');
-const express = require("express");
-const cors = require("cors");
-const helmet = require("helmet");
-const prisma = require("./prisma");
 
 const { authenticateToken } = require("./middleware/authMiddleware");
 
@@ -22,13 +18,6 @@ const supervisorStatisticsRoutes = require("./routes/supervisorStatisticsRoutes"
 const uploadRoutes = require("./routes/uploadRoutes");
 const sosRoutes = require("./routes/sosRoutes");
 const adminRoutes = require("./routes/adminRoutes");
-
-const authRoutes = require('./routes/authRoutes');
-const reportRoutes = require('./routes/reportRoutes');
-const maintenanceRoutes = require('./routes/maintenanceRoutes');
-const notificationRoutes = require('./routes/notificationRoutes');
-const operationsRoutes = require('./routes/operationsRoutes');
-const sosRoutes = require('./routes/sosRoutes');
 const app = express();
 
 const SOS_AUDIO_DIR = path.join(process.cwd(), 'uploads', 'sos-audio');
