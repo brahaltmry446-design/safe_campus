@@ -1,0 +1,265 @@
+diff --git a/lib/screens/campus_notifications_screen.dart b/lib/screens/campus_notifications_screen.dart
+index adc0740..7419526 100644
+--- a/lib/screens/campus_notifications_screen.dart
++++ b/lib/screens/campus_notifications_screen.dart
+@@ -61,7 +61,8 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+       final rows = result.where((row) {
+         final receiver = row['ReceiverID'] ?? row['receiverId'];
+         final role = (row['ReceiverRole'] ?? row['receiverRole'] ?? '').toString().trim().toLowerCase();
+-        return (receiver == null || receiver.toString() == widget.receiverId) &&
++        return (receiver == null || receiver.toString() == widget.receiverId ||
++            (widget.receiverRole == 'supervisor' && receiver == 'SUPERVISOR')) &&
+           (widget.receiverRole == null || role.isEmpty ||
+             role == widget.receiverRole || (widget.receiverRole == 'technician' && role == 'worker'));
+       }).toList();
+@@ -80,6 +81,18 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+     }
+   }
+ 
++  Future<void> _markRead(Map<String, dynamic> row) async {
++    final id = row['NotificationID'] ?? row['id'];
++    // SOS يُغلق من زر تأكيد الاستلام في لوحة المشرف، لا من هنا.
++    if (id == null || !_unread(row) || row['NotificationType'] == 'SOS') return;
++    try {
++      await api.request('PATCH', '/notifications/$id/read');
++      if (mounted) setState(() => row['IsRead'] = true);
++    } catch (_) {
++      // يبقى غير مقروء، ويمكن الضغط عليه مرة أخرى.
++    }
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     final rows = _unreadOnly ? _rows.where(_unread).toList() : _rows;
+@@ -130,7 +143,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+                     else
+                       for (final row in rows) Padding(
+                         padding: const EdgeInsets.only(bottom: 9),
+-                        child: CampusCard(
++                        child: GestureDetector(
++                          onTap: () => _markRead(row),
++                          child: CampusCard(
+                           color: _unread(row) ? const Color(0xFFF0FAF3) : Colors.white,
+                           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                             Icon(_unread(row) ? Icons.notifications_active : Icons.notifications_none,
+@@ -140,7 +155,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+                               Text((row['Title'] ?? row['title'] ?? t('إشعار', 'Notification')).toString(),
+                                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: campusDark)),
+                               const SizedBox(height: 5),
+-                              Text((row['MessageContent'] ?? row['messageContent'] ?? row['message'] ?? '').toString(),
++                              Text(row['NotificationType'] == 'SOS'
++                                  ? t('نداء طوارئ. افتح لوحة المشرف للتفاصيل.', 'Emergency alert. See the dashboard.')
++                                  : (row['MessageContent'] ?? row['messageContent'] ?? row['message'] ?? '').toString(),
+                                 style: const TextStyle(color: campusMuted, fontSize: 13)),
+                               if (_date(row) != null) ...[
+                                 const SizedBox(height: 6),
+@@ -153,7 +170,7 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+                               decoration: const BoxDecoration(color: campusGreen, shape: BoxShape.circle),
+                             ),
+                           ]),
+-                        ),
++                        )),
+                       ),
+                   ],
+                 ),
+@@ -171,8 +188,9 @@ class _CampusNotificationsScreenState extends State<CampusNotificationsScreen> {
+ class CampusNotificationBell extends StatefulWidget {
+   const CampusNotificationBell({
+     super.key, required this.receiverId, required this.receiverRole,
+-    required this.label, required this.onOpen, this.compact = false,
++    required this.label, required this.onOpen, this.compact = false, this.color,
+   });
++  final Color? color;
+   final String receiverId;
+   final String receiverRole;
+   final String label;
+@@ -239,7 +257,8 @@ class _CampusNotificationBellState extends State<CampusNotificationBell>
+         final receiver = row['ReceiverID'] ?? row['receiverId'];
+         final role = (row['ReceiverRole'] ?? row['receiverRole'] ?? '').toString().trim().toLowerCase();
+         final unread = (row['IsRead'] ?? row['isRead']) == false;
+-        return unread && (receiver == null || receiver.toString() == receiverId) &&
++        return unread && (receiver == null || receiver.toString() == receiverId ||
++                (receiverRole == 'supervisor' && receiver == 'SUPERVISOR')) &&
+             (role.isEmpty || role == receiverRole || (receiverRole == 'technician' && role == 'worker'));
+       }).length;
+       if (mounted && _canRead && widget.receiverId == receiverId && widget.receiverRole == receiverRole) {
+@@ -263,6 +282,7 @@ class _CampusNotificationBellState extends State<CampusNotificationBell>
+   @override
+   Widget build(BuildContext context) => IconButton(
+     tooltip: widget.label,
++    color: widget.color,
+     constraints: widget.compact ? const BoxConstraints(minWidth: 36, minHeight: 44) : null,
+     padding: widget.compact ? const EdgeInsets.symmetric(horizontal: 5) : null,
+     iconSize: widget.compact ? 21 : 24,
+diff --git a/lib/supervisor_dashboard_screen.dart b/lib/supervisor_dashboard_screen.dart
+index 6124880..41814ac 100644
+--- a/lib/supervisor_dashboard_screen.dart
++++ b/lib/supervisor_dashboard_screen.dart
+@@ -14,6 +14,7 @@ import 'widgets/supervisor_design.dart';
+ 
+ import 'widgets/supervisor_workflow.dart';
+ import 'widgets/repair_rating_panel.dart';
++import 'screens/campus_notifications_screen.dart';
+ export 'widgets/supervisor_workflow.dart' show SupervisorWorkerOption;
+ 
+ class SupervisorReport {
+@@ -1214,6 +1215,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
+           title: t('لوحة إشراف السلامة العامة', 'Safety Supervisor Dashboard'),
+           subtitle: t('متابعة البلاغات وإدارة السلامة', 'Monitor reports and campus safety'),
+           actions: [
++            CampusNotificationBell(
++              receiverId: widget.supervisorId ?? activeUser?.id ?? '',
++              receiverRole: 'supervisor', compact: true, color: Colors.white,
++              label: t('الإشعارات', 'Notifications'),
++              onOpen: () => Navigator.push(context, MaterialPageRoute(
++                builder: (_) => CampusNotificationsScreen(isArabic: _isAr,
++                  receiverId: widget.supervisorId ?? activeUser?.id ?? '',
++                  receiverRole: 'supervisor'),
++              )),
++            ),
+             SupervisorHeaderAction(icon: Icons.language_rounded,
+               label: t('تغيير اللغة', 'Language'),
+               onPressed: () => setState(() => _isAr = !_isAr)),
+diff --git a/safe-campus-backend/src/routes/maintenanceRoutes.js b/safe-campus-backend/src/routes/maintenanceRoutes.js
+index db43d52..a7cbdac 100644
+--- a/safe-campus-backend/src/routes/maintenanceRoutes.js
++++ b/safe-campus-backend/src/routes/maintenanceRoutes.js
+@@ -5,6 +5,7 @@
+  const { Prisma } = require('@prisma/client');
+  const { z } = require('zod');
+  const { authorizeRoles } = require('../middleware/roleMiddleware');
++const { SUPERVISORS, notify } = require('../services/notify');
+ 
+  // ==========================================
+  // Helpers
+@@ -588,6 +589,11 @@
+                          });
+                      }
+ 
++                     await notify(tx, reportId, { id: employeeId, role: 'technician' },
++                         'TaskAssigned', 'مهمة جديدة', 'تم تكليفك بمهمة صيانة جديدة.');
++                     await notify(tx, reportId, { id: report.StudentID, role: 'student' },
++                         'StatusUpdate', 'بلاغك قيد المعالجة', 'تم تكليف فني بمعالجة بلاغك.');
++
+                      return {
+                          task: await tx.mAINTENANCE_TASK.findUnique({
+                              where: { TaskID: createdTask.TaskID },
+@@ -646,6 +652,10 @@
+                      ...(changed ? { TaskStatus: 'Reassigned', CompletionDate: null, TechnicianSignature: null } : {}),
+                  },
+              });
++             if (changed) {
++                 await notify(tx, existing.ReportID, { id: employeeId, role: 'technician' },
++                     'TaskAssigned', 'مهمة محوّلة إليك', 'تم تحويل مهمة صيانة إليك.');
++             }
+              // A rejected task remains Reopened until the new assignee accepts it.
+              if (!['In Progress', 'Reopened'].includes(existing.report.CurrentStatus)) {
+                  await tx.hAZARD_REPORT.update({
+@@ -873,6 +883,11 @@
+                          });
+                      }
+ 
++                     if (finalStatus === 'Completed') {
++                         await notify(tx, existingTask.ReportID, SUPERVISORS,
++                             'AwaitingInspection', 'إصلاح بانتظار الفحص', 'أنهى الفني الإصلاح وهو بانتظار اعتمادك.');
++                     }
++
+                      // Fetch after updating the report, so the nested report status
+                      // and the task status in the response agree.
+                      return tx.mAINTENANCE_TASK.findUnique({
+@@ -1080,6 +1095,14 @@
+                          });
+                      }
+ 
++                     const worker = { id: isApproved ? task.EmployeeID : reassignEmployeeId, role: 'technician' };
++                     await notify(tx, task.ReportID, worker, isApproved ? 'RepairApproved' : 'TaskAssigned',
++                         isApproved ? 'تم اعتماد الإصلاح' : 'مهمة أعيدت للإصلاح',
++                         isApproved ? 'اعتمد المشرف إصلاحك.' : 'رُفض الإصلاح وأُسندت المهمة إليك.');
++                     await notify(tx, task.ReportID, { id: task.report.StudentID, role: 'student' }, 'StatusUpdate',
++                         isApproved ? 'تم إصلاح بلاغك' : 'أعيد فتح بلاغك',
++                         isApproved ? 'اعتُمد الإصلاح. يمكنك الآن تقييمه.' : 'لم يُعتمد الإصلاح وسيعاد العمل عليه.');
++
+                      return createdInspection;
+                  },
+                  transactionOptions
+diff --git a/safe-campus-backend/src/routes/notificationRoutes.js b/safe-campus-backend/src/routes/notificationRoutes.js
+index 90af4c7..a88e5f0 100644
+--- a/safe-campus-backend/src/routes/notificationRoutes.js
++++ b/safe-campus-backend/src/routes/notificationRoutes.js
+@@ -109,7 +109,9 @@ router.get(
+             const { reportId, unreadOnly } = query;
+ 
+             const where = {
+-                ReceiverID: req.user.id,
++                ReceiverID: req.user.role === 'supervisor'
++                    ? { in: [req.user.id, 'SUPERVISOR'] }
++                    : req.user.id,
+ 
+                 ReceiverRole: {
+                     equals: req.user.role,
+@@ -319,7 +321,13 @@ router.patch(
+                     where: {
+                         NotificationID: notificationId,
+ 
+-                        ReceiverID: req.user.id,
++                        // قراءة SOS تعني تأكيد استلامه، ولها مسارها الخاص.
++                        OR: [
++                            { ReceiverID: req.user.id },
++                            ...(req.user.role === 'supervisor'
++                                ? [{ ReceiverID: 'SUPERVISOR', NotificationType: { not: 'SOS' } }]
++                                : []),
++                        ],
+ 
+                         ReceiverRole: {
+                             equals: req.user.role,
+diff --git a/safe-campus-backend/src/routes/reportRoutes.js b/safe-campus-backend/src/routes/reportRoutes.js
+index 637d7d1..15aae4a 100644
+--- a/safe-campus-backend/src/routes/reportRoutes.js
++++ b/safe-campus-backend/src/routes/reportRoutes.js
+@@ -8,6 +8,7 @@
+  const { Prisma } = require('@prisma/client');
+ 
+  const { authorizeRoles } = require('../middleware/roleMiddleware');
++ const { SUPERVISORS, entry } = require('../services/notify');
+ 
+  // ==========================================
+  // Validation Helpers
+@@ -463,6 +464,11 @@
+                              },
+                          },
+ 
++                         notifications: {
++                             create: entry(SUPERVISORS, 'NewReport', 'بلاغ جديد',
++                                 emergency ? 'وصل بلاغ طوارئ جديد.' : 'وصل بلاغ جديد بانتظار المعالجة.'),
++                         },
++
+                          ...(imageUrls && imageUrls.length > 0
+                              ? {
+                                  photos: {
+diff --git a/safe-campus-backend/src/services/notify.js b/safe-campus-backend/src/services/notify.js
+new file mode 100644
+index 0000000..11d7c80
+--- /dev/null
++++ b/safe-campus-backend/src/services/notify.js
+@@ -0,0 +1,21 @@
++'use strict';
++
++// المشرفون يشتركون في صندوق واحد، مثل إشعارات SOS.
++const SUPERVISORS = { id: 'SUPERVISOR', role: 'supervisor' };
++
++function entry(to, type, title, message) {
++  return {
++    ReceiverID: to.id, ReceiverRole: to.role, NotificationType: type,
++    Title: title, MessageContent: message,
++  };
++}
++
++// يُستدعى داخل نفس المعاملة، فلا يُحفظ إشعار لعملية فشلت.
++function notify(db, reportId, to, type, title, message) {
++  if (!to.id) return null; // بلاغ بلا طالب (SOS من فني مثلاً)
++  return db.nOTIFICATION.create({
++    data: { ReportID: reportId, ...entry(to, type, title, message) },
++  });
++}
++
++module.exports = { SUPERVISORS, entry, notify };

@@ -462,9 +462,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   }
 
   SupervisorWorkerOption _pickerOption(
-    SupervisorWorkerOption worker,
-    Map<(String, String, String), int> counts,
-  ) {
+      SupervisorWorkerOption worker,
+      Map<(String, String, String), int> counts,
+      ) {
     final ar = worker.displayName ?? worker.labelAr;
     final en = worker.displayName ?? worker.labelEn;
     final duplicate = (counts[(worker.teamKey, ar, en)] ?? 0) > 1;
@@ -651,149 +651,149 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       builder: (ctx) {
         assignmentRoute = ModalRoute.of<bool>(ctx);
         return StatefulBuilder(
-        builder: (ctx, setDialogState) => Directionality(
-          textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
-          child: PopScope(
-            canPop: !busy,
-            child: Dialog(
-              backgroundColor: Colors.white,
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-              constraints: const BoxConstraints(maxWidth: 500),
-              child: SingleChildScrollView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  WorkflowDialogBanner(
-                    title: edit ? t('تعديل الإسناد', 'Edit assignment') : t('إسناد الفني', 'Assign technician'),
-                    subtitle: report.displayTitle(_isAr),
-                    onClose: busy ? null : () => Navigator.pop(ctx, false),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 9, 16, 18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      SupervisorTechnicianPicker(
-                        workers: workers, isArabic: _isAr, department: department,
-                        employeeId: employeeId, enabled: !busy,
-                        onDepartmentChanged: (value) => setDialogState(() {
-                          department = value;
-                          employeeId = null;
-                        }),
-                        onEmployeeChanged: (value) => setDialogState(() => employeeId = value),
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: campusGreen,
-                          minimumSize: const Size(0, 52),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-                          side: const BorderSide(color: Color(0xFFB6D5C4)),
+          builder: (ctx, setDialogState) => Directionality(
+            textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+            child: PopScope(
+              canPop: !busy,
+              child: Dialog(
+                backgroundColor: Colors.white,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    WorkflowDialogBanner(
+                      title: edit ? t('تعديل الإسناد', 'Edit assignment') : t('إسناد الفني', 'Assign technician'),
+                      subtitle: report.displayTitle(_isAr),
+                      onClose: busy ? null : () => Navigator.pop(ctx, false),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 9, 16, 18),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        SupervisorTechnicianPicker(
+                          workers: workers, isArabic: _isAr, department: department,
+                          employeeId: employeeId, enabled: !busy,
+                          onDepartmentChanged: (value) => setDialogState(() {
+                            department = value;
+                            employeeId = null;
+                          }),
+                          onEmployeeChanged: (value) => setDialogState(() => employeeId = value),
                         ),
-                        icon: const Icon(Icons.event_outlined),
-                        label: Text('${t('الموعد النهائي', 'Deadline')}: ${_dateText(selectedDate)}',
-                          textAlign: TextAlign.center),
-                    onPressed: busy
-                        ? null
-                        : () async {
-                      final picked = await showDatePicker(
-                        context: ctx,
-                        initialDate: DateUtils.dateOnly(selectedDate),
-                        firstDate: DateUtils.dateOnly(DateTime.now()),
-                        lastDate:
-                        selectedDate.isAfter(
-                          DateTime.now().add(
-                            const Duration(days: 3650),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: campusGreen,
+                            minimumSize: const Size(0, 52),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                            side: const BorderSide(color: Color(0xFFB6D5C4)),
                           ),
-                        )
-                            ? selectedDate.add(const Duration(days: 365))
-                            : DateTime.now().add(
-                          const Duration(days: 3650),
+                          icon: const Icon(Icons.event_outlined),
+                          label: Text('${t('الموعد النهائي', 'Deadline')}: ${_dateText(selectedDate)}',
+                              textAlign: TextAlign.center),
+                          onPressed: busy
+                              ? null
+                              : () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: DateUtils.dateOnly(selectedDate),
+                              firstDate: DateUtils.dateOnly(DateTime.now()),
+                              lastDate:
+                              selectedDate.isAfter(
+                                DateTime.now().add(
+                                  const Duration(days: 3650),
+                                ),
+                              )
+                                  ? selectedDate.add(const Duration(days: 365))
+                                  : DateTime.now().add(
+                                const Duration(days: 3650),
+                              ),
+                            );
+                            if (picked != null && ctx.mounted)
+                              setDialogState(() => selectedDate = picked);
+                          },
+
                         ),
-                      );
-                      if (picked != null && ctx.mounted)
-                        setDialogState(() => selectedDate = picked);
-                    },
+                        const SizedBox(height: 12),
+                        WorkflowHeading(label: t('ملاحظات الإسناد', 'Assignment notes'), icon: Icons.edit_outlined),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: notes, enabled: !busy, maxLines: 3, maxLength: 5000,
+                          decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الإسناد...', 'Enter assignment notes...')),
+                        ),
+                        if (edit)
+                          Text(t('تبقى بيانات وقطع الإصلاح السابقة محفوظة عند تغيير الفني.',
+                              'Previous repair notes and parts are retained when the technician changes.'),
+                              style: const TextStyle(fontSize: 12, color: campusMuted)),
+                        if (errorText != null)
+                          Text(errorText!, style: const TextStyle(color: supervisorRed)),
+                        const SizedBox(height: 12),
+                        Row(children: [
+                          Expanded(child: ElevatedButton.icon(
+                            key: const ValueKey('supervisor_assignment_save'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: campusGreen, foregroundColor: Colors.white,
+                              minimumSize: const Size(0, 48),
+                              disabledBackgroundColor: campusBorder,
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(Icons.check_circle_outline),
+                            label: Text(busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')),
+                            onPressed: busy || employeeId == null || department == null ||
+                                SupervisorTechnicianPicker.departmentFor(workers, employeeId) != department
+                                ? null
+                                : () async {
+                              setDialogState(() {
+                                busy = true;
+                                errorText = null;
+                              });
+                              try {
+                                final due = _deadlineIso(selectedDate);
+                                if (edit) {
+                                  await ApiService.editMaintenanceAssignment(
+                                    taskId: report.taskId!,
+                                    employeeId: employeeId!,
+                                    deadlineIso: due,
+                                    assignmentNotes: notes.text.trim(),
+                                  );
+                                } else {
+                                  await ApiService.assignMaintenanceTask(
+                                    reportId: report.backendReportId,
+                                    employeeId: employeeId!,
+                                    supervisorId: _effectiveSupervisorId,
+                                    deadlineIso: due,
+                                    maintenanceNotes: notes.text.trim(),
+                                  );
+                                }
+                                if (ctx.mounted) Navigator.pop(ctx, true);
+                              } catch (e) {
+                                if (ctx.mounted)
+                                  setDialogState(() {
+                                    busy = false;
+                                    errorText = e.toString();
+                                  });
+                              }
+                            },
 
-                      ),
-                      const SizedBox(height: 12),
-                      WorkflowHeading(label: t('ملاحظات الإسناد', 'Assignment notes'), icon: Icons.edit_outlined),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: notes, enabled: !busy, maxLines: 3, maxLength: 5000,
-                        decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الإسناد...', 'Enter assignment notes...')),
-                      ),
-                      if (edit)
-                        Text(t('تبقى بيانات وقطع الإصلاح السابقة محفوظة عند تغيير الفني.',
-                          'Previous repair notes and parts are retained when the technician changes.'),
-                          style: const TextStyle(fontSize: 12, color: campusMuted)),
-                      if (errorText != null)
-                        Text(errorText!, style: const TextStyle(color: supervisorRed)),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        Expanded(child: ElevatedButton.icon(
-                          key: const ValueKey('supervisor_assignment_save'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: campusGreen, foregroundColor: Colors.white,
-                            minimumSize: const Size(0, 48),
-                            disabledBackgroundColor: campusBorder,
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: Text(busy ? t('جاري الحفظ...', 'Saving...') : t('حفظ', 'Save')),
-                onPressed: busy || employeeId == null || department == null ||
-                    SupervisorTechnicianPicker.departmentFor(workers, employeeId) != department
-                    ? null
-                    : () async {
-                  setDialogState(() {
-                    busy = true;
-                    errorText = null;
-                  });
-                  try {
-                    final due = _deadlineIso(selectedDate);
-                    if (edit) {
-                      await ApiService.editMaintenanceAssignment(
-                        taskId: report.taskId!,
-                        employeeId: employeeId!,
-                        deadlineIso: due,
-                        assignmentNotes: notes.text.trim(),
-                      );
-                    } else {
-                      await ApiService.assignMaintenanceTask(
-                        reportId: report.backendReportId,
-                        employeeId: employeeId!,
-                        supervisorId: _effectiveSupervisorId,
-                        deadlineIso: due,
-                        maintenanceNotes: notes.text.trim(),
-                      );
-                    }
-                    if (ctx.mounted) Navigator.pop(ctx, true);
-                  } catch (e) {
-                    if (ctx.mounted)
-                      setDialogState(() {
-                        busy = false;
-                        errorText = e.toString();
-                      });
-                  }
-                },
-
-                        )),
-                        const SizedBox(width: 10),
-                        Expanded(child: OutlinedButton(
-                          key: const ValueKey('supervisor_assignment_cancel'),
-                          style: OutlinedButton.styleFrom(foregroundColor: campusGreen,
-                            minimumSize: const Size(0, 48), shape: const StadiumBorder()),
-                          onPressed: busy ? null : () => Navigator.pop(ctx, false),
-                          child: Text(t('إلغاء', 'Cancel')),
-                        )),
+                          )),
+                          const SizedBox(width: 10),
+                          Expanded(child: OutlinedButton(
+                            key: const ValueKey('supervisor_assignment_cancel'),
+                            style: OutlinedButton.styleFrom(foregroundColor: campusGreen,
+                                minimumSize: const Size(0, 48), shape: const StadiumBorder()),
+                            onPressed: busy ? null : () => Navigator.pop(ctx, false),
+                            child: Text(t('إلغاء', 'Cancel')),
+                          )),
+                        ]),
                       ]),
-                    ]),
-                  ),
-                ]),
+                    ),
+                  ]),
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
       },
     );
     await assignmentRoute?.completed;
@@ -917,7 +917,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       (Icons.event_outlined, t('تاريخ البلاغ', 'Report date'), _reportDate(report.submissionDate)),
       (Icons.notifications_active_outlined, t('نوع البلاغ', 'Report type'), _reportType(report)),
       (Icons.warning_amber_rounded, t('الأولوية', 'Priority'),
-        report.severity == 'high' ? t('عالية', 'High') : report.severity == 'low' ? t('منخفضة', 'Low') : t('متوسطة', 'Medium')),
+      report.severity == 'high' ? t('عالية', 'High') : report.severity == 'low' ? t('منخفضة', 'Low') : t('متوسطة', 'Medium')),
       (Icons.person_outline, t('الفني', 'Technician'), report.assignedWorker ?? t('غير مسند', 'Unassigned')),
       (Icons.layers_outlined, t('القسم', 'Department'), _reportDepartment(report)),
       (Icons.schedule, t('وقت البلاغ', 'Report time'), time),
@@ -934,16 +934,16 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
             SizedBox(width: width, child: Container(
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
               decoration: BoxDecoration(
-                color: i == 2 && report.severity == 'high' ? const Color(0xFFFFE8E8) : const Color(0xFFF1F8F4),
-                borderRadius: BorderRadius.circular(11)),
+                  color: i == 2 && report.severity == 'high' ? const Color(0xFFFFE8E8) : const Color(0xFFF1F8F4),
+                  borderRadius: BorderRadius.circular(11)),
               child: Column(children: [
                 Icon(entries[i].$1, color: i == 2 && report.severity == 'high' ? supervisorRed : campusGreen, size: 22),
                 const SizedBox(height: 4),
                 Text(entries[i].$2, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: campusMuted)),
                 const SizedBox(height: 3),
                 Text(entries[i].$3, textAlign: TextAlign.center,
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13,
-                    color: i == 2 && report.severity == 'high' ? supervisorRed : campusDark)),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13,
+                        color: i == 2 && report.severity == 'high' ? supervisorRed : campusDark)),
               ]),
             )),
         ]);
@@ -973,24 +973,24 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: SelectableText(report.id, textDirection: TextDirection.ltr,
-                      textAlign: _isAr ? TextAlign.right : TextAlign.left,
-                      style: const TextStyle(fontSize: 12, color: campusMuted, fontWeight: FontWeight.w600))),
+                        textAlign: _isAr ? TextAlign.right : TextAlign.left,
+                        style: const TextStyle(fontSize: 12, color: campusMuted, fontWeight: FontWeight.w600))),
                     const SizedBox(width: 8),
                     Flexible(child: SupervisorPill(
-                      label: _statusLabel(report),
-                      color: report.status == 'resolved' ? campusGreen : supervisorRed,
-                      background: report.status == 'resolved' ? supervisorMint : const Color(0xFFFFE2E2),
-                      icon: report.status == 'resolved' ? Icons.check_circle_outline : Icons.handyman_outlined)),
+                        label: _statusLabel(report),
+                        color: report.status == 'resolved' ? campusGreen : supervisorRed,
+                        background: report.status == 'resolved' ? supervisorMint : const Color(0xFFFFE2E2),
+                        icon: report.status == 'resolved' ? Icons.check_circle_outline : Icons.handyman_outlined)),
                   ]),
                   const SizedBox(height: 17),
                   Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                     Container(width: 56, height: 56, decoration: BoxDecoration(color: supervisorMint,
-                      borderRadius: BorderRadius.circular(17)),
-                      child: Icon(_reportIcon(report), color: campusGreen, size: 32)),
+                        borderRadius: BorderRadius.circular(17)),
+                        child: Icon(_reportIcon(report), color: campusGreen, size: 32)),
                     const SizedBox(width: 10),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(report.displayTitle(_isAr), style: const TextStyle(fontSize: 19,
-                        fontWeight: FontWeight.w900, color: campusDark, height: 1.25)),
+                          fontWeight: FontWeight.w900, color: campusDark, height: 1.25)),
                       const SizedBox(height: 4),
                       Text(_reportType(report), style: const TextStyle(color: campusMuted)),
                     ])),
@@ -1003,10 +1003,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 _basicReportInfo(ctx, report),
                 const SizedBox(height: 12),
                 SupervisorPanel(child: WorkflowValueRow(label: t('الموقع', 'Location'),
-                  value: _isAr ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, tinted: true, stack: true)),
+                    value: _isAr ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, tinted: true, stack: true)),
                 const SizedBox(height: 12),
                 SupervisorPanel(child: WorkflowValueRow(label: t('القطع المستهلكة', 'Consumed parts'),
-                  value: _partsText(report, _isAr), icon: Icons.inventory_2_outlined, tinted: true, stack: true)),
+                    value: _partsText(report, _isAr), icon: Icons.inventory_2_outlined, tinted: true, stack: true)),
               ] else ...[
                 SupervisorPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   WorkflowHeading(label: t('تفاصيل البلاغ', 'Report details'), icon: Icons.info_outline),
@@ -1027,10 +1027,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 SupervisorPanel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if ((report.assignmentNotes ?? '').trim().isNotEmpty)
                     WorkflowValueRow(label: t('ملاحظات الإسناد', 'Assignment notes'), value: report.assignmentNotes!,
-                      icon: Icons.edit_note, stack: true),
+                        icon: Icons.edit_note, stack: true),
                   if ((report.maintenanceNote ?? '').trim().isNotEmpty)
                     WorkflowValueRow(label: t('ملاحظات الإصلاح', 'Repair notes'), value: report.maintenanceNote!,
-                      icon: Icons.handyman_outlined, stack: true),
+                        icon: Icons.handyman_outlined, stack: true),
                 ])),
               ],
               const SizedBox(height: 12),
@@ -1086,10 +1086,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               ],
               if (report.canEditAssignment)
                 SupervisorButton(label: t('تعديل الإسناد', 'Edit assignment'),
-                  icon: Icons.edit_outlined, onPressed: () => Navigator.pop(ctx, 'edit')),
+                    icon: Icons.edit_outlined, onPressed: () => Navigator.pop(ctx, 'edit')),
               if (report.canInspect)
                 SupervisorButton(label: t('بدء الفحص الميداني', 'Start inspection'),
-                  icon: Icons.fact_check_outlined, onPressed: () => Navigator.pop(ctx, 'inspect')),
+                    icon: Icons.fact_check_outlined, onPressed: () => Navigator.pop(ctx, 'inspect')),
               if (report.inspectionHistory.isNotEmpty) ...[
                 const Divider(height: 28),
                 Text(
@@ -1156,6 +1156,25 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
 
   Future<void> _logout() async {
     if (_isLoggingOut) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t('تسجيل الخروج', 'Sign out')),
+        content: Text(t('هل تريد تسجيل الخروج من الحساب؟', 'Sign out of this account?')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(t('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(t('خروج', 'Sign out')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _isLoggingOut) return;
     setState(() => _isLoggingOut = true);
 
     try {
@@ -1221,19 +1240,19 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
               label: t('الإشعارات', 'Notifications'),
               onOpen: () => Navigator.push(context, MaterialPageRoute(
                 builder: (_) => CampusNotificationsScreen(isArabic: _isAr,
-                  receiverId: widget.supervisorId ?? activeUser?.id ?? '',
-                  receiverRole: 'supervisor'),
+                    receiverId: widget.supervisorId ?? activeUser?.id ?? '',
+                    receiverRole: 'supervisor'),
               )),
             ),
             SupervisorHeaderAction(icon: Icons.language_rounded,
-              label: t('تغيير اللغة', 'Language'),
-              onPressed: () => setState(() => _isAr = !_isAr)),
+                label: t('تغيير اللغة', 'Language'),
+                onPressed: () => setState(() => _isAr = !_isAr)),
             SupervisorHeaderAction(icon: Icons.refresh_rounded,
-              label: t('تحديث', 'Refresh'),
-              onPressed: _isLoading ? null : _loadDashboardData),
+                label: t('تحديث', 'Refresh'),
+                onPressed: _isLoading ? null : _loadDashboardData),
             SupervisorHeaderAction(icon: Icons.logout_rounded,
-              label: t('تسجيل الخروج', 'Logout'),
-              onPressed: _isLoggingOut ? null : _logout),
+                label: t('تسجيل الخروج', 'Logout'),
+                onPressed: _isLoggingOut ? null : _logout),
           ],
         ),
         body: LayoutBuilder(builder: (context, constraints) {
@@ -1268,8 +1287,8 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                         if (_backendNotice != null) ...[
                           const SizedBox(height: 10),
                           SupervisorPanel(color: _isUsingFallback ? supervisorAmberLight : supervisorMint,
-                            child: Text(_backendNotice!, style: TextStyle(
-                              fontSize: 12, color: _isUsingFallback ? supervisorAmber : campusGreen))),
+                              child: Text(_backendNotice!, style: TextStyle(
+                                  fontSize: 12, color: _isUsingFallback ? supervisorAmber : campusGreen))),
                         ],
                         const SizedBox(height: 14),
                         SingleChildScrollView(
@@ -1280,7 +1299,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                             _filterBtn('pending', t('بانتظار الإسناد', 'Pending')),
                             _filterBtn('in_progress', t('قيد العمل', 'In Progress')),
                             _filterBtn('awaiting_inspection',
-                              t('بانتظار الفحص ($inspectionCount)', 'To inspect ($inspectionCount)')),
+                                t('بانتظار الفحص ($inspectionCount)', 'To inspect ($inspectionCount)')),
                             _filterBtn('reassigned', t('أعيدت للصيانة', 'Returned')),
                             _filterBtn('resolved', t('المعتمدة', 'Verified')),
                           ]),
@@ -1302,11 +1321,11 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                         const Icon(Icons.inbox_outlined, size: 34, color: campusGreen),
                         const SizedBox(height: 8),
                         Text(t('لا توجد بلاغات في هذا التصنيف', 'No reports in this filter'),
-                          textAlign: TextAlign.center, style: const TextStyle(color: campusMuted)),
+                            textAlign: TextAlign.center, style: const TextStyle(color: campusMuted)),
                         if (_isUsingFallback) ...[
                           const SizedBox(height: 10),
                           SupervisorButton(label: t('إعادة المحاولة', 'Retry'),
-                            icon: Icons.refresh_rounded, onPressed: _loadDashboardData),
+                              icon: Icons.refresh_rounded, onPressed: _loadDashboardData),
                         ],
                       ]),
                     )),
@@ -1315,7 +1334,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                   SliverPadding(
                     padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 12),
                     sliver: SliverList(delegate: SliverChildBuilderDelegate(
-                      (context, index) => Padding(
+                          (context, index) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
                         child: _reportCard(reports[index]),
                       ),
@@ -1341,18 +1360,18 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     final hasWorker = item.assignedWorker != null;
     final workerColor = hasWorker ? campusGreen : supervisorAmber;
     final actions = <Widget>[
-          SupervisorButton(key: ValueKey('supervisor_details_${item.backendReportId}'),
-            label: t('بيانات البلاغ', 'Report details'), icon: Icons.info_outline,
-            onPressed: () => _openDetails(item), outlined: true, color: supervisorPurple),
-          if (item.canAssign)
-            SupervisorButton(key: ValueKey('supervisor_assign_${item.backendReportId}'), label: t('إسناد الفني', 'Assign technician'),
-              icon: Icons.assignment_ind_rounded, onPressed: () => _assignWorkerDialog(item)),
-          if (item.canInspect)
-            SupervisorButton(label: t('فحص الإصلاح', 'Inspect repair'),
-              icon: Icons.fact_check_outlined, onPressed: () => _openInspection(item)),
-          if (item.status == 'resolved')
-            SupervisorButton(label: t('تقرير الحادث', 'Incident report'), icon: Icons.description_outlined,
-              outlined: true, onPressed: () => _openIncidentModule(1, report: item)),
+      SupervisorButton(key: ValueKey('supervisor_details_${item.backendReportId}'),
+          label: t('بيانات البلاغ', 'Report details'), icon: Icons.info_outline,
+          onPressed: () => _openDetails(item), outlined: true, color: supervisorPurple),
+      if (item.canAssign)
+        SupervisorButton(key: ValueKey('supervisor_assign_${item.backendReportId}'), label: t('إسناد الفني', 'Assign technician'),
+            icon: Icons.assignment_ind_rounded, onPressed: () => _assignWorkerDialog(item)),
+      if (item.canInspect)
+        SupervisorButton(label: t('فحص الإصلاح', 'Inspect repair'),
+            icon: Icons.fact_check_outlined, onPressed: () => _openInspection(item)),
+      if (item.status == 'resolved')
+        SupervisorButton(label: t('تقرير الحادث', 'Incident report'), icon: Icons.description_outlined,
+            outlined: true, onPressed: () => _openIncidentModule(1, report: item)),
     ];
     return SupervisorPanel(
       key: ValueKey('supervisor_report_${item.backendReportId}'),
@@ -1361,21 +1380,21 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Text(item.id,
-            maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
-            textAlign: _isAr ? TextAlign.right : TextAlign.left,
-            style: const TextStyle(color: campusMuted, fontSize: 12, fontWeight: FontWeight.w700))),
+              maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
+              textAlign: _isAr ? TextAlign.right : TextAlign.left,
+              style: const TextStyle(color: campusMuted, fontSize: 12, fontWeight: FontWeight.w700))),
           const SizedBox(width: 8),
           Flexible(child: _buildSeverityBadge(item.severity)),
         ]),
         const SizedBox(height: 8),
         Text(item.displayTitle(_isAr),
-          style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
+            style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
         const SizedBox(height: 4),
         Text('${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-          style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
+            style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
         const SizedBox(height: 9),
         SupervisorPill(label: _statusLabel(item), color: statusColor,
-          background: statusTint, icon: statusIcon),
+            background: statusTint, icon: statusIcon),
         const SizedBox(height: 9),
         Container(
           width: double.infinity,
@@ -1386,13 +1405,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           ),
           child: Row(children: [
             Icon(hasWorker ? Icons.engineering_rounded : Icons.warning_amber_rounded,
-              color: workerColor, size: 23),
+                color: workerColor, size: 23),
             const SizedBox(width: 7),
             Expanded(child: Text(
-              hasWorker
-                ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
-                : t('لم يتم إسناد الفني بعد', 'Not assigned to any technician yet'),
-              style: TextStyle(fontSize: 12.5, height: 1.3, fontWeight: FontWeight.w800, color: workerColor))),
+                hasWorker
+                    ? '${t('الفني المسؤول:', 'Assigned to:')} ${item.assignedWorker}'
+                    : t('لم يتم إسناد الفني بعد', 'Not assigned to any technician yet'),
+                style: TextStyle(fontSize: 12.5, height: 1.3, fontWeight: FontWeight.w800, color: workerColor))),
           ]),
         ),
         if (item.consumedParts != null && item.consumedParts!.isNotEmpty) ...[
@@ -1406,15 +1425,15 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 const Icon(Icons.inventory_2_outlined, color: campusGreen, size: 18),
                 const SizedBox(width: 6),
                 Expanded(child: Text(t('القطع المستهلكة الموثقة من الفني:', 'Consumed Parts from Worker:'),
-                  style: const TextStyle(fontSize: 12, color: campusDark, fontWeight: FontWeight.w800))),
+                    style: const TextStyle(fontSize: 12, color: campusDark, fontWeight: FontWeight.w800))),
               ]),
               for (final part in item.consumedParts!)
                 Padding(padding: const EdgeInsetsDirectional.only(start: 24, top: 4),
-                  child: Text('• $part', style: const TextStyle(fontSize: 12, color: campusGreen))),
+                    child: Text('• $part', style: const TextStyle(fontSize: 12, color: campusGreen))),
               if (item.maintenanceNote != null)
                 Padding(padding: const EdgeInsets.only(top: 5),
-                  child: Text('${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
-                    style: const TextStyle(fontSize: 11.5, color: campusMuted))),
+                    child: Text('${t('ملاحظات الصيانة والسبب:', 'Reason & Notes:')} ${item.maintenanceNote}',
+                        style: const TextStyle(fontSize: 11.5, color: campusMuted))),
             ]),
           ),
         ],
@@ -1444,7 +1463,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800,
-                color: active ? Colors.white : campusDark)),
+                  color: active ? Colors.white : campusDark)),
             ),
           ),
         ),
@@ -1455,15 +1474,15 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   Widget _buildSeverityBadge(String severity) {
     if (severity == 'high') {
       return SupervisorPill(label: t('خطورة عالية', 'High'),
-        color: supervisorRed, background: const Color(0xFFFDE6E6),
-        icon: Icons.warning_amber_rounded);
+          color: supervisorRed, background: const Color(0xFFFDE6E6),
+          icon: Icons.warning_amber_rounded);
     }
     if (severity == 'low') {
       return SupervisorPill(label: t('منخفضة', 'Low'), color: campusGreen,
-        background: supervisorMint, icon: Icons.check_circle_outline);
+          background: supervisorMint, icon: Icons.check_circle_outline);
     }
     return SupervisorPill(label: t('متوسطة', 'Medium'), color: supervisorAmber,
-      background: supervisorAmberLight, icon: Icons.warning_amber_rounded);
+        background: supervisorAmberLight, icon: Icons.warning_amber_rounded);
   }
 }
 
@@ -1710,12 +1729,12 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
         child: Scaffold(
           backgroundColor: campusBg,
           appBar: supervisorHeader(context,
-            title: t('الفحص الميداني للإصلاح', 'On-site repair inspection'),
-            actions: [
-              SupervisorHeaderAction(icon: Icons.arrow_back_rounded,
-                label: t('رجوع', 'Back'),
-                onPressed: _busy ? null : () => Navigator.maybePop(context)),
-            ]),
+              title: t('الفحص الميداني للإصلاح', 'On-site repair inspection'),
+              actions: [
+                SupervisorHeaderAction(icon: Icons.arrow_back_rounded,
+                    label: t('رجوع', 'Back'),
+                    onPressed: _busy ? null : () => Navigator.maybePop(context)),
+              ]),
           body: SafeArea(
             top: false,
             child: SupervisorPageScroll(
@@ -1723,40 +1742,40 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                 _section([
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Container(width: 54, height: 54, decoration: BoxDecoration(color: supervisorMint,
-                      borderRadius: BorderRadius.circular(15)),
-                      child: const Icon(Icons.handyman_rounded, size: 30, color: campusGreen)),
+                        borderRadius: BorderRadius.circular(15)),
+                        child: const Icon(Icons.handyman_rounded, size: 30, color: campusGreen)),
                     const SizedBox(width: 10),
                     Expanded(child: Text(report.displayTitle(widget.isArabic),
-                      style: const TextStyle(color: campusDark, fontSize: 17, fontWeight: FontWeight.w900, height: 1.35))),
+                        style: const TextStyle(color: campusDark, fontSize: 17, fontWeight: FontWeight.w900, height: 1.35))),
                   ]),
                   const SizedBox(height: 8),
                   WorkflowValueRow(label: t('الموقع', 'Location'),
-                    value: widget.isArabic ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, stack: true),
+                      value: widget.isArabic ? report.locationAr : report.locationEn, icon: Icons.location_on_outlined, stack: true),
                   const Divider(height: 1),
                   WorkflowValueRow(label: t('الفني المسؤول', 'Responsible technician'),
-                    value: report.assignedWorker ?? t('غير مسند', 'Unassigned'), icon: Icons.person_outline, stack: true),
+                      value: report.assignedWorker ?? t('غير مسند', 'Unassigned'), icon: Icons.person_outline, stack: true),
                   const Divider(height: 1),
                   WorkflowValueRow(label: t('ملاحظات الفني', 'Technician notes'),
-                    value: (report.maintenanceNote ?? '').trim().isEmpty ? '—' : report.maintenanceNote!,
-                    icon: Icons.notes_rounded, stack: true),
+                      value: (report.maintenanceNote ?? '').trim().isEmpty ? '—' : report.maintenanceNote!,
+                      icon: Icons.notes_rounded, stack: true),
                   const SizedBox(height: 8),
                   WorkflowValueRow(label: t('القطع المستخدمة', 'Consumed parts'), value: _partsText(report, widget.isArabic),
-                    icon: Icons.inventory_2_outlined, tinted: true, stack: true),
+                      icon: Icons.inventory_2_outlined, tinted: true, stack: true),
                 ]),
                 const SizedBox(height: 12),
                 _section([
                   WorkflowHeading(label: t('صورة الفحص (مطلوبة)', 'Inspection photo (required)'), icon: Icons.camera_alt_outlined),
                   const SizedBox(height: 12),
-                    if (_photo != null)
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.memory(
-                          _photo!,
-                          height: 205,
-                          width: double.infinity,
-                          fit: BoxFit.contain,
-                        ),
+                  if (_photo != null)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        _photo!,
+                        height: 205,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
                       ),
+                    ),
 
                   WorkflowCaptureButton(
                     label: _capturing ? t('جاري فتح الكاميرا...', 'Opening camera...')
@@ -1801,88 +1820,88 @@ class _SupervisorInspectionPageState extends State<_SupervisorInspectionPage> {
                   WorkflowHeading(label: t('ملاحظات الفحص (اختياري)', 'Inspection notes (optional)'), icon: Icons.edit_note_rounded),
                   const SizedBox(height: 9),
                   TextField(controller: _notes, enabled: !_busy, maxLines: 3, maxLength: 5000,
-                    decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الفحص هنا...', 'Enter inspection notes...'))),
+                      decoration: workflowInputDecoration(hint: t('أدخل ملاحظات الفحص هنا...', 'Enter inspection notes...'))),
                 ]),
                 const SizedBox(height: 12),
                 _section([
                   WorkflowHeading(label: t('نتيجة الفحص', 'Inspection decision'), icon: Icons.verified_outlined),
                   const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        ChoiceChip(
-                          label: Text(t('اعتماد الإصلاح', 'Approve')),
-                          selected: _decision == 'Approved',
-                          onSelected: _busy
-                              ? null
-                              : (_) => setState(() => _decision = 'Approved'),
-                        ),
-                        ChoiceChip(
-                          label: Text(
-                            t('رفض وإعادة الإسناد', 'Reject & reassign'),
-                          ),
-                          selected: _decision == 'Rejected',
-                          onSelected: _busy
-                              ? null
-                              : (_) => setState(() => _decision = 'Rejected'),
-                        ),
-                      ],
-                    ),
-                    if (_decision == 'Rejected') ...[
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _reason,
-                        enabled: !_busy,
-                        maxLines: 3,
-                        maxLength: 5000,
-                        decoration: workflowInputDecoration(label: t(
-                          'سبب الرفض (مطلوب)', 'Rejection reason (required)')),
-                      ),
-                      const SizedBox(height: 8),
-                      SupervisorTechnicianPicker(
-                        workers: widget.workers, isArabic: widget.isArabic,
-                        department: _department, employeeId: _employee,
-                        reassignment: true, enabled: !_busy,
-                        onDepartmentChanged: (value) => setState(() {
-                          _department = value; _employee = null;
-                        }),
-                        onEmployeeChanged: (value) => setState(() => _employee = value),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.event),
-                        label: Text(
-                          '${t('موعد الإصلاح الجديد', 'New deadline')}: ${_dateText(_deadline)}',
-                        ),
-                        onPressed: _busy
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: Text(t('اعتماد الإصلاح', 'Approve')),
+                        selected: _decision == 'Approved',
+                        onSelected: _busy
                             ? null
-                            : () async {
-                          final date = await showDatePicker(
-                            context: context,
-                            initialDate: DateUtils.dateOnly(_deadline),
-                            firstDate: DateUtils.dateOnly(DateTime.now()),
-                            lastDate: DateTime.now().add(
-                              const Duration(days: 3650),
-                            ),
-                          );
-                          if (date != null && mounted)
-                            setState(() => _deadline = date);
-                        },
+                            : (_) => setState(() => _decision = 'Approved'),
+                      ),
+                      ChoiceChip(
+                        label: Text(
+                          t('رفض وإعادة الإسناد', 'Reject & reassign'),
+                        ),
+                        selected: _decision == 'Rejected',
+                        onSelected: _busy
+                            ? null
+                            : (_) => setState(() => _decision = 'Rejected'),
                       ),
                     ],
-                    if (_decision == 'Approved') ...[
-                      const SizedBox(height: 12),
-                      AbsorbPointer(absorbing: _busy, child: TechSignaturePadBox(
-                        title: t('توقيع المشرف', 'Supervisor signature'),
-                        initialBase64: _signature,
-                        onChanged: (value) => setState(() => _signature = value),
-                      )),
-                    ],
+                  ),
+                  if (_decision == 'Rejected') ...[
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _reason,
+                      enabled: !_busy,
+                      maxLines: 3,
+                      maxLength: 5000,
+                      decoration: workflowInputDecoration(label: t(
+                          'سبب الرفض (مطلوب)', 'Rejection reason (required)')),
+                    ),
+                    const SizedBox(height: 8),
+                    SupervisorTechnicianPicker(
+                      workers: widget.workers, isArabic: widget.isArabic,
+                      department: _department, employeeId: _employee,
+                      reassignment: true, enabled: !_busy,
+                      onDepartmentChanged: (value) => setState(() {
+                        _department = value; _employee = null;
+                      }),
+                      onEmployeeChanged: (value) => setState(() => _employee = value),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.event),
+                      label: Text(
+                        '${t('موعد الإصلاح الجديد', 'New deadline')}: ${_dateText(_deadline)}',
+                      ),
+                      onPressed: _busy
+                          ? null
+                          : () async {
+                        final date = await showDatePicker(
+                          context: context,
+                          initialDate: DateUtils.dateOnly(_deadline),
+                          firstDate: DateUtils.dateOnly(DateTime.now()),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 3650),
+                          ),
+                        );
+                        if (date != null && mounted)
+                          setState(() => _deadline = date);
+                      },
+                    ),
+                  ],
+                  if (_decision == 'Approved') ...[
+                    const SizedBox(height: 12),
+                    AbsorbPointer(absorbing: _busy, child: TechSignaturePadBox(
+                      title: t('توقيع المشرف', 'Supervisor signature'),
+                      initialBase64: _signature,
+                      onChanged: (value) => setState(() => _signature = value),
+                    )),
+                  ],
 
                   if (_error != null)
                     Padding(padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(_error!, style: const TextStyle(color: supervisorRed))),
+                        child: Text(_error!, style: const TextStyle(color: supervisorRed))),
                 ]),
                 const SizedBox(height: 12),
                 SupervisorButton(

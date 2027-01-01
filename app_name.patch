@@ -1,0 +1,46 @@
+diff --git a/ios/Runner/Info.plist b/ios/Runner/Info.plist
+index b3aae56..b996db7 100644
+--- a/ios/Runner/Info.plist
++++ b/ios/Runner/Info.plist
+@@ -7,7 +7,7 @@
+ 	<key>CFBundleDevelopmentRegion</key>
+ 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+ 	<key>CFBundleDisplayName</key>
+-	<string>Safe Campus</string>
++	<string>سلامتك</string>
+ 	<key>CFBundleExecutable</key>
+ 	<string>$(EXECUTABLE_NAME)</string>
+ 	<key>CFBundleIdentifier</key>
+diff --git a/web/index.html b/web/index.html
+index 7d24b16..be22162 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -35,13 +35,13 @@
+   <!-- iOS meta tags & icons -->
+   <meta name="mobile-web-app-capable" content="yes">
+   <meta name="apple-mobile-web-app-status-bar-style" content="black">
+-  <meta name="apple-mobile-web-app-title" content="safe_campus">
++  <meta name="apple-mobile-web-app-title" content="سلامتك">
+   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+ 
+   <!-- Favicon -->
+   <link rel="icon" type="image/png" href="favicon.png"/>
+ 
+-  <title>safe_campus</title>
++  <title>سلامتك</title>
+   <link rel="manifest" href="manifest.json">
+ </head>
+ <body>
+diff --git a/web/manifest.json b/web/manifest.json
+index 7fa4bff..7a2601f 100644
+--- a/web/manifest.json
++++ b/web/manifest.json
+@@ -1,6 +1,6 @@
+ {
+-    "name": "safe_campus",
+-    "short_name": "safe_campus",
++    "name": "سلامتك",
++    "short_name": "سلامتك",
+     "start_url": ".",
+     "display": "standalone",
+     "background_color": "#0175C2",
