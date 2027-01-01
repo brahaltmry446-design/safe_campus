@@ -11,34 +11,60 @@ typedef Json = Map<String, dynamic>;
 enum CampusRole { student, technician, supervisor }
 
 class CampusUser {
-  const CampusUser(this.id, this.name, this.role);
+  const CampusUser(this.id, this.name, this.role, {this.adminLevel});
+
   final String id;
   final String name;
   final CampusRole role;
+  final String? adminLevel;
+
+  bool get canAccessAdminDashboard =>
+      role == CampusRole.supervisor &&
+      (adminLevel == 'admin' || adminLevel == 'super_admin');
 
   factory CampusUser.fromResponse(Json data) {
     final user = data['user'];
-    if (user is! Json) throw const ApiException('Invalid user data');
+    if (user is! Json) {
+      throw const ApiException('Invalid user data');
+    }
+
     final raw = data['role'] ?? user['role'] ?? user['Role'];
+
     final role = switch (raw?.toString().trim().toLowerCase()) {
       'student' => CampusRole.student,
       'technician' || 'worker' => CampusRole.technician,
       'supervisor' => CampusRole.supervisor,
       _ => throw const ApiException('Unknown user role'),
     };
+
     final id =
         switch (role) {
           CampusRole.student => user['StudentID'] ?? user['studentId'],
           CampusRole.technician => user['EmployeeID'] ?? user['employeeId'],
           CampusRole.supervisor =>
-          user['SupervisorID'] ??
-              user['supervisorId'] ??
-              user['EmployeeID'] ??
-              user['employeeId'],
+            user['SupervisorID'] ??
+                user['supervisorId'] ??
+                user['EmployeeID'] ??
+                user['employeeId'],
         } ??
-            user['id'];
+        user['id'];
+
     final name = user['name'] ?? user['fullName'] ?? user['FullName'];
-    return CampusUser(_text(id is int ? id.toString() : id), _text(name), role);
+
+    final rawAdminLevel = role == CampusRole.supervisor
+        ? user['adminLevel'] ?? user['AdminLevel']
+        : null;
+
+    final adminLevel = rawAdminLevel is String
+        ? rawAdminLevel.trim().toLowerCase()
+        : null;
+
+    return CampusUser(
+      _text(id is int ? id.toString() : id),
+      _text(name),
+      role,
+      adminLevel: adminLevel,
+    );
   }
 }
 
@@ -95,18 +121,18 @@ class CampusClient {
   bool get legacy => _legacy;
 
   bool _legacyResponse(Json data) {
-    final record = data['user'];
-    return switch (mode) {
-      'legacy' => true,
-      'v2' => false,
-      'auto' =>
+  final record = data['user'];
+  return switch (mode) {
+    'legacy' => true,
+    'v2' => false,
+    'auto' =>
       !(record is Json &&
           record['id'] != null &&
           record['name'] != null &&
           data['role'] != null),
-      _ => throw const ApiException('Invalid API_MODE'),
-    };
-  }
+    _ => throw const ApiException('Invalid API_MODE'),
+  };
+}
 
   Json _account(Json payload) {
     final nested = payload['data'];
@@ -222,6 +248,8 @@ class CampusClient {
     required int locationId,
     required int categoryId,
     required String description,
+    String floorLevel = '',
+    String roomOrDetails = '',
     String riskLevel = 'Medium',
     bool isEmergency = false,
     double? latitude,
@@ -238,6 +266,8 @@ class CampusClient {
         'locationId': locationId,
         'categoryId': categoryId,
         'description': description.trim(),
+        'floorLevel': floorLevel.trim(),
+        'roomOrDetails': roomOrDetails.trim(),
         'riskLevel': riskLevel,
         'isEmergency': isEmergency,
         if (latitude != null) 'latitude': latitude,
@@ -289,24 +319,26 @@ class CampusClient {
       'Rejected',
     ];
     return valid.firstWhere(
-          (s) => s.toLowerCase() == key,
+      (s) => s.toLowerCase() == key,
       orElse: () => throw const ApiException('Invalid status'),
     );
   }
 
   Future<List<Json>> fetchRows(
-      String path, {
-        Map<String, String>? query,
-      }) async {
+    String path, {
+    Map<String, String>? query,
+  }) async {
     final data = await request('GET', path, query: query);
     if (data is Json) {
       final values =
           data['reports'] ??
-              data['tasks'] ??
-              data['incidentReports'] ??
-              data['incidents'] ??
-              data['items'] ??
-              data['data'];
+          data['tasks'] ??
+          data['incidentReports'] ??
+          data['incidents'] ??
+          data['locations'] ??
+          data['categories'] ??
+          data['items'] ??
+          data['data'];
       if (values is List && values.every((e) => e is Json)) {
         return values.cast<Json>();
       }
@@ -318,23 +350,23 @@ class CampusClient {
   }
 
   Future<Json> _object(
-      String method,
-      String path, {
-        Json? body,
-        bool public = false,
-      }) async {
+    String method,
+    String path, {
+    Json? body,
+    bool public = false,
+  }) async {
     final data = await request(method, path, body: body, public: public);
     if (data is! Json) throw const ApiException('Expected a JSON object');
     return data;
   }
 
   Future<Object?> request(
-      String method,
-      String path, {
-        Json? body,
-        Map<String, String>? query,
-        bool public = false,
-      }) async {
+    String method,
+    String path, {
+    Json? body,
+    Map<String, String>? query,
+    bool public = false,
+  }) async {
     final token = public ? null : _token;
     if (token != null && _user == null && path != '/auth/me') {
       throw const ApiException('Session not verified');
@@ -347,9 +379,9 @@ class CampusClient {
     ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final isAllowedLocalHttp =
         allowLocalHttp &&
-            uri.scheme == 'http' &&
-            (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
-                _isPrivateLanHost(uri.host));
+        uri.scheme == 'http' &&
+        (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+            _isPrivateLanHost(uri.host));
     if (uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         !(uri.scheme == 'https' || isAllowedLocalHttp)) {
@@ -408,10 +440,9 @@ class CampusClient {
 
     final isAllowedLocalHttp =
         allowLocalHttp &&
-            uri.scheme == 'http' &&
-            (const {'localhost', '127.0.0.1', '10.0.2.2'}
-                .contains(uri.host) ||
-                _isPrivateLanHost(uri.host));
+        uri.scheme == 'http' &&
+        (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+            _isPrivateLanHost(uri.host));
 
     if (uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
@@ -457,14 +488,10 @@ class CampusClient {
         await _clear();
       }
 
-      final data = response.body.isNotEmpty
-          ? jsonDecode(response.body)
-          : null;
+      final data = response.body.isNotEmpty ? jsonDecode(response.body) : null;
 
-      if (response.statusCode < 200 ||
-          response.statusCode >= 300) {
-        final message =
-        data is Map ? data['message'] : null;
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = data is Map ? data['message'] : null;
 
         throw ApiException(
           message is String ? message : 'Image upload failed',

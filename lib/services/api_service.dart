@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
@@ -29,7 +30,12 @@ class ApiService {
     );
     return {
       'role': user.role.name,
-      'user': {'id': user.id, 'fullName': user.name, 'name': user.name},
+      'user': {
+        'id': user.id,
+        'fullName': user.name,
+        'name': user.name,
+        if (user.adminLevel != null) 'adminLevel': user.adminLevel,
+      },
     };
   }
 
@@ -50,16 +56,18 @@ class ApiService {
   }
 
   static Json _report(Json r) {
-    final categoryName = (r['category'] is Map
-        ? (r['category'] as Map)['CategoryName']
-        : null) ??
+    final categoryName =
+        (r['category'] is Map
+            ? (r['category'] as Map)['CategoryName']
+            : null) ??
         r['CategoryName'] ??
         r['categoryName'];
 
     return {
       ...r,
       if (categoryName != null) 'CategoryName': categoryName,
-      'location': r['location'] ??
+      'location':
+          r['location'] ??
           {
             for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
               f: r[f],
@@ -86,11 +94,11 @@ class ApiService {
       );
       return rows
           .where((r) {
-        final owner = r['studentId'] ?? r['StudentID'];
-        return u?.role != CampusRole.student ||
-            owner == null ||
-            owner.toString() == u?.id;
-      })
+            final owner = r['studentId'] ?? r['StudentID'];
+            return u?.role != CampusRole.student ||
+                owner == null ||
+                owner.toString() == u?.id;
+          })
           .map(_report)
           .toList();
     }
@@ -130,6 +138,8 @@ class ApiService {
         locationId: locationId!,
         categoryId: categoryId!,
         description: problemDescription,
+        floorLevel: floorLevel,
+        roomOrDetails: roomOrDetails,
         riskLevel: riskLevel,
         isEmergency: isEmergency,
         latitude: latitude,
@@ -179,8 +189,9 @@ class ApiService {
   }) async {
     final owner = api.user;
     if (api.legacy) {
-      final employee =
-      owner?.role == CampusRole.technician ? owner!.id : employeeId;
+      final employee = owner?.role == CampusRole.technician
+          ? owner!.id
+          : employeeId;
       return api.fetchRows(
         '/maintenance/tasks',
         query: {
@@ -328,7 +339,7 @@ class ApiService {
   }) async {
     final id = _clean(taskId);
     final cleanSig =
-    (technicianSignature != null && technicianSignature.trim().isNotEmpty)
+        (technicianSignature != null && technicianSignature.trim().isNotEmpty)
         ? technicianSignature.trim()
         : null;
 
@@ -446,14 +457,15 @@ class ApiService {
           final list = detail['incidentReports'] as List;
           final task = (detail['tasks'] as List).firstOrNull;
           final incident = list.firstOrNull;
-          final categoryName = r['CategoryName'] ??
+          final categoryName =
+              r['CategoryName'] ??
               (r['category'] is Map
                   ? (r['category'] as Map)['CategoryName']
                   : null);
           final approvedAt = incident?['ApprovedAt'];
-          final techSig = (incident?['TechnicianSignature'] ??
-              task?['TechnicianSignature'])
-              ?.toString();
+          final techSig =
+              (incident?['TechnicianSignature'] ?? task?['TechnicianSignature'])
+                  ?.toString();
           final supSig = incident?['SupervisorSignature']?.toString();
           return <String, dynamic>{
             ...r,
@@ -493,13 +505,13 @@ class ApiService {
       'reportId': payload['reportId'].toString(),
       'rootCause': (payload['rootCause'] ?? '').toString().trim(),
       'actionsTaken':
-      (payload['actionsTaken'] ?? payload['summaryActions'] ?? '')
+          (payload['actionsTaken'] ?? payload['summaryActions'] ?? '')
+              .toString()
+              .trim(),
+      'impactAssessment': (payload['impactAssessment'] ?? '').toString().trim(),
+      'preventiveRecommendations': (payload['preventiveRecommendations'] ?? '')
           .toString()
           .trim(),
-      'impactAssessment':
-      (payload['impactAssessment'] ?? '').toString().trim(),
-      'preventiveRecommendations':
-      (payload['preventiveRecommendations'] ?? '').toString().trim(),
       if (api.legacy && payload['reportStatus'] != null)
         'reportStatus': payload['reportStatus'],
       if (api.legacy && techSig != null && techSig.isNotEmpty)
@@ -512,11 +524,7 @@ class ApiService {
     };
 
     if (api.legacy) {
-      return api.request(
-        'POST',
-        '/operations/incidents',
-        body: cleanBody,
-      );
+      return api.request('POST', '/operations/incidents', body: cleanBody);
     }
 
     final owner = api.user;
@@ -538,8 +546,9 @@ class ApiService {
     required String reportId,
     required String supervisorId,
   }) async {
-    final effectiveSupervisorId =
-    supervisorId.trim().isNotEmpty ? supervisorId.trim() : api.user!.id;
+    final effectiveSupervisorId = supervisorId.trim().isNotEmpty
+        ? supervisorId.trim()
+        : api.user!.id;
     if (api.legacy) {
       return api.request(
         'PATCH',
@@ -673,10 +682,10 @@ class ApiService {
   }
 
   static Future<Object?> sendSosAlert(
-      String alertType, {
-        double? latitude,
-        double? longitude,
-      }) {
+    String alertType, {
+    double? latitude,
+    double? longitude,
+  }) {
     return api.request(
       'POST',
       '/sos',
@@ -697,10 +706,7 @@ class ApiService {
           .toList();
     }
     if (res is List) {
-      return res
-          .whereType()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      return res.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
     }
     return const [];
   }

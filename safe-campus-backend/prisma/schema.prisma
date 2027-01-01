@@ -21,6 +21,7 @@
     BuildingName        String
     FloorLevel          String
     RoomOrDetails       String
+    LocationGroup       String                @default("أخرى")
     periodicInspections PERIODIC_INSPECTION[]
     reports             HAZARD_REPORT[]
   }
@@ -32,6 +33,7 @@
   }
 
   model SUPERVISOR {
+    AdminLevel          String                @default("supervisor")
     SupervisorID        String                @id
     Username            String                @unique
     Password            String
@@ -116,6 +118,11 @@
     LocationID         Int
     location           LOCATION                   @relation(fields: [LocationID], references: [LocationID])
     CategoryID         Int
+    DuplicateOfReportID  String?
+    DuplicateMatchMethod String?
+    DuplicateLocationKey String?
+    FloorLevel    String?
+    RoomOrDetails String?
     category           HAZARD_CATEGORY            @relation(fields: [CategoryID], references: [CategoryID])
     ChecklistItemID    Int?
     checklistItem      INSPECTION_CHECKLIST_ITEM? @relation(fields: [ChecklistItemID], references: [ItemID])
@@ -136,6 +143,12 @@
     maintenanceTasks   MAINTENANCE_TASK[]
     repairRating       REPAIR_RATING?
     notifications      NOTIFICATION[]
+    HAZARD_REPORT       HAZARD_REPORT?  @relation("HAZARD_REPORTToHAZARD_REPORT", fields: [DuplicateOfReportID], references: [ReportID], onDelete: Restrict)
+    other_HAZARD_REPORT HAZARD_REPORT[] @relation("HAZARD_REPORTToHAZARD_REPORT")
+
+    @@index([DuplicateOfReportID])
+    @@index([DuplicateLocationKey, CurrentStatus, SubmissionDate], map: "HAZARD_REPORT_duplicate_lookup_idx")
+    @@index([LocationID, CategoryID, CurrentStatus, SubmissionDate], map: "HAZARD_REPORT_incident_lookup_idx")
   }
 
   model REPORT_PHOTO {
@@ -258,4 +271,9 @@
     MessageContent   String
     IsRead           Boolean       @default(false)
     CreatedAt        DateTime      @default(now())
+  }
+
+  model REPORT_DUPLICATE_LOCK {
+    LockKey   String   @id
+    TouchedAt DateTime
   }
