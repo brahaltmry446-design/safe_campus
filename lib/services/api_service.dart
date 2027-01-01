@@ -165,6 +165,7 @@ class ApiService {
     );
   }
 
+<<<<<<< Updated upstream
   static Future<void> separateLinkedReport(String primaryId, String childId) async {
     final owner = api.user;
     await api.request(
@@ -173,6 +174,51 @@ class ApiService {
       body: <String, dynamic>{},
     );
     _ensureSame(owner);
+=======
+  static Future<Json> sendSosAlert({
+    required String alertType,
+    double? latitude,
+    double? longitude,
+    String? message,
+  }) async {
+    if (api.user?.role != CampusRole.student) {
+      throw const ApiException('Student sign-in required');
+    }
+    final normalized = alertType.trim().toLowerCase();
+    final payload = <String, dynamic>{
+      'alertType': normalized,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (message != null && message.trim().isNotEmpty)
+        'message': message.trim(),
+    };
+
+    final res = await api.request('POST', '/sos', body: payload);
+    if (res is Map<String, dynamic>) return res;
+    if (res is Map) return Map<String, dynamic>.from(res);
+    return {'data': res};
+  }
+
+  static Future<List<Json>> getSosAlerts({bool activeOnly = true}) async {
+    final res = await api.request(
+      'GET',
+      '/sos',
+      query: {'activeOnly': activeOnly.toString()},
+    );
+    if (res is List) {
+      return res
+          .whereType()
+          .map((e) => _report(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType()
+          .map((e) => _report(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    return const [];
+>>>>>>> Stashed changes
   }
 
   static Future<Object?> updateReportStatus({
@@ -593,6 +639,7 @@ class ApiService {
     }
     return api.getNotifications(unreadOnly: unreadOnly);
   }
+<<<<<<< Updated upstream
 
   // ==========================================
   // SOS Emergency Alerts
@@ -725,3 +772,6 @@ class ApiService {
     return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }
+=======
+}
+>>>>>>> Stashed changes
