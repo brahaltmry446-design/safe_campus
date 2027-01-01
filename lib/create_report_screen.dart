@@ -225,7 +225,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         imageUrls.add(imageUrl);
       }
 
-      await ApiService.createReport(
+      final result = await ApiService.createReport(
         locationId: _locationId,
         categoryId: widget.categoryId,
         studentId: widget.studentId,
@@ -241,6 +241,7 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
         imageUrls: imageUrls,
       );
 
+      final grouped = result is Map && result['isGroupedDuplicate'] == true;
       if (!mounted) return;
       setState(() => _isSubmitting = false);
 
@@ -283,10 +284,15 @@ class _CreateReportScreenState extends State<CreateReportScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  t(
-                    'تم حفظ بلاغك في قاعدة البيانات وسيتم مراجعته من قبل فريق الصيانة.',
-                    'Your report has been saved and will be reviewed by maintenance.',
-                  ),
+                  grouped
+                      ? t(
+                          'تم حفظ بلاغك وربطه ببلاغ قائم عن نفس المشكلة. يمكنك متابعة حالة الإصلاح من بلاغاتي.',
+                          'Your submission was saved and linked to an existing report about the same issue. Follow its repair in My Reports.',
+                        )
+                      : t(
+                          'تم حفظ بلاغك في قاعدة البيانات وسيتم مراجعته من قبل فريق الصيانة.',
+                          'Your report has been saved and will be reviewed by maintenance.',
+                        ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 13, color: _textMuted),
                 ),

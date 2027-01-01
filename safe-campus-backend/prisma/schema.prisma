@@ -143,8 +143,8 @@
     maintenanceTasks   MAINTENANCE_TASK[]
     repairRating       REPAIR_RATING?
     notifications      NOTIFICATION[]
-    HAZARD_REPORT       HAZARD_REPORT?  @relation("HAZARD_REPORTToHAZARD_REPORT", fields: [DuplicateOfReportID], references: [ReportID], onDelete: Restrict)
-    other_HAZARD_REPORT HAZARD_REPORT[] @relation("HAZARD_REPORTToHAZARD_REPORT")
+    duplicateOf        HAZARD_REPORT?  @relation("ReportDuplicates", fields: [DuplicateOfReportID], references: [ReportID], onDelete: Restrict)
+    duplicateReports   HAZARD_REPORT[] @relation("ReportDuplicates")
 
     @@index([DuplicateOfReportID])
     @@index([DuplicateLocationKey, CurrentStatus, SubmissionDate], map: "HAZARD_REPORT_duplicate_lookup_idx")

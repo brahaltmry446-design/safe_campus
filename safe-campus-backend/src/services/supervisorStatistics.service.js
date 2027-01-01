@@ -185,7 +185,7 @@ async function optionalRows(name, read) {
 async function getSupervisorStatistics(db, user, days, now = new Date()) {
   if (user?.role !== 'supervisor' || !user.id) throw new StatisticsError(403, 'Access denied');
   const window = dateWindow(days, now);
-  const periodFilter = { SubmissionDate: { gte: window.reportStart, lte: window.reportEnd } };
+  const periodFilter = { DuplicateOfReportID: null, SubmissionDate: { gte: window.reportStart, lte: window.reportEnd } };
 
   // Core reports do not depend on the ratings, inspections, or maintenance relations.
   const reports = await db.hAZARD_REPORT.findMany({

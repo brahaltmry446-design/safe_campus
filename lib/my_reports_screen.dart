@@ -27,6 +27,7 @@ class ReportItem {
   final int? categoryId;
   final int? locationId;
   final bool isEmergency;
+  final bool isGroupedDuplicate;
   final String severity; // 'low', 'medium', 'high'
   final IconData icon;
   final Color categoryColor;
@@ -46,6 +47,7 @@ class ReportItem {
     this.categoryId,
     this.locationId,
     this.isEmergency = false,
+    this.isGroupedDuplicate = false,
     required this.severity,
     required this.icon,
     required this.categoryColor,
@@ -85,8 +87,8 @@ class ReportItem {
         ? Map<String, dynamic>.from(json['location'] as Map)
         : <String, dynamic>{};
     final building = (location['BuildingName'] ?? '').toString().trim();
-    final floor = (location['FloorLevel'] ?? '').toString().trim();
-    final room = (location['RoomOrDetails'] ?? '').toString().trim();
+    final floor = (json['FloorLevel'] ?? location['FloorLevel'] ?? '').toString().trim();
+    final room = (json['RoomOrDetails'] ?? location['RoomOrDetails'] ?? '').toString().trim();
     final locationParts = [
       building,
       floor,
@@ -126,6 +128,7 @@ class ReportItem {
       locationId: int.tryParse((location['LocationID'] ?? json['LocationID'] ?? json['locationId'] ?? '').toString()),
       isEmergency: json['IsEmergency'] == true || json['isEmergency'] == true ||
           id.toUpperCase().startsWith('SOS'),
+      isGroupedDuplicate: json['isGroupedDuplicate'] == true,
       severity: severity,
       icon: _iconForCategory(categoryName),
       categoryColor: _colorForCategory(categoryName),
@@ -434,6 +437,23 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                       const Divider(height: 13, color: campusBorder),
                       _detailRow(Icons.calendar_today_outlined, t('تاريخ الإرسال', 'Submitted Date'), report.date),
                     ])),
+                    if (report.isGroupedDuplicate) ...[
+                      const SizedBox(height: 12),
+                      CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        CampusSectionTitle(title: t('مرتبط بمشكلة قائمة', 'Linked to an existing incident'),
+                          icon: Icons.link_outlined),
+                        const SizedBox(height: 8),
+                        Text(t('بلاغك وصورك محفوظة بشكل مستقل، وتتم متابعة حالة الإصلاح مع البلاغ الأساسي.',
+                          'Your submission and photos are retained separately, and repair progress follows the primary report.'),
+                          style: const TextStyle(color: campusDark, fontSize: 13)),
+                        if (report.status == 'resolved') ...[
+                          const SizedBox(height: 6),
+                          Text(t('تقييم الإصلاح متاح لصاحب البلاغ الأساسي فقط.',
+                            'The repair rating is available to the primary reporter only.'),
+                            style: const TextStyle(color: campusMuted, fontSize: 12)),
+                        ],
+                      ])),
+                    ],
                     const SizedBox(height: 12),
                     CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       CampusSectionTitle(title: t('مراحل متابعة البلاغ', 'Report status history'),
@@ -446,7 +466,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                         for (var index = 0; index < report.history.length; index++)
                           _historyStep(ctx, report.history[index], index == report.history.length - 1),
                     ])),
-                    if (report.status == 'resolved' && activeUser?.role == CampusRole.student) ...[
+                    if (report.status == 'resolved' && !report.isGroupedDuplicate && activeUser?.role == CampusRole.student) ...[
                       const SizedBox(height: 12),
                       RepairRatingPanel(reportId: report.id, isArabic: widget.isArabic, readOnly: false),
                     ],
@@ -906,6 +926,13 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                                 ),
                               ],
                             ),
+                          if (item.isGroupedDuplicate) ...[
+                            const SizedBox(height: 8),
+                            Text(t('مرتبط ببلاغ قائم', 'Linked to an existing report'),
+                              key: ValueKey('student_grouped_${item.id}'),
+                              style: const TextStyle(color: campusGreen, fontSize: 12,
+                                fontWeight: FontWeight.w700)),
+                          ],
                           const SizedBox(height: 10),
                           const Divider(height: 1, color: Color(0xFFDDE7E0)),
                           const SizedBox(height: 10),

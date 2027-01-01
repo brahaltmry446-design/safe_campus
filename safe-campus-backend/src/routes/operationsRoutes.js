@@ -211,10 +211,13 @@
 
           const report = await prisma.hAZARD_REPORT.findUnique({
               where: { ReportID: reportId },
-              select: { ReportID: true },
+              select: { ReportID: true, DuplicateOfReportID: true },
           });
           if (!report) {
               return res.status(404).json({ message: 'Hazard report not found' });
+          }
+          if (report.DuplicateOfReportID) {
+              return res.status(409).json({ message: 'Use the primary report or separate this submission first' });
           }
 
           const incident = await prisma.$transaction(async (tx) => {

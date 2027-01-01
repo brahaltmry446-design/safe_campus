@@ -95,7 +95,7 @@ function alertMessage(url, body) {
 function watch(req, res, next) {
   if (req.method === 'POST') {
     res.on('finish', () => {
-      if (res.statusCode < 200 || res.statusCode >= 300) return;
+      if (res.statusCode < 200 || res.statusCode >= 300 || res.locals.groupedDuplicate === true) return;
       // يُقرأ الجسم هنا لأنه لم يكن محللاً بعد عند وصول الطلب
       const message = alertMessage(req.originalUrl.split('?')[0], req.body);
       if (message) send(message).catch((error) => console.error('Push failed:', error.name));

@@ -110,9 +110,10 @@ class IncidentReportData {
 
     final building =
     (loc['BuildingName'] ?? loc['buildingName'] ?? '').toString();
-    final room = (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
+    final floor = (rep['FloorLevel'] ?? json['FloorLevel'] ?? loc['FloorLevel'] ?? '').toString();
+    final room = (rep['RoomOrDetails'] ?? json['RoomOrDetails'] ?? loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '').toString();
     final locText =
-    [building, room].where((e) => e.trim().isNotEmpty).join(' - ');
+    {building, floor, room}.where((e) => e.trim().isNotEmpty).join(' - ');
 
     final rawStatus = (inc['ReportStatus'] ??
         json['ReportStatus'] ??

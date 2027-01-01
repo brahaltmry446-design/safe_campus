@@ -6,6 +6,7 @@
  const { z } = require('zod');
  const { authorizeRoles } = require('../middleware/roleMiddleware');
 const { SUPERVISORS, notify } = require('../services/notify');
+const { updateReportStatus } = require('../services/duplicateReport.service');
 
  // ==========================================
  // Helpers
@@ -531,6 +532,10 @@ const { SUPERVISORS, notify } = require('../services/notify');
                          );
                      }
 
+                     if (report.DuplicateOfReportID) {
+                         throw routeError(409, 'Use the primary report or separate this submission first');
+                     }
+
                      const existingTask =
                          await tx.mAINTENANCE_TASK.findFirst({
                              where: {
@@ -574,19 +579,7 @@ const { SUPERVISORS, notify } = require('../services/notify');
                          });
 
                      if (report.CurrentStatus !== 'In Progress') {
-                         await tx.hAZARD_REPORT.update({
-                             where: {
-                                 ReportID: reportId,
-                             },
-                             data: {
-                                 CurrentStatus: 'In Progress',
-                                 statusHistory: {
-                                     create: {
-                                         StatusName: 'In Progress',
-                                     },
-                                 },
-                             },
-                         });
+                         await updateReportStatus(tx, reportId, 'In Progress');
                      }
 
                      await notify(tx, reportId, { id: employeeId, role: 'technician' },
@@ -658,15 +651,7 @@ const { SUPERVISORS, notify } = require('../services/notify');
              }
              // A rejected task remains Reopened until the new assignee accepts it.
              if (!['In Progress', 'Reopened'].includes(existing.report.CurrentStatus)) {
-                 await tx.hAZARD_REPORT.update({
-                     where: { ReportID: existing.ReportID },
-                     data: {
-                         CurrentStatus: 'In Progress',
-                         statusHistory: {
-                             create: { StatusName: 'In Progress' },
-                         },
-                     },
-                 });
+                 await updateReportStatus(tx, existing.ReportID, 'In Progress');
              }
              return tx.mAINTENANCE_TASK.findUnique({ where: { TaskID: taskId }, include: taskInclude });
          }, transactionOptions);
@@ -868,19 +853,7 @@ const { SUPERVISORS, notify } = require('../services/notify');
                          existingTask.report.CurrentStatus !==
                          nextReportStatus
                      ) {
-                         await tx.hAZARD_REPORT.update({
-                             where: {
-                                 ReportID: existingTask.ReportID,
-                             },
-                             data: {
-                                 CurrentStatus: nextReportStatus,
-                                 statusHistory: {
-                                     create: {
-                                         StatusName: nextReportStatus,
-                                     },
-                                 },
-                             },
-                         });
+                         await updateReportStatus(tx, existingTask.ReportID, nextReportStatus);
                      }
 
                      if (finalStatus === 'Completed') {
@@ -1080,19 +1053,7 @@ const { SUPERVISORS, notify } = require('../services/notify');
                          task.report.CurrentStatus !==
                          nextReportStatus
                      ) {
-                         await tx.hAZARD_REPORT.update({
-                             where: {
-                                 ReportID: task.ReportID,
-                             },
-                             data: {
-                                 CurrentStatus: nextReportStatus,
-                                 statusHistory: {
-                                     create: {
-                                         StatusName: nextReportStatus,
-                                     },
-                                 },
-                             },
-                         });
+                         await updateReportStatus(tx, task.ReportID, nextReportStatus);
                      }
 
                      const worker = { id: isApproved ? task.EmployeeID : reassignEmployeeId, role: 'technician' };

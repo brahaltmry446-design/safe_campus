@@ -165,6 +165,16 @@ class ApiService {
     );
   }
 
+  static Future<void> separateLinkedReport(String primaryId, String childId) async {
+    final owner = api.user;
+    await api.request(
+      'POST',
+      '/reports/${_clean(primaryId)}/duplicates/${_clean(childId)}/separate',
+      body: <String, dynamic>{},
+    );
+    _ensureSame(owner);
+  }
+
   static Future<Object?> updateReportStatus({
     required String reportId,
     required String status,

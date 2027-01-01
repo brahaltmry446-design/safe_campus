@@ -12,7 +12,7 @@ const ratingSelect = {
 };
 
 const reportSelect = {
-  ReportID: true, StudentID: true, CurrentStatus: true,
+  ReportID: true, StudentID: true, CurrentStatus: true, DuplicateOfReportID: true,
   repairRating: { select: ratingSelect },
   maintenanceTasks: {
     select: {
@@ -39,7 +39,7 @@ function assertAccess(report, user, write = false) {
 }
 
 function approvedTask(report) {
-  if (report.CurrentStatus !== 'Resolved') return null;
+  if (report.DuplicateOfReportID || report.CurrentStatus !== 'Resolved') return null;
   const tasks = report.maintenanceTasks || [];
   // An active or unknown task cannot be considered a final repair.
   if (tasks.some(task => task.TaskStatus !== 'Verified')) return null;

@@ -175,13 +175,15 @@ class StaffReport {
           '')
           .toString()
           .trim(),
-      (locationObj['FloorLevel'] ??
+      (reportObj['FloorLevel'] ??
+          locationObj['FloorLevel'] ??
           locationObj['floorLevel'] ??
           reportObj['floorLevel'] ??
           '')
           .toString()
           .trim(),
-      (locationObj['RoomOrDetails'] ??
+      (reportObj['RoomOrDetails'] ??
+          locationObj['RoomOrDetails'] ??
           locationObj['roomOrDetails'] ??
           reportObj['roomOrDetails'] ??
           '')

@@ -39,6 +39,9 @@ class SupervisorReport {
   final bool isEmergency;
   final String? assignedTeamId, assignedTeamName;
   final List<Map<String, dynamic>> inspectionHistory;
+  final List<Map<String, dynamic>> linkedReports;
+
+  int get submissionCount => 1 + linkedReports.length;
 
   bool get canAssign =>
       taskId == null &&
@@ -78,6 +81,7 @@ class SupervisorReport {
     this.assignedTeamId,
     this.assignedTeamName,
     this.inspectionHistory = const [],
+    this.linkedReports = const [],
     this.assignedWorker,
     this.assignedEmployeeId,
     this.consumedParts,
@@ -143,8 +147,8 @@ class SupervisorReport {
 
     final building = (loc['BuildingName'] ?? loc['buildingName'] ?? '')
         .toString();
-    final floor = (loc['FloorLevel'] ?? loc['floorLevel'] ?? '').toString();
-    final room = (loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '')
+    final floor = (json['FloorLevel'] ?? loc['FloorLevel'] ?? loc['floorLevel'] ?? '').toString();
+    final room = (json['RoomOrDetails'] ?? loc['RoomOrDetails'] ?? loc['roomOrDetails'] ?? '')
         .toString();
     final locText = {
       building,
@@ -316,6 +320,11 @@ class SupervisorReport {
       assignedTeamId: workerOption?.teamId,
       assignedTeamName: workerOption?.teamName,
       inspectionHistory: inspectionHistory,
+      linkedReports: json['duplicateReports'] is List
+          ? [for (final item in json['duplicateReports'] as List)
+              if (item is Map && item['ReportID'] is String)
+                Map<String, dynamic>.from(item)]
+          : const [],
       assignedWorker: workerName,
       assignedEmployeeId: workerId,
       consumedParts: parsedParts,
@@ -333,6 +342,7 @@ class SupervisorDashboardScreen extends StatefulWidget {
   final VoidCallback? onLogout;
   final Future<List<Map<String, dynamic>>> Function()? loadReports;
   final Future<List<Map<String, dynamic>>> Function()? loadWorkers;
+  final Future<void> Function(String primaryId, String childId)? separateLinkedReport;
 
   const SupervisorDashboardScreen({
     super.key,
@@ -342,6 +352,7 @@ class SupervisorDashboardScreen extends StatefulWidget {
     this.onLogout,
     this.loadReports,
     this.loadWorkers,
+    this.separateLinkedReport,
   });
 
   @override
@@ -952,6 +963,99 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     ]));
   }
 
+  Widget _linkedReportsPanel(BuildContext sheetContext, SupervisorReport report) {
+    return SupervisorPanel(
+      key: const ValueKey('supervisor_linked_reports_panel'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        WorkflowHeading(label: t('البلاغات المرتبطة', 'Linked submissions'), icon: Icons.link_outlined),
+        const SizedBox(height: 8),
+        Text(t('${report.submissionCount} بلاغات عن هذه المشكلة • مهمة صيانة واحدة',
+          '${report.submissionCount} submissions about this issue • one repair'),
+          style: const TextStyle(color: campusGreen, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 7),
+        Text(t('راجع البلاغات المرتبطة. افصل أي بلاغ إذا تبيّن أنه يتعلق بمشكلة مختلفة.',
+          'Review linked submissions. Separate any report if it concerns a different issue.'),
+          style: const TextStyle(color: campusMuted, fontSize: 12)),
+        for (final row in report.linkedReports) ...[
+          const Divider(height: 18),
+          Material(
+            type: MaterialType.transparency,
+            child: ExpansionTile(
+              key: ValueKey('linked_report_${row['ReportID']}'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              title: Text(
+                row['student'] is Map
+                    ? ((row['student'] as Map)['FullName'] ?? t('مُبلّغ جامعي', 'Campus reporter')).toString()
+                    : t('مُبلّغ جامعي', 'Campus reporter'),
+                style: const TextStyle(color: campusDark, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                (row['ProblemDescription'] ?? '').toString(),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: campusMuted, fontSize: 12),
+              ),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SelectableText('#${row['ReportID']}', textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontSize: 11, color: campusMuted)),
+                const SizedBox(height: 6),
+                Text((row['ProblemDescription'] ?? '').toString(),
+                  style: const TextStyle(color: campusDark, fontSize: 13)),
+                const SizedBox(height: 6),
+                Text(_reportDate(row['SubmissionDate']?.toString()),
+                  style: const TextStyle(color: campusMuted, fontSize: 12)),
+                Text(row['DuplicateMatchMethod'] == 'GEMINI'
+                  ? t('مطابقة دلالية بالذكاء الاصطناعي', 'AI semantic match')
+                  : t('مطابقة وصف البلاغ والموقع', 'Matching report description and location'),
+                  style: const TextStyle(color: campusGreen, fontSize: 12)),
+                if (row['photos'] is List)
+                  for (final photo in row['photos'] as List)
+                    if (photo is Map && photo['ImageURL'] is String && (photo['ImageURL'] as String).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.network(photo['ImageURL'] as String,
+                            height: 140, fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => Text(t('تعذر تحميل صورة البلاغ', 'Failed to load report photo'),
+                              style: const TextStyle(color: campusMuted))),
+                        ),
+                      ),
+                TextButton.icon(
+                  key: ValueKey('separate_linked_${row['ReportID']}'),
+                  style: TextButton.styleFrom(foregroundColor: supervisorRed),
+                  icon: const Icon(Icons.link_off_outlined),
+                  label: Text(t('فصل البلاغ', 'Separate report')),
+                  onPressed: () async {
+                    final confirmed = await showDialog<bool>(
+                      context: sheetContext,
+                      builder: (dialogContext) => AlertDialog(
+                        title: Text(t('فصل البلاغ؟', 'Separate this report?')),
+                        content: Text(t('سيظهر البلاغ مستقلاً بانتظار المراجعة، ولن تُحذف بياناته أو صوره.',
+                          'The submission will appear as a separate pending report. Its data and photos will be retained.')),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(t('إلغاء', 'Cancel'))),
+                          FilledButton(
+                            key: const ValueKey('confirm_separate_report'),
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            child: Text(t('تأكيد الفصل', 'Confirm separation'))),
+                        ],
+                      ),
+                    );
+                    if (confirmed == true && sheetContext.mounted) {
+                      Navigator.pop(sheetContext, 'separate:${row['ReportID']}');
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
   Future<void> _openDetails(SupervisorReport report) async {
     final assigned = report.assignedEmployeeId != null || report.taskId != null;
     final action = await showModalBottomSheet<String>(
@@ -1000,6 +1104,10 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 ]),
               ),
               const SizedBox(height: 12),
+              if (report.linkedReports.isNotEmpty) ...[
+                _linkedReportsPanel(ctx, report),
+                const SizedBox(height: 12),
+              ],
               if (!assigned) ...[
                 _basicReportInfo(ctx, report),
                 const SizedBox(height: 12),
@@ -1153,6 +1261,20 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     if (!mounted) return;
     if (action == 'edit') await _assignWorkerDialog(report, edit: true);
     if (action == 'inspect') await _openInspection(report);
+    if (action != null && action.startsWith('separate:')) {
+      try {
+        final separate = widget.separateLinkedReport ?? ApiService.separateLinkedReport;
+        await separate(report.backendReportId, action.substring('separate:'.length));
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+          Text(t('تم فصل البلاغ بنجاح', 'Report separated successfully'))));
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+          Text(t('تعذر فصل البلاغ. حدّث البيانات وحاول مرة أخرى.', 'Unable to separate the report. Refresh and try again.'))));
+      }
+      if (mounted) await _loadDashboardData();
+    }
   }
 
   Future<void> _logout() async {
@@ -1405,7 +1527,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
             style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
         const SizedBox(height: 4),
         Text('${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-            style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
+          style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
+        if (item.linkedReports.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SupervisorPill(
+            label: t('${item.submissionCount} بلاغات عن نفس المشكلة', '${item.submissionCount} submissions for the same issue'),
+            color: campusGreen, background: supervisorMint, icon: Icons.link_outlined),
+        ],
         const SizedBox(height: 9),
         SupervisorPill(label: _statusLabel(item), color: statusColor,
             background: statusTint, icon: statusIcon),
