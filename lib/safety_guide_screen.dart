@@ -2,19 +2,27 @@ import 'package:flutter/material.dart';
 
 import 'services/api_service.dart';
 import 'widgets/emergency_alert_box.dart';
+import 'widgets/campus_design.dart';
 
 class SafetyGuideScreen extends StatelessWidget {
   final bool isArabic;
 
-  const SafetyGuideScreen({super.key, this.isArabic = true});
+  final bool embedded;
+  final VoidCallback? onVoiceSos;
+  final Future<void> Function()? onAlertSent;
+
+  const SafetyGuideScreen({
+    super.key, this.isArabic = true, this.embedded = false,
+    this.onVoiceSos, this.onAlertSent,
+  });
 
   String t(String ar, String en) => isArabic ? ar : en;
 
   void _simulateEmergencyCall(
-    BuildContext context,
-    String title,
-    String number,
-  ) {
+      BuildContext context,
+      String title,
+      String number,
+      ) {
     showDialog(
       context: context,
       builder: (ctx) => Directionality(
@@ -88,37 +96,23 @@ class SafetyGuideScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7F5),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF1A5D3A),
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            t('الطوارئ وإرشادات السلامة', 'Emergency & Safety Guide'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
+    final body = SafeArea(
+          bottom: false,
+          child: CampusPageScroll(
+            padding: const EdgeInsets.fromLTRB(12, 9, 12, 14),
+            child: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:620),child:Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (onVoiceSos != null) ...[
+                  CampusAction(
+                    key: const ValueKey('emergency_voice_sos'),
+                    label: t('تسجيل نداء طوارئ SOS', 'Record SOS voice alert'),
+                    icon: Icons.mic_rounded,
+                    color: const Color(0xFFD31125),
+                    onPressed: onVoiceSos,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 // 1. بطاقة التنبيه الطارئ الفوري المربوطة بالموقع
                 EmergencyAlertCard(
                   isArabic: isArabic,
@@ -129,60 +123,23 @@ class SafetyGuideScreen extends StatelessWidget {
                       latitude: latitude,
                       longitude: longitude,
                     );
+                    await onAlertSent?.call();
                   },
                 ),
 
                 const SizedBox(height: 18),
 
-                // 2. بطاقة الاتصال السريع للطوارئ
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFDC2626), Color(0xFFB91C1C)],
-                      begin: Alignment.topRight,
-                      end: Alignment.bottomLeft,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
+                CampusCard(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.sos_rounded,
-                            color: Colors.white,
-                            size: 32,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              t(
-                                'أرقام الطوارئ السريعة',
-                                'Quick Emergency Contacts',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      CampusSectionTitle(title: t('أرقام الطوارئ السريعة','Quick Emergency Contacts'), icon: Icons.call_rounded),
                       const SizedBox(height: 6),
                       Text(
-                        t(
-                          'في الحالات الخطرة والمستعجلة، تواصل فوراً مع الجهات المختصة:',
-                          'In critical emergencies, contact the relevant authorities immediately:',
-                        ),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 13,
-                        ),
+                        t('أرقام العرض التجريبي؛ الضغط لا يجري اتصالاً هاتفياً.','Demo contacts — tapping does not place a call.'),
+                        style: const TextStyle(color: campusMuted, fontSize: 12),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                       _buildEmergencyContactTile(
                         context,
                         title: t('الأمن الجامعي (الطوارئ)', 'Campus Security'),
@@ -212,20 +169,11 @@ class SafetyGuideScreen extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
-                // 3. عنوان الإرشادات الوقائية
-                Text(
-                  t(
-                    'إرشادات التصرف في الحالات الطارئة',
-                    'Emergency Response Guidelines',
-                  ),
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1A2E22),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
+                CampusCard(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CampusSectionTitle(title:t('إرشادات التصرف في الحالات الطارئة','Emergency Response Guidelines'),icon:Icons.menu_book_rounded),
+                    const SizedBox(height: 12),
                 _buildGuidelineCard(
                   icon: Icons.local_fire_department_rounded,
                   iconColor: const Color(0xFFDC2626),
@@ -235,15 +183,15 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'اضغط على أقرب زر إنذار حريق في الممر فوراً.',
-                          'لا تستخدم المصاعد نهائياً، واستخدم سلالم الطوارئ.',
-                          'توجه بهدوء إلى أقرب نقطة تجمع خارج المبنى.',
-                        ]
+                    'اضغط على أقرب زر إنذار حريق في الممر فوراً.',
+                    'لا تستخدم المصاعد نهائياً، واستخدم سلالم الطوارئ.',
+                    'توجه بهدوء إلى أقرب نقطة تجمع خارج المبنى.',
+                  ]
                       : [
-                          'Activate the nearest fire alarm pull station immediately.',
-                          'Never use elevators; use emergency stairwells.',
-                          'Proceed calmly to the nearest outdoor assembly point.',
-                        ],
+                    'Activate the nearest fire alarm pull station immediately.',
+                    'Never use elevators; use emergency stairwells.',
+                    'Proceed calmly to the nearest outdoor assembly point.',
+                  ],
                 ),
 
                 const SizedBox(height: 12),
@@ -257,15 +205,15 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'ابتعد عن الأسلاك المكشوفة أو الأجهزة التي تصدر شراراً.',
-                          'لا تلمس أي معدات كهربائية بأيدٍ مبللة أو قرب تجمعات المياه.',
-                          'أبلغ فوراً عبر التطبيق وحدد رقم القاعة أو المختبر بدقة.',
-                        ]
+                    'ابتعد عن الأسلاك المكشوفة أو الأجهزة التي تصدر شراراً.',
+                    'لا تلمس أي معدات كهربائية بأيدٍ مبللة أو قرب تجمعات المياه.',
+                    'أبلغ فوراً عبر التطبيق وحدد رقم القاعة أو المختبر بدقة.',
+                  ]
                       : [
-                          'Stay away from exposed wires or sparking equipment.',
-                          'Do not touch electrical devices with wet hands or near water.',
-                          'Report immediately via the app with exact room details.',
-                        ],
+                    'Stay away from exposed wires or sparking equipment.',
+                    'Do not touch electrical devices with wet hands or near water.',
+                    'Report immediately via the app with exact room details.',
+                  ],
                 ),
 
                 const SizedBox(height: 12),
@@ -279,86 +227,63 @@ class SafetyGuideScreen extends StatelessWidget {
                   ),
                   steps: isArabic
                       ? [
-                          'التزم بارتداء المعطف المخبري والنظارات الواقية طوال الوقت.',
-                          'تأكد من إغلاق صمامات الغاز والمواد الكيميائية بعد انتهاء التجربة.',
-                          'في حال انسكاب مادة كيميائية، أبلغ مشرف المختبر فوراً.',
-                        ]
+                    'التزم بارتداء المعطف المخبري والنظارات الواقية طوال الوقت.',
+                    'تأكد من إغلاق صمامات الغاز والمواد الكيميائية بعد انتهاء التجربة.',
+                    'في حال انسكاب مادة كيميائية، أبلغ مشرف المختبر فوراً.',
+                  ]
                       : [
-                          'Wear lab coats and protective goggles at all times.',
-                          'Ensure gas valves and chemicals are sealed after experiments.',
-                          'In case of a chemical spill, notify the lab supervisor immediately.',
-                        ],
+                    'Wear lab coats and protective goggles at all times.',
+                    'Ensure gas valves and chemicals are sealed after experiments.',
+                    'In case of a chemical spill, notify the lab supervisor immediately.',
+                  ],
                 ),
+                  ],
+                )),
               ],
-            ),
+            ))),
           ),
-        ),
-      ),
+        );
+    return Directionality(
+      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: embedded
+          ? body
+          : Scaffold(
+              backgroundColor: campusBg,
+              appBar: campusAppBar(context,
+                title: t('الطوارئ وإرشادات السلامة', 'Emergency & Safety Guide'),
+                isArabic: isArabic, illustrated: true),
+              body: body,
+            ),
     );
   }
 
   Widget _buildEmergencyContactTile(
-    BuildContext context, {
-    required String title,
-    required String number,
-    required IconData icon,
-  }) {
-    return InkWell(
-      onTap: () => _simulateEmergencyCall(context, title, number),
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEE2E2),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(icon, color: const Color(0xFFDC2626), size: 22),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1A2E22),
-                    ),
-                  ),
-                  Text(
-                    number,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF6B7C72),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                color: Color(0xFF15803D),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.call_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-            ),
-          ],
+      BuildContext context, {
+        required String title,
+        required String number,
+        required IconData icon,
+      }) {
+    return CampusCard(
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent, borderRadius: BorderRadius.circular(17),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(17),
+          onTap: () => _simulateEmergencyCall(context, title, number),
+          child: Padding(padding: const EdgeInsets.all(9), child: Row(children: [
+            Container(padding: const EdgeInsets.all(9), decoration: BoxDecoration(color:const Color(0xFFE6F3EB),borderRadius:BorderRadius.circular(12)),
+              child: Icon(icon,color:campusGreen,size:24)),
+            const SizedBox(width:10),
+            Expanded(child: Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Text(title,style:const TextStyle(color:campusDark,fontWeight:FontWeight.w800,fontSize:14)),
+              const SizedBox(height:3),
+              Text(number,textDirection:TextDirection.ltr,style:const TextStyle(color:campusMuted,fontWeight:FontWeight.w700,fontSize:13)),
+            ])),
+            const SizedBox(width:7),
+            Container(width:1,height:33,color:campusBorder),
+            const SizedBox(width:9),
+            Container(padding:const EdgeInsets.all(9),decoration:BoxDecoration(color:campusGreen,borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.call_rounded,color:Colors.white,size:20)),
+          ])),
         ),
       ),
     );
@@ -374,9 +299,13 @@ class SafetyGuideScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5ECE8)),
+        border: Border.all(color: campusBorder),
       ),
       child: ExpansionTile(
+        shape: const RoundedRectangleBorder(side: BorderSide.none),
+        collapsedShape: const RoundedRectangleBorder(side: BorderSide.none),
+        iconColor: campusGreen,
+        collapsedIconColor: campusGreen,
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
@@ -397,30 +326,30 @@ class SafetyGuideScreen extends StatelessWidget {
         children: steps
             .map(
               (step) => Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.check_circle_outline_rounded,
-                      size: 18,
-                      color: Color(0xFF1A5D3A),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        step,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF4A5D52),
-                          height: 1.4,
-                        ),
-                      ),
-                    ),
-                  ],
+            padding: const EdgeInsets.only(top: 8.0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.check_circle_outline_rounded,
+                  size: 18,
+                  color: Color(0xFF1A5D3A),
                 ),
-              ),
-            )
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    step,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: Color(0xFF4A5D52),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        )
             .toList(),
       ),
     );

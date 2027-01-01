@@ -13,6 +13,9 @@ String get _server {
   }
 
   if (kIsWeb) {
+    if (Uri.base.scheme == 'https' || Uri.base.port == 8081) {
+      return '${Uri.base.origin}/api';
+    }
     return 'http://${Uri.base.host}:5000/api';
   }
 
@@ -73,7 +76,13 @@ final api = CampusClient(
   baseUrl: _server,
   store: DeviceTokenStore(_server),
   onSessionChanged: (user) => currentUser.value = user,
-  allowLocalHttp: kDebugMode,
+  allowLocalHttp:
+      kDebugMode ||
+      (kIsWeb &&
+          Uri.base.scheme == 'http' &&
+          Uri.base.port == 8081 &&
+          const {'localhost', '127.0.0.1'}.contains(Uri.base.host) &&
+          _server == '${Uri.base.origin}/api'),
 );
 
 final sessionWarning = ValueNotifier<String?>(null);
@@ -90,3 +99,14 @@ Future<void> signOut() async {
         'تعذّر مسح الجلسة من الجهاز. أعد المحاولة قبل مشاركة الجهاز.';
   }
 }
+
+CampusUser? get activeUser => currentUser.value ?? api.user;
+
+String get currentUserRole =>
+    (activeUser?.role?.toString() ?? '').trim().toLowerCase();
+
+bool get isSupervisor =>
+    activeUser?.role == CampusRole.supervisor;
+
+bool get canAccessAdminDashboard =>
+    activeUser?.canAccessAdminDashboard ?? false;

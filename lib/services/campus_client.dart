@@ -3,26 +3,40 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'package:image_picker/image_picker.dart' show XFile;
+import 'package:http_parser/http_parser.dart';
+
 typedef Json = Map<String, dynamic>;
 
 enum CampusRole { student, technician, supervisor }
 
 class CampusUser {
-  const CampusUser(this.id, this.name, this.role);
+  const CampusUser(this.id, this.name, this.role, {this.adminLevel});
+
   final String id;
   final String name;
   final CampusRole role;
+  final String? adminLevel;
+
+  bool get canAccessAdminDashboard =>
+      role == CampusRole.supervisor &&
+      (adminLevel == 'admin' || adminLevel == 'super_admin');
 
   factory CampusUser.fromResponse(Json data) {
     final user = data['user'];
-    if (user is! Json) throw const ApiException('Invalid user data');
+    if (user is! Json) {
+      throw const ApiException('Invalid user data');
+    }
+
     final raw = data['role'] ?? user['role'] ?? user['Role'];
+
     final role = switch (raw?.toString().trim().toLowerCase()) {
       'student' => CampusRole.student,
       'technician' || 'worker' => CampusRole.technician,
       'supervisor' => CampusRole.supervisor,
       _ => throw const ApiException('Unknown user role'),
     };
+
     final id =
         switch (role) {
           CampusRole.student => user['StudentID'] ?? user['studentId'],
@@ -34,8 +48,23 @@ class CampusUser {
                 user['employeeId'],
         } ??
         user['id'];
+
     final name = user['name'] ?? user['fullName'] ?? user['FullName'];
-    return CampusUser(_text(id is int ? id.toString() : id), _text(name), role);
+
+    final rawAdminLevel = role == CampusRole.supervisor
+        ? user['adminLevel'] ?? user['AdminLevel']
+        : null;
+
+    final adminLevel = rawAdminLevel is String
+        ? rawAdminLevel.trim().toLowerCase()
+        : null;
+
+    return CampusUser(
+      _text(id is int ? id.toString() : id),
+      _text(name),
+      role,
+      adminLevel: adminLevel,
+    );
   }
 }
 
@@ -83,7 +112,7 @@ class CampusClient {
   final bool allowLocalHttp;
   final TokenStore store;
   final void Function(CampusUser?) onSessionChanged;
-  final http.Client _client;
+  http.Client _client;
   String? _token;
   final String mode;
   CampusUser? _user;
@@ -92,18 +121,18 @@ class CampusClient {
   bool get legacy => _legacy;
 
   bool _legacyResponse(Json data) {
-    final record = data['user'];
-    return switch (mode) {
-      'legacy' => true,
-      'v2' => false,
-      'auto' =>
-        !(record is Json &&
-            record['id'] != null &&
-            record['name'] != null &&
-            data['role'] != null),
-      _ => throw const ApiException('Invalid API_MODE'),
-    };
-  }
+  final record = data['user'];
+  return switch (mode) {
+    'legacy' => true,
+    'v2' => false,
+    'auto' =>
+      !(record is Json &&
+          record['id'] != null &&
+          record['name'] != null &&
+          data['role'] != null),
+    _ => throw const ApiException('Invalid API_MODE'),
+  };
+}
 
   Json _account(Json payload) {
     final nested = payload['data'];
@@ -219,6 +248,8 @@ class CampusClient {
     required int locationId,
     required int categoryId,
     required String description,
+    String floorLevel = '',
+    String roomOrDetails = '',
     String riskLevel = 'Medium',
     bool isEmergency = false,
     double? latitude,
@@ -235,6 +266,8 @@ class CampusClient {
         'locationId': locationId,
         'categoryId': categoryId,
         'description': description.trim(),
+        'floorLevel': floorLevel.trim(),
+        'roomOrDetails': roomOrDetails.trim(),
         'riskLevel': riskLevel,
         'isEmergency': isEmergency,
         if (latitude != null) 'latitude': latitude,
@@ -302,6 +335,8 @@ class CampusClient {
           data['tasks'] ??
           data['incidentReports'] ??
           data['incidents'] ??
+          data['locations'] ??
+          data['categories'] ??
           data['items'] ??
           data['data'];
       if (values is List && values.every((e) => e is Json)) {
@@ -392,6 +427,108 @@ class CampusClient {
       throw ApiException(error is String ? error : 'HTTP $code', code);
     }
     return data;
+  }
+
+  Future<String> uploadImage(XFile imageFile) async {
+    final token = _token;
+
+    if (token == null || _user == null) {
+      throw const ApiException('Please sign in', 401);
+    }
+
+    final uri = Uri.parse('$baseUrl/upload');
+
+    final isAllowedLocalHttp =
+        allowLocalHttp &&
+        uri.scheme == 'http' &&
+        (const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host) ||
+            _isPrivateLanHost(uri.host));
+
+    if (uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        !(uri.scheme == 'https' || isAllowedLocalHttp)) {
+      throw const ApiException('A valid server URL is required');
+    }
+
+    final request = http.MultipartRequest('POST', uri);
+
+    request.headers['Accept'] = 'application/json';
+    request.headers['Authorization'] = 'Bearer $token';
+
+    if (_legacy) {
+      request.headers['x-user-role'] = _user!.role.name;
+    }
+
+    // القراءة كـ bytes تعمل على الويب والموبايل (fromPath لا يعمل على الويب).
+    final mime = imageFile.mimeType ?? '';
+    final subtype = mime.startsWith('image/')
+        ? mime.substring(6)
+        : _imageSubtype(imageFile.name);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'image',
+        await imageFile.readAsBytes(),
+        filename: 'upload.$subtype',
+        contentType: MediaType('image', subtype),
+      ),
+    );
+
+    try {
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+
+      final response = await http.Response.fromStream(streamedResponse);
+
+      if (token != _token) {
+        throw const ApiException('Session changed');
+      }
+
+      if (response.statusCode == 401) {
+        await _clear();
+      }
+
+      final data = response.body.isNotEmpty ? jsonDecode(response.body) : null;
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = data is Map ? data['message'] : null;
+
+        throw ApiException(
+          message is String ? message : 'Image upload failed',
+          response.statusCode,
+        );
+      }
+
+      if (data is! Map || data['imageUrl'] is! String) {
+        throw const ApiException('Invalid image upload response');
+      }
+
+      return data['imageUrl'] as String;
+    } on TimeoutException {
+      throw const ApiException('Image upload timed out');
+    } on http.ClientException {
+      throw const ApiException('Cannot reach the server');
+    }
+  }
+
+  String _imageSubtype(String path) {
+    final extension = path.split('.').last.toLowerCase();
+
+    switch (extension) {
+      case 'png':
+        return 'png';
+      case 'webp':
+        return 'webp';
+      case 'jpg':
+      case 'jpeg':
+      default:
+        return 'jpeg';
+    }
+  }
+
+  void replaceClientForTesting(http.Client client) {
+    _client.close();
+    _client = client;
   }
 
   void close() => _client.close();

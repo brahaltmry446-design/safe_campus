@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/campus_design.dart';
 
 // نموذج بيانات القطعة المستهلكة
 class ConsumedPartItem {
@@ -182,14 +183,22 @@ class _MaintenancePartsMainScreenState
       backgroundColor: const Color(0xFFF4F7F5),
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A5D3A),
-        title: Text(
-          t('الملف الشخصي لفني الصيانة', 'Worker Profile'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        foregroundColor: Colors.white,
+        automaticallyImplyLeading: false,
         centerTitle: true,
+        titleSpacing: 0,
+        title: CampusHeaderTitle(
+          leftActions: [
+            if (Navigator.canPop(context))
+              IconButton(
+                onPressed: () => Navigator.maybePop(context),
+                icon: const Icon(Icons.arrow_back_ios_new_rounded),
+              ),
+          ],
+          title: Text(t('الملف الشخصي لفني الصيانة', 'Worker Profile'), textAlign: TextAlign.center,
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -380,28 +389,7 @@ class _RegisterConsumedPartsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A5D3A),
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
-          onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
-        ),
-        title: Text(
-          t('تسجيل القطع المستهلكة', 'Register Consumed Parts'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      appBar: campusAppBar(context, title: t('تسجيل القطع المستهلكة', 'Register Consumed Parts'), isArabic: widget.isArabic),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18.0),
@@ -744,28 +732,7 @@ class _ExecutionAndStatusUpdateScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A5D3A),
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
-          onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
-        ),
-        title: Text(
-          t('تنفيذ وتحديث الحالة', 'Execution & Status Update'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      appBar: campusAppBar(context, title: t('تنفيذ وتحديث الحالة', 'Execution & Status Update'), isArabic: widget.isArabic),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18.0),
@@ -1139,28 +1106,7 @@ class MaterialsAuditLogScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7F5),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A5D3A),
-        elevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-            size: 20,
-          ),
-          onPressed: () =>
-              Navigator.canPop(context) ? Navigator.pop(context) : null,
-        ),
-        title: Text(
-          t('سجل المواد والمراجعة', 'Materials & Audit Log'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      appBar: campusAppBar(context, title: t('سجل المواد والمراجعة', 'Materials & Audit Log'), isArabic: isArabic),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(18.0),

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'create_report_screen.dart';
 import 'services/api_service.dart';
+import 'widgets/campus_design.dart';
+import 'widgets/salamtak_motion.dart';
 
 // كلاس بسيط لتمثيل بيانات كل فئة خطر بوضوح دون تعقيد
 class HazardCategory {
@@ -22,8 +24,11 @@ class HazardCategory {
 
 class HazardCategoriesScreen extends StatefulWidget {
   final bool isArabic;
+  final String? previousReportId;
+  final int? initialLocationId;
 
-  const HazardCategoriesScreen({super.key, this.isArabic = true});
+  const HazardCategoriesScreen({super.key, this.isArabic = true,
+    this.previousReportId, this.initialLocationId});
 
   @override
   State<HazardCategoriesScreen> createState() => _HazardCategoriesScreenState();
@@ -31,6 +36,7 @@ class HazardCategoriesScreen extends StatefulWidget {
 
 class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
   int? _selectedIndex;
+  bool _openingReport = false;
 
   static const List<HazardCategory> _defaults = [
     HazardCategory(
@@ -94,6 +100,7 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
   }
 
   Future<void> _loadCatalog() async {
+    if (_loading) return;
     setState(() {
       _loading = true;
       _warning = null;
@@ -140,179 +147,121 @@ class _HazardCategoriesScreenState extends State<HazardCategoriesScreen> {
 
   String t(String ar, String en) => widget.isArabic ? ar : en;
 
+  Future<void> _continue() async {
+    final selected = _selectedIndex;
+    if (selected == null || selected >= _categories.length || _loading || _openingReport) return;
+    final item = _categories[selected];
+    _openingReport = true;
+    try {
+      await Navigator.push(context, MaterialPageRoute(builder: (_) => CreateReportScreen(
+      categoryName: widget.isArabic ? item.titleAr : item.titleEn,
+      categoryId: item.id,
+      categoryIcon: item.icon,
+      categoryColor: item.color,
+      isArabic: widget.isArabic,
+      previousReportId: widget.previousReportId,
+      initialLocationId: widget.initialLocationId,
+      )));
+    } finally {
+      _openingReport = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF4F7F5),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF1A5D3A),
-          elevation: 0,
-          centerTitle: true,
-          leading: IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-            onPressed: () => Navigator.pop(context),
-          ),
-          title: Text(
-            t('فئات المخاطر', 'Hazard Categories'),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
+        backgroundColor: campusBg,
+        appBar: campusAppBar(context, title:t('فئات المخاطر','Hazard Categories'), isArabic:widget.isArabic),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  t(
-                    'اختر نوع الخطر الذي تريد الإبلاغ عنه',
-                    'Select the type of hazard you want to report',
+          bottom: false,
+          child: LayoutBuilder(builder:(context, constraints) {
+            final width = constraints.maxWidth.clamp(0.0, 620.0).toDouble();
+            final columns = width < 290 ? 1 : 2;
+            final gutter = (constraints.maxWidth - width) / 2 + 15;
+            final extra = (MediaQuery.textScalerOf(context).scale(15)-15).clamp(0.0,50.0).toDouble();
+            return CustomScrollView(
+                slivers:[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(gutter,10,gutter,13),
+                    sliver:SliverToBoxAdapter(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                      _brandBanner(),
+                      const SizedBox(height:13),
+                      Text(t('اختر نوع الخطر الذي تريد الإبلاغ عنه','Select the type of hazard you want to report'),
+                        textAlign:TextAlign.center,style:const TextStyle(color:campusMuted,fontSize:14,fontWeight:FontWeight.w600)),
+                      if (_loading) const Padding(padding: EdgeInsets.only(top:12),child:LinearProgressIndicator(color:campusGreen,backgroundColor:campusBorder)),
+                      if (_warning != null) TextButton(onPressed:_loading?null:_loadCatalog,child:Text('$_warning ${t("إعادة المحاولة", "Retry")}')),
+                    ])),
                   ),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: Color(0xFF4A5D52),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                if (_loading) const LinearProgressIndicator(),
-                if (_warning != null)
-                  TextButton(
-                    onPressed: _loadCatalog,
-                    child: Text('$_warning ${t("إعادة المحاولة", "Retry")}'),
-                  ),
-                Expanded(
-                  child: GridView.builder(
-                    itemCount: _categories.length,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 14,
-                      mainAxisSpacing: 14,
-                      mainAxisExtent:
-                          100.0 +
-                          MediaQuery.textScalerOf(context).scale(15) * 2.8,
-                    ),
-                    itemBuilder: (context, index) {
-                      final item = _categories[index];
-                      final bool isSelected = _selectedIndex == index;
-                      final String title = widget.isArabic
-                          ? item.titleAr
-                          : item.titleEn;
-
-                      return GestureDetector(
-                        onTap: () => setState(() => _selectedIndex = index),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFE3ECE6)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFF1A5D3A)
-                                  : const Color(0xFFE5ECE8),
-                              width: isSelected ? 2.2 : 1,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.03),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: item.color.withOpacity(0.12),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  item.icon,
-                                  color: item.color,
-                                  size: 30,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.w600,
-                                  color: const Color(0xFF1A2E22),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Container(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: ElevatedButton(
-                    onPressed: _selectedIndex == null
-                        ? null
-                        : () {
-                            final selectedItem = _categories[_selectedIndex!];
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => CreateReportScreen(
-                                  categoryName: widget.isArabic
-                                      ? selectedItem.titleAr
-                                      : selectedItem.titleEn,
-                                  categoryId: selectedItem.id,
-                                  categoryIcon: selectedItem.icon,
-                                  categoryColor: selectedItem.color,
-                                  isArabic: widget.isArabic,
-                                ),
-                              ),
-                            );
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1A5D3A),
-                      disabledBackgroundColor: const Color(0xFFCBD5CE),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: Text(
-                      t('متابعة', 'Continue'),
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  SliverPadding(
+                    padding:EdgeInsets.symmetric(horizontal:gutter),
+                    sliver:SliverGrid(
+                      gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:columns,crossAxisSpacing:11,mainAxisSpacing:11,mainAxisExtent:108+extra*2.5),
+                      delegate:SliverChildBuilderDelegate((context,index)=>_categoryTile(_categories[index],index),childCount:_categories.length),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ),
+                  SliverPadding(
+                    padding:EdgeInsets.fromLTRB(gutter,18,gutter,16),
+                    sliver:SliverToBoxAdapter(child:CampusAction(
+                      label:t('متابعة','Continue'),onPressed:_selectedIndex == null || _loading ? null : _continue,
+                    )),
+                  ),
+                  const CampusFooterSliver(),
+                ],
+            );
+          }),
         ),
+      ),
+    );
+  }
+
+  Widget _brandBanner() => ClipRRect(
+    borderRadius:BorderRadius.circular(19),
+    child:Stack(children:[
+      const Positioned.fill(child:CampusBackdrop(mirror:true)),
+      Padding(
+        padding:const EdgeInsets.fromLTRB(14,16,14,28),
+        child:Row(children:[
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(t('سلامتك','Salamtak'),style:const TextStyle(color:Colors.white,fontSize:24,height:1.2,fontWeight:FontWeight.w900)),
+            const SizedBox(height:4),
+            Text(t('نظام السلامة وإدارة المخاطر','Safety & Hazard Management'),style:const TextStyle(fontSize:12,color:Colors.white)),
+            const SizedBox(height:4),
+            Text(t('جامعة البلقاء التطبيقية','Al-Balqa Applied University'),style:const TextStyle(fontSize:12,color:Colors.white,fontWeight:FontWeight.w800)),
+          ])),
+          const SizedBox(width:12),
+        ]),
+      ),
+    ]),
+  );
+
+  Widget _categoryTile(HazardCategory item,int index) {
+    final selected = _selectedIndex == index;
+    final title = widget.isArabic ? item.titleAr : item.titleEn;
+    return Semantics(button:true,selected:selected,
+      child:AnimatedContainer(
+        duration:salamtakMotionDuration(context,const Duration(milliseconds:150)),
+        decoration:BoxDecoration(
+          color:selected ? const Color(0xFFE2F3E7) : Colors.white,
+          borderRadius:BorderRadius.circular(17),
+          border:Border.all(color:selected?campusGreen:campusBorder,width:selected?2:1),
+          boxShadow:const [BoxShadow(color:Color(0x140B5032),blurRadius:9,offset:Offset(0,4))],
+        ),
+        child:ClipRRect(borderRadius:BorderRadius.circular(16),child:Stack(fit:StackFit.expand,children:[
+          const CampusCorner(),
+          Material(color:Colors.transparent,child:InkWell(
+            onTap:()=>setState(()=>_selectedIndex=index),
+            child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:9),
+              child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                Container(padding:const EdgeInsets.all(11),decoration:BoxDecoration(color:item.color.withValues(alpha:.13),borderRadius:BorderRadius.circular(15)),child:Icon(item.icon,color:item.color,size:28)),
+                const SizedBox(height:7),
+                Flexible(child:Text(title,maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,style:const TextStyle(fontSize:14.5,height:1.2,fontWeight:FontWeight.w800,color:campusDark))),
+              ]),
+            ),
+          )),
+          if (selected) const PositionedDirectional(top:7,end:7,child:Icon(Icons.check_circle_rounded,color:campusGreen,size:19)),
+        ])),
       ),
     );
   }

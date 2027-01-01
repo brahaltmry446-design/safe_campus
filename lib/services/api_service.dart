@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import 'campus_client.dart';
 import 'session.dart';
@@ -11,6 +13,10 @@ class ApiService {
   static String get baseUrl => api.baseUrl;
   static bool get usesCatalog => !api.legacy;
   static Future<Json> checkHealth() => api.checkHealth();
+
+  static Future<String> uploadImage(XFile imageFile) {
+    return api.uploadImage(imageFile);
+  }
 
   static Future<Json> login({
     required String identifier,
@@ -24,7 +30,12 @@ class ApiService {
     );
     return {
       'role': user.role.name,
-      'user': {'id': user.id, 'fullName': user.name, 'name': user.name},
+      'user': {
+        'id': user.id,
+        'fullName': user.name,
+        'name': user.name,
+        if (user.adminLevel != null) 'adminLevel': user.adminLevel,
+      },
     };
   }
 
@@ -44,16 +55,26 @@ class ApiService {
     }
   }
 
-  static Json _report(Json r) => {
-    ...r,
-    'location':
-        r['location'] ??
-        {
-          for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
-            f: r[f],
-        },
-    'category': r['category'] ?? {'CategoryName': r['CategoryName']},
-  };
+  static Json _report(Json r) {
+    final categoryName =
+        (r['category'] is Map
+            ? (r['category'] as Map)['CategoryName']
+            : null) ??
+        r['CategoryName'] ??
+        r['categoryName'];
+
+    return {
+      ...r,
+      if (categoryName != null) 'CategoryName': categoryName,
+      'location':
+          r['location'] ??
+          {
+            for (final f in ['BuildingName', 'FloorLevel', 'RoomOrDetails'])
+              f: r[f],
+          },
+      'category': r['category'] ?? {'CategoryName': categoryName},
+    };
+  }
 
   static Future<List<Json>> getReports({
     String? studentId,
@@ -102,8 +123,8 @@ class ApiService {
     required String problemDescription,
     String riskLevel = 'Medium',
     bool isEmergency = false,
-    double latitude = 0,
-    double longitude = 0,
+    required double latitude,
+    required double longitude,
     List<String> imageUrls = const [],
   }) {
     if (api.user?.role != CampusRole.student) {
@@ -111,6 +132,20 @@ class ApiService {
     }
     if (!api.legacy && (locationId == null || categoryId == null)) {
       throw const ApiException('اختر موقعًا وفئة من بيانات الجامعة.');
+    }
+    if (!api.legacy) {
+      return api.createReport(
+        locationId: locationId!,
+        categoryId: categoryId!,
+        description: problemDescription,
+        floorLevel: floorLevel,
+        roomOrDetails: roomOrDetails,
+        riskLevel: riskLevel,
+        isEmergency: isEmergency,
+        latitude: latitude,
+        longitude: longitude,
+        photoUrls: imageUrls,
+      );
     }
     return api.request(
       'POST',
@@ -128,6 +163,62 @@ class ApiService {
         if (imageUrls.isNotEmpty) 'imageUrls': imageUrls,
       },
     );
+  }
+
+<<<<<<< Updated upstream
+  static Future<void> separateLinkedReport(String primaryId, String childId) async {
+    final owner = api.user;
+    await api.request(
+      'POST',
+      '/reports/${_clean(primaryId)}/duplicates/${_clean(childId)}/separate',
+      body: <String, dynamic>{},
+    );
+    _ensureSame(owner);
+=======
+  static Future<Json> sendSosAlert({
+    required String alertType,
+    double? latitude,
+    double? longitude,
+    String? message,
+  }) async {
+    if (api.user?.role != CampusRole.student) {
+      throw const ApiException('Student sign-in required');
+    }
+    final normalized = alertType.trim().toLowerCase();
+    final payload = <String, dynamic>{
+      'alertType': normalized,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (message != null && message.trim().isNotEmpty)
+        'message': message.trim(),
+    };
+
+    final res = await api.request('POST', '/sos', body: payload);
+    if (res is Map<String, dynamic>) return res;
+    if (res is Map) return Map<String, dynamic>.from(res);
+    return {'data': res};
+  }
+
+  static Future<List<Json>> getSosAlerts({bool activeOnly = true}) async {
+    final res = await api.request(
+      'GET',
+      '/sos',
+      query: {'activeOnly': activeOnly.toString()},
+    );
+    if (res is List) {
+      return res
+          .whereType()
+          .map((e) => _report(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    if (res is Map && res['items'] is List) {
+      return (res['items'] as List)
+          .whereType()
+          .map((e) => _report(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    return const [];
+>>>>>>> Stashed changes
   }
 
   static Future<Object?> updateReportStatus({
@@ -300,8 +391,14 @@ class ApiService {
     bool noPartsConsumed = false,
     List<dynamic> consumedParts = const [],
     List<String> photoUrls = const [],
+    String? technicianSignature,
   }) async {
     final id = _clean(taskId);
+    final cleanSig =
+        (technicianSignature != null && technicianSignature.trim().isNotEmpty)
+        ? technicianSignature.trim()
+        : null;
+
     if (api.legacy) {
       return api.request(
         'PATCH',
@@ -312,51 +409,23 @@ class ApiService {
           if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
           'consumedParts': noPartsConsumed ? [] : consumedParts,
           'photoUrls': photoUrls,
+          if (cleanSig != null) 'technicianSignature': cleanSig,
         },
       );
     }
     final owner = api.user;
-    final desired = <String, int>{};
-    if (!noPartsConsumed) {
-      for (final part in consumedParts) {
-        final name = part['partName']?.toString().trim() ?? '';
-        final count = int.tryParse(part['quantity'].toString()) ?? 0;
-        if (name.isEmpty || count < 1 || count > 100000) {
-          throw const ApiException('تحقق من اسم القطعة والكمية');
-        }
-        desired[name] = (desired[name] ?? 0) + count;
-      }
-    }
-    if (desired.isNotEmpty || noPartsConsumed) {
-      final existing = await api.fetchRows('/tasks/$id/parts');
-      for (final row in existing) {
-        final name = row['PartName'].toString();
-        final qty = int.parse(row['Quantity'].toString());
-        if (noPartsConsumed ||
-            (desired.containsKey(name) && desired[name]! < qty)) {
-          throw const ApiException(
-            'توجد قطع مسجلة على الخادم. راجع الكميات قبل الحفظ.',
-          );
-        }
-        if (desired.containsKey(name)) desired[name] = desired[name]! - qty;
-      }
-      for (final item in desired.entries.where((p) => p.value > 0)) {
-        _ensureSame(owner);
-        await api.request(
-          'POST',
-          '/tasks/$id/parts',
-          body: {'name': item.key, 'quantity': item.value},
-        );
-      }
-    }
     _ensureSame(owner);
+
     return api.request(
       'PATCH',
-      '/tasks/$id',
+      '/maintenance/tasks/$id/complete',
       body: {
-        'status': status,
-        if (maintenanceNotes != null) 'notes': maintenanceNotes,
+        'taskStatus': status,
         'noPartsUsed': noPartsConsumed,
+        if (maintenanceNotes != null) 'maintenanceNotes': maintenanceNotes,
+        'consumedParts': noPartsConsumed ? [] : consumedParts,
+        'photoUrls': photoUrls,
+        if (cleanSig != null) 'technicianSignature': cleanSig,
       },
     );
   }
@@ -376,6 +445,7 @@ class ApiService {
     String? rejectionNotes,
     String? reassignEmployeeId,
     String? reassignmentDeadline,
+    String? supervisorSignature,
   }) {
     if (!api.legacy) {
       throw const ApiException(
@@ -393,6 +463,8 @@ class ApiService {
         'partsVerified': partsVerified,
         'finalDecision': finalDecision,
         'evidence': {'mimeType': evidenceMime, 'base64': evidenceBase64},
+        if (supervisorSignature != null)
+          'supervisorSignature': supervisorSignature,
         if (inspectionNotes != null) 'inspectionNotes': inspectionNotes,
         if (rejectionNotes != null) 'rejectionNotes': rejectionNotes,
         if (reassignEmployeeId != null)
@@ -441,17 +513,33 @@ class ApiService {
           final list = detail['incidentReports'] as List;
           final task = (detail['tasks'] as List).firstOrNull;
           final incident = list.firstOrNull;
+          final categoryName =
+              r['CategoryName'] ??
+              (r['category'] is Map
+                  ? (r['category'] as Map)['CategoryName']
+                  : null);
+          final approvedAt = incident?['ApprovedAt'];
+          final techSig =
+              (incident?['TechnicianSignature'] ?? task?['TechnicianSignature'])
+                  ?.toString();
+          final supSig = incident?['SupervisorSignature']?.toString();
           return <String, dynamic>{
             ...r,
+            if (categoryName != null) 'CategoryName': categoryName,
             'status': incident?['ReportStatus'] ?? 'Draft',
             'rootCause': incident?['RootCause'],
             'summaryActions': incident?['ActionsTaken'],
             'impactAssessment': incident?['ImpactAssessment'],
             'preventiveRecommendations': incident?['PreventiveRecommendations'],
             'reportDate': r['SubmissionDate'],
-            'closingDate': incident?['ApprovedAt'] ?? '—',
+            'closingDate': approvedAt ?? task?['CompletionDate'] ?? '—',
+            'ApprovedAt': approvedAt,
             'maintenanceNotes': task?['MaintenanceNotes'] ?? '',
             'assignedWorker': task?['EmployeeID'],
+            if (techSig != null && techSig.trim().isNotEmpty)
+              'TechnicianSignature': techSig,
+            if (supSig != null && supSig.trim().isNotEmpty)
+              'SupervisorSignature': supSig,
             'consumedParts': [
               for (final p in (task?['parts'] ?? []))
                 "${p['PartName']} (${p['Quantity']})",
@@ -467,15 +555,36 @@ class ApiService {
   }
 
   static Future<Object?> saveIncidentReport({required Json payload}) async {
+    final techSig = payload['technicianSignature']?.toString().trim();
+    final supSig = payload['supervisorSignature']?.toString().trim();
+    final cleanBody = <String, dynamic>{
+      'reportId': payload['reportId'].toString(),
+      'rootCause': (payload['rootCause'] ?? '').toString().trim(),
+      'actionsTaken':
+          (payload['actionsTaken'] ?? payload['summaryActions'] ?? '')
+              .toString()
+              .trim(),
+      'impactAssessment': (payload['impactAssessment'] ?? '').toString().trim(),
+      'preventiveRecommendations': (payload['preventiveRecommendations'] ?? '')
+          .toString()
+          .trim(),
+      if (api.legacy && payload['reportStatus'] != null)
+        'reportStatus': payload['reportStatus'],
+      if (api.legacy && techSig != null && techSig.isNotEmpty)
+        'technicianSignature': techSig,
+      if (api.legacy &&
+          payload['reportStatus'] == 'Approved' &&
+          supSig != null &&
+          supSig.isNotEmpty)
+        'supervisorSignature': supSig,
+    };
+
     if (api.legacy) {
-      return api.request(
-        'POST',
-        '/operations/incidents',
-        body: {...payload, 'supervisorId': api.user!.id},
-      );
+      return api.request('POST', '/operations/incidents', body: cleanBody);
     }
+
     final owner = api.user;
-    final reportId = payload['reportId'].toString();
+    final reportId = cleanBody['reportId'].toString();
     final data = await api.getReport(reportId);
     final row = (data['incidentReports'] as List).firstOrNull;
     if (row?['ReportStatus'] == 'Approved') {
@@ -485,13 +594,7 @@ class ApiService {
     return api.request(
       row == null ? 'POST' : 'PATCH',
       row == null ? '/incidents' : '/incidents/${row["IncidentReportID"]}',
-      body: {
-        'reportId': reportId,
-        'rootCause': payload['rootCause'] ?? '',
-        'actionsTaken': payload['summaryActions'] ?? '',
-        'impactAssessment': payload['impactAssessment'] ?? '',
-        'preventiveRecommendations': payload['preventiveRecommendations'] ?? '',
-      },
+      body: cleanBody,
     );
   }
 
@@ -499,11 +602,14 @@ class ApiService {
     required String reportId,
     required String supervisorId,
   }) async {
+    final effectiveSupervisorId = supervisorId.trim().isNotEmpty
+        ? supervisorId.trim()
+        : api.user!.id;
     if (api.legacy) {
       return api.request(
         'PATCH',
         '/operations/incidents/${_clean(reportId)}/approve',
-        body: {'supervisorId': api.user!.id},
+        body: {'supervisorId': effectiveSupervisorId},
       );
     }
     final owner = api.user;
@@ -533,6 +639,7 @@ class ApiService {
     }
     return api.getNotifications(unreadOnly: unreadOnly);
   }
+<<<<<<< Updated upstream
 
   // ==========================================
   // SOS Emergency Alerts
@@ -752,10 +859,7 @@ class ApiService {
           .toList();
     }
     if (res is List) {
-      return res
-          .whereType()
-          .map((e) => Map<String, dynamic>.from(e))
-          .toList();
+      return res.whereType().map((e) => Map<String, dynamic>.from(e)).toList();
     }
     return const [];
   }
@@ -764,3 +868,9 @@ class ApiService {
     return api.request('PATCH', '/sos/${_clean(id)}/acknowledge');
   }
 }
+<<<<<<< HEAD
+=======
+=======
+}
+>>>>>>> Stashed changes
+>>>>>>> main

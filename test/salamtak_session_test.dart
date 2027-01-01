@@ -14,6 +14,9 @@ import '../lib/services/session.dart';
 import '../lib/staff_dashboard_screen.dart';
 import '../lib/supervisor_dashboard_screen.dart';
 
+import 'package:geolocator/geolocator.dart';
+import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
+
 class _MemoryStore implements TokenStore {
   String? value;
   @override
@@ -38,6 +41,37 @@ Json _account(String role) => {
   'role': role,
   'user': {'id': 'A1', 'name': 'عبود'},
 };
+
+class _FakeGeolocatorPlatform extends GeolocatorPlatform {
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<LocationPermission> requestPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async {
+    return Position(
+      longitude: 35.9106,
+      latitude: 31.9539,
+      timestamp: DateTime.now(),
+      accuracy: 10,
+      altitude: 800,
+      altitudeAccuracy: 1,
+      heading: 0,
+      headingAccuracy: 1,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+  }
+}
 
 void main() {
   late _MemoryStore store;
@@ -230,13 +264,9 @@ void main() {
     expect(user, isNull);
   });
 
-  late MockClientHandler handler;
-  void useServer(MockClientHandler fn) {
-    handler = fn;
-    http.runWithClient(() {
-      expect(api.baseUrl, isNotEmpty);
-    }, () => MockClient((req) => handler(req)));
-  }
+    void useServer(MockClientHandler fn) {
+    api.replaceClientForTesting(MockClient(fn));
+    }
 
   test(
     'a rejected request clears the active account and persisted session',
@@ -304,6 +334,13 @@ void main() {
   testWidgets(
     'restore student, select server category and location, submit Arabic report',
     (tester) async {
+
+      final originalGeolocator = GeolocatorPlatform.instance;
+        GeolocatorPlatform.instance = _FakeGeolocatorPlatform();
+        addTearDown(() {
+        GeolocatorPlatform.instance = originalGeolocator;
+      });
+
       FlutterSecureStorage.setMockInitialValues({});
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -357,9 +394,13 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, 'عنوان');
       await press(find.byType(DropdownButtonFormField<int>));
       await press(find.textContaining('A01').last);
-      await tester.enterText(find.byType(TextFormField).at(2), 'وصف');
+      await tester.enterText(find.byType(TextFormField).at(1), 'وصف');
+      await press(find.text('تحديد موقعي الحالي (GPS)'));
       await press(find.text('إرسال البلاغ'));
-      expect(submitted?['description'], 'عنوان - وصف');
+      expect(
+        submitted?['description'],
+        'وصف (تفاصيل الموقع: عنوان)',
+      );
       expect(submitted?['categoryId'], 71);
       expect(submitted?['locationId'], 11);
       expect(submitted?.containsKey('studentId'), isFalse);
@@ -392,20 +433,27 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
     final roles = <String, Type>{
-      'طالب': StudentHomeScreen,
+      'طالب / موظف': StudentHomeScreen,
       'الصيانة': StaffDashboardScreen,
       'مشرف': SupervisorDashboardScreen,
     };
     for (final entry in roles.entries) {
       expect(find.byType(EnhancedLoginScreen), findsOneWidget);
-      await tester.tap(find.text(entry.key));
-      await tester.pump();
-      await tester.enterText(find.byType(TextField).first, 'A1');
-      await tester.enterText(find.byType(TextField).last, 'synthetic-password');
-      await tester.ensureVisible(find.text('تسجيل الدخول'));
-      await tester.tap(find.text('تسجيل الدخول'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      final role = find.text(entry.key);
+      await tester.ensureVisible(role);
+      await tester.pumpAndSettle();
+      expect(role.hitTestable(), findsOneWidget);
+      await tester.tap(role);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('salamtak_login_id')), 'A1');
+      await tester.enterText(find.byKey(const ValueKey('salamtak_login_password')), 'synthetic-password');
+      FocusManager.instance.primaryFocus?.unfocus();
+      final submit = find.byKey(const ValueKey('salamtak_login_submit'));
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
       expect(find.byType(entry.value), findsOneWidget);
       expect(currentUser.value!.name, 'عبود');
       if (entry.value == StaffDashboardScreen) {
@@ -424,14 +472,32 @@ void main() {
           'A1',
         );
       }
-      await tester.tap(find.byIcon(Icons.logout_rounded).first);
-      await tester.pump();
-      if (entry.key == 'طالب') {
-        await tester.pump(const Duration(milliseconds: 350));
-        await tester.tap(find.widgetWithText(ElevatedButton, 'خروج'));
+      if (entry.value == SupervisorDashboardScreen) {
+        // Supervisor retains the header sign-out action.
+        final logout = find.byTooltip('تسجيل الخروج');
+        expect(logout.hitTestable(), findsOneWidget);
+        await tester.tap(logout);
+      } else {
+        // Student and technician use their current profile navigation.
+        final profile = find.byKey(ValueKey(
+          entry.value == StudentHomeScreen ? 'student_tab_3' : 'staff_tab_3',
+        ));
+        expect(profile.hitTestable(), findsOneWidget);
+        await tester.tap(profile);
+        await tester.pumpAndSettle();
+        final logout = find.text('تسجيل الخروج');
+        await Scrollable.ensureVisible(tester.element(logout), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(logout.hitTestable(), findsOneWidget);
+        await tester.tap(logout);
+        await tester.pumpAndSettle();
+        final confirmation = find.descendant(
+          of: find.byType(AlertDialog), matching: find.text('خروج'),
+        );
+        expect(confirmation.hitTestable(), findsOneWidget);
+        await tester.tap(confirmation);
       }
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       expect(currentUser.value, isNull);
       expect(await api.store.read(), isNull);
     }
