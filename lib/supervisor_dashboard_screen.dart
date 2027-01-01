@@ -497,6 +497,23 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     );
   }
 
+  Set<String> _busyEmployeeIds({String? excludeReportId}) {
+    final busy = <String>{};
+    for (final r in _reports) {
+      if (excludeReportId != null && r.backendReportId == excludeReportId) {
+        continue;
+      }
+      final id = r.assignedEmployeeId?.trim();
+      if (id == null || id.isEmpty) continue;
+      if (r.status == 'in_progress' ||
+          r.status == 'reassigned' ||
+          r.status == 'awaiting_inspection') {
+        busy.add(id);
+      }
+    }
+    return busy;
+  }
+
   Future<void> _loadWorkersFromTasksApi() async {
     try {
       final dynamic res = await (widget.loadWorkers?.call() ?? ApiService.getMaintenanceWorkers());
@@ -662,6 +679,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         .isBefore(DateUtils.dateOnly(DateTime.now()))) {
       selectedDate = DateTime.now().add(const Duration(days: 2));
     }
+    final busyIds = _busyEmployeeIds(
+      excludeReportId: edit ? report.backendReportId : null,
+    );
     bool busy = false;
     String? errorText;
     ModalRoute<bool>? assignmentRoute;
@@ -694,7 +714,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         SupervisorTechnicianPicker(
                           workers: workers, isArabic: _isAr, department: department,
-                          employeeId: employeeId, enabled: !busy,
+                          employeeId: employeeId, busyEmployeeIds: busyIds, enabled: !busy,
                           onDepartmentChanged: (value) => setDialogState(() {
                             department = value;
                             employeeId = null;
