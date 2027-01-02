@@ -574,4 +574,39 @@
      }
  });
 
- module.exports = router;
+ // تقييم المشرف للبلاغ (يحدد احتساب نقاط المكافآت) مع إمكانية تصحيح الخطورة.
+const reviewSchema = z.object({
+    decision: z.enum(['accepted', 'duplicate', 'not_worthy', 'false']),
+    riskLevel: z.enum(riskLevels).optional(),
+}).strict();
+
+router.patch('/:id/review', authorizeRoles('supervisor'), async (req, res) => {
+    try {
+        const data = validate(reviewSchema, req.body, res);
+        if (!data) return;
+        const { id } = req.params;
+        if (!id || id.length > 100) return res.status(400).json({ message: 'Invalid report ID' });
+        const report = await prisma.hAZARD_REPORT.findUnique({
+            where: { ReportID: id },
+            select: { RiskLevel: true, CurrentStatus: true, DuplicateOfReportID: true },
+        });
+        if (!report || report.CurrentStatus === 'PendingReview') {
+            return res.status(404).json({ message: 'Report not found' });
+        }
+        if (report.DuplicateOfReportID) {
+            return res.status(409).json({ message: 'Use the primary report or separate this submission first' });
+        }
+        const changes = { ReviewDecision: data.decision };
+        // Critical and High weigh the same: do not downgrade a Critical report to High.
+        if (data.riskLevel && !(data.riskLevel === 'High' && report.RiskLevel === 'Critical')) {
+            changes.RiskLevel = data.riskLevel;
+        }
+        await prisma.hAZARD_REPORT.update({ where: { ReportID: id }, data: changes });
+        return res.status(200).json({ message: 'Report reviewed successfully' });
+    } catch (error) {
+        console.error('Error reviewing report:', error.code || error.name);
+        return res.status(500).json({ message: 'Failed to review report' });
+    }
+});
+
+module.exports = router;

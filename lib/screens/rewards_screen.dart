@@ -329,8 +329,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
             _title(t('كيف أجمع النقاط؟', 'How do points work?')),
             CampusCard(
               child: Text(
-                t('بلاغ عادي: 10 نقاط\nبلاغ طارئ: 20 نقطة\nتُحسب النقاط بعد إصلاح البلاغ واعتماده، والبلاغ المكرر لا يُحسب.',
-                    'Report: 10 points\nEmergency: 20 points\nCounted after the repair is verified. Duplicates do not count.'),
+                t('خطورة منخفضة: 5 نقاط\nخطورة متوسطة: 10 نقاط\nخطورة عالية أو طارئ: 20 نقطة\nتُحسب النقاط بعد إصلاح البلاغ واعتماده، ولا يُحسب البلاغ المكرر أو غير المستحق أو غير الصحيح.',
+                    'Low risk: 5 points\nMedium risk: 10 points\nHigh risk or emergency: 20 points\nCounted after the repair is verified. Duplicates do not count.'),
                 style: const TextStyle(fontSize: 13, height: 1.7, color: campusDark),
               ),
             ),

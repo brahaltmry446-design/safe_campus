@@ -165,6 +165,18 @@ class ApiService {
     );
   }
 
+  static Future<void> reviewReport(
+    String reportId,
+    String decision,
+    String riskLevel,
+  ) async {
+    await api.request(
+      'PATCH',
+      '/reports/${_clean(reportId)}/review',
+      body: <String, dynamic>{'decision': decision, 'riskLevel': riskLevel},
+    );
+  }
+
   static Future<void> separateLinkedReport(
     String primaryId,
     String childId,

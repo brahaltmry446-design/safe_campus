@@ -10,6 +10,7 @@ import 'supervisor_incident_report_screen.dart';
 import 'services/api_service.dart';
 import 'staff_dashboard_screen.dart' show TechSignaturePadBox;
 import 'widgets/campus_design.dart';
+import 'widgets/report_review_panel.dart';
 import 'widgets/supervisor_design.dart';
 
 import 'widgets/supervisor_workflow.dart';
@@ -43,7 +44,15 @@ class SupervisorReport {
 
   int get submissionCount => 1 + linkedReports.length;
 
+  bool get isRejected =>
+      const ['duplicate', 'not_worthy', 'false'].contains(reviewDecision);
+
+  /// بلاغ رفضه المشرف قبل الإسناد: لا يُسند ويظهر في قسم «مستبعدة».
+  bool get isExcluded =>
+      isRejected && taskId == null && assignedEmployeeId == null && status != 'resolved';
+
   bool get canAssign =>
+      !isRejected &&
       taskId == null &&
           assignedEmployeeId == null &&
           status != 'resolved' &&
@@ -88,7 +97,11 @@ class SupervisorReport {
     this.maintenanceNote,
     this.afterRepairPhoto,
     this.hazardPhoto,
+    this.reviewDecision,
   });
+
+  /// تقييم المشرف: accepted / duplicate / not_worthy / false أو null قبل التقييم.
+  final String? reviewDecision;
 
   String displayTitle(bool isArabic) {
     final base = isArabic ? titleAr : titleEn;
@@ -301,6 +314,7 @@ class SupervisorReport {
             extractPhotoUrl(taskPhotos);
 
     return SupervisorReport(
+      reviewDecision: json['ReviewDecision']?.toString(),
       id: '#$cleanId',
       backendReportId: cleanId,
       titleAr: desc,
@@ -374,6 +388,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   int _activeTab = 0;
   String _filterStatus = 'all';
   bool _showClosed = false; // قسم البلاغات المغلقة مطوي افتراضياً
+  bool _showExcluded = false;
   bool _isLoading = false;
   bool _isUsingFallback = false;
   bool _isLoggingOut = false;
@@ -618,7 +633,17 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         .toList();
   }
 
-  String _statusLabel(SupervisorReport report) => report.canAssign
+  String _reviewLabel(String? decision) => switch (decision) {
+    'accepted' => t('مقبول', 'Accepted'),
+    'duplicate' => t('مكرر', 'Duplicate'),
+    'not_worthy' => t('غير مستحق', 'Not worthy'),
+    'false' => t('غير صحيح', 'Incorrect'),
+    _ => '',
+  };
+
+  String _statusLabel(SupervisorReport report) => report.isExcluded
+      ? t('مستبعد – لا يحتاج إسناد', 'Excluded – no assignment')
+      : report.canAssign
       ? t('بانتظار الإسناد', 'Unassigned')
       : switch (report.status) {
     'in_progress' =>
@@ -1144,6 +1169,17 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                 ]),
               ),
               const SizedBox(height: 12),
+              if (isSupervisor) ...[
+                ReportReviewPanel(
+                  isArabic: _isAr,
+                  decision: report.reviewDecision,
+                  severity: report.isEmergency && report.reviewDecision == null
+                      ? 'high'
+                      : report.severity,
+                  onSave: (decision, level) => Navigator.pop(ctx, 'review:$decision:$level'),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (report.linkedReports.isNotEmpty) ...[
                 _linkedReportsPanel(ctx, report),
                 const SizedBox(height: 12),
@@ -1301,6 +1337,20 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     if (!mounted) return;
     if (action == 'edit') await _assignWorkerDialog(report, edit: true);
     if (action == 'inspect') await _openInspection(report);
+    if (action != null && action.startsWith('review:')) {
+      final parts = action.split(':');
+      try {
+        await ApiService.reviewReport(report.backendReportId, parts[1], parts[2]);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+          Text(t('تم حفظ تقييم البلاغ', 'Report review saved'))));
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+          Text(t('تعذر حفظ التقييم. حاول مرة أخرى.', 'Unable to save the review. Try again.'))));
+      }
+      if (mounted) await _loadDashboardData();
+    }
     if (action != null && action.startsWith('separate:')) {
       try {
         final separate = widget.separateLinkedReport ?? ApiService.separateLinkedReport;
@@ -1387,6 +1437,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         (a, b) => (b.submissionDate ?? '').compareTo(a.submissionDate ?? ''));
     if (_filterStatus != 'all') return sorted;
     int group(SupervisorReport r) {
+      if (r.isExcluded) return 5;
       if (r.status == 'resolved') return 4;
       if (r.isEmergency || r.backendReportId.startsWith('SOS-')) return 0;
       if (r.canInspect) return 1;
@@ -1400,21 +1451,30 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       t('بانتظار الإسناد', 'Awaiting assignment'),
       t('قيد العمل', 'In progress'),
       t('مغلقة ومعتمدة', 'Closed'),
+      t('مستبعدة', 'Excluded'),
     ];
     final rows = <Object>[];
     for (var i = 0; i < titles.length; i++) {
       final items = sorted.where((r) => group(r) == i).toList();
       if (items.isEmpty) continue;
       rows.add(_SectionRow(titles[i], items.length,
-          i == 0 ? supervisorRed : campusGreen, collapsible: i == 4));
-      if (i != 4 || _showClosed) rows.addAll(items);
+          i == 0 ? supervisorRed : campusGreen,
+          collapsible: i >= 4, expanded: i == 4 ? _showClosed : _showExcluded,
+          excluded: i == 5));
+      if (i < 4 || (i == 4 ? _showClosed : _showExcluded)) rows.addAll(items);
     }
     return rows;
   }
 
   Widget _sectionHeader(_SectionRow section) => InkWell(
     onTap: section.collapsible
-        ? () => setState(() => _showClosed = !_showClosed)
+        ? () => setState(() {
+              if (section.excluded) {
+                _showExcluded = !_showExcluded;
+              } else {
+                _showClosed = !_showClosed;
+              }
+            })
         : null,
     borderRadius: BorderRadius.circular(12),
     child: Padding(
@@ -1427,9 +1487,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         Expanded(child: Text('${section.title} (${section.count})',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: section.color))),
         if (section.collapsible) ...[
-          Text(_showClosed ? t('إخفاء', 'Hide') : t('عرض', 'Show'),
+          Text(section.expanded ? t('إخفاء', 'Hide') : t('عرض', 'Show'),
               style: const TextStyle(fontSize: 13, color: campusMuted)),
-          Icon(_showClosed ? Icons.expand_less : Icons.expand_more, color: campusMuted),
+          Icon(section.expanded ? Icons.expand_less : Icons.expand_more, color: campusMuted),
         ],
       ]),
     ),
@@ -1665,6 +1725,14 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         const SizedBox(height: 9),
         SupervisorPill(label: _statusLabel(item), color: statusColor,
             background: statusTint, icon: statusIcon),
+        if (item.reviewDecision != null) ...[
+          const SizedBox(height: 8),
+          SupervisorPill(
+            label: '${t('التقييم:', 'Review:')} ${_reviewLabel(item.reviewDecision)}',
+            color: item.isRejected ? supervisorRed : campusGreen,
+            background: item.isRejected ? const Color(0xFFFDE6E6) : supervisorMint,
+            icon: item.isRejected ? Icons.block : Icons.verified_outlined),
+        ],
         const SizedBox(height: 9),
         Container(
           width: double.infinity,
@@ -1714,7 +1782,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           SupervisorActions(children: actions),
       ]),
     );
-    if (!isSos) return card;
+    if (!isSos || item.isExcluded) return card;
     // بلاغ الطوارئ: إطار أحمر يومض.
     // بعد الإغلاق يتوقف الوميض ويبقى إطار أحمر ثابت.
     if (item.status == 'resolved') {
@@ -1852,8 +1920,11 @@ class _SectionRow {
   final int count;
   final Color color;
   final bool collapsible;
+  final bool expanded;
+  final bool excluded;
 
-  const _SectionRow(this.title, this.count, this.color, {required this.collapsible});
+  const _SectionRow(this.title, this.count, this.color,
+      {required this.collapsible, this.expanded = false, this.excluded = false});
 }
 
 class _SupervisorInspectionPage extends StatefulWidget {

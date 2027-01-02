@@ -123,6 +123,7 @@
     DuplicateLocationKey String?
     FloorLevel    String?
     RoomOrDetails String?
+    ReviewDecision String?
     category           HAZARD_CATEGORY            @relation(fields: [CategoryID], references: [CategoryID])
     ChecklistItemID    Int?
     checklistItem      INSPECTION_CHECKLIST_ITEM? @relation(fields: [ChecklistItemID], references: [ItemID])

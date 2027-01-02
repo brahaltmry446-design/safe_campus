@@ -5,8 +5,15 @@ const { authorizeRoles } = require('../middleware/roleMiddleware');
 const router = express.Router();
 
 // النقاط تُمنح فقط للبلاغ الذي أُصلح واعتُمد، والمكرر لا يُحسب.
-const NORMAL_POINTS = 10;
-const EMERGENCY_POINTS = 20;
+// الوزن حسب مستوى الخطورة. البلاغ الطارئ يأخذ وزن الخطورة العالية.
+const POINTS = { low: 5, medium: 10, high: 20, critical: 20 };
+
+function pointsFor(report) {
+  // A reviewed report is weighed by the severity the supervisor confirmed.
+  if (report.IsEmergency && report.ReviewDecision !== 'accepted') return POINTS.high;
+  return POINTS[String(report.RiskLevel || '').toLowerCase()] || POINTS.medium;
+}
+
 const TOP_COUNT = 5;
 
 // لوحة الشرف تعرض الاسم الأول وأول حرف من الأخير حفاظاً على الخصوصية.
@@ -24,15 +31,17 @@ router.get('/', authorizeRoles('student', 'supervisor'), async (req, res) => {
         StudentID: { not: null },
         DuplicateOfReportID: null,
         CurrentStatus: { in: ['Resolved', 'Closed'] },
+        // Reports the supervisor judged duplicate, not worthy or incorrect earn nothing.
+        OR: [{ ReviewDecision: null }, { ReviewDecision: 'accepted' }],
       },
-      select: { StudentID: true, IsEmergency: true },
+      select: { StudentID: true, IsEmergency: true, RiskLevel: true, ReviewDecision: true },
     });
 
     const totals = new Map();
     for (const row of rows) {
       const entry = totals.get(row.StudentID)
         || { points: 0, reports: 0, emergencies: 0 };
-      entry.points += row.IsEmergency ? EMERGENCY_POINTS : NORMAL_POINTS;
+      entry.points += pointsFor(row);
       entry.reports += 1;
       if (row.IsEmergency) entry.emergencies += 1;
       totals.set(row.StudentID, entry);
