@@ -50,7 +50,7 @@ class _SafeCampusPrototypeAppState extends State<SafeCampusPrototypeApp> {
   }
 
   Widget _home(CampusUser? user) {
-    if (_restoring) return SplashScreen(isArabic: _isArabic);
+    if (_restoring) return const Scaffold(); // بدون شاشة انتظار
     if (user == null) {
       return EnhancedLoginScreen(
         isArabic: _isArabic,

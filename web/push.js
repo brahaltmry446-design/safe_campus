@@ -1,4 +1,4 @@
-// للمشرف فقط: زر «تفعيل الإشعارات»، وإنذار SOS بصفارة وشاشة حمراء والتطبيق مفتوح.
+// للمشرف فقط: إشعارات الهاتف (بدون زر ظاهر)، وإنذار SOS بصفارة وشاشة حمراء والتطبيق مفتوح.
 (() => {
   // بعض المتصفحات (سفاري بدون تثبيت) لا تدعم الإشعارات، لكن إنذار SOS يعمل فيها.
   const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -6,7 +6,6 @@
   const realFetch = window.fetch.bind(window);
   let token = null;
   let publicKey = null;
-  let button = null;
 
   const call = (path, body) => realFetch('/api/push/' + path, {
     method: body ? 'POST' : 'GET',
@@ -25,8 +24,6 @@
     return reg;
   };
 
-  const hide = () => { if (button) button.remove(); button = null; };
-
   const register = async () => {
     const reg = await worker();
     const raw = atob(publicKey.replace(/-/g, '+').replace(/_/g, '/'));
@@ -38,27 +35,22 @@
     if (!res.ok) throw new Error('subscribe ' + res.status);
   };
 
-  const show = () => {
-    if (button) return;
-    button = document.createElement('button');
-    button.textContent = '🔔 تفعيل إشعارات المشرف';
-    button.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:2147483647;'
-      + 'background:#214d36;color:#fff;border:0;border-radius:24px;padding:14px 22px;'
-      + 'font:bold 16px sans-serif;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)';
-    button.onclick = async () => {
+  // لا يوجد زر ظاهر: نطلب إذن الإشعارات مع أول لمسة للمشرف.
+  // (المتصفح لا يسمح بطلب الإذن إلا أثناء لمسة من المستخدم.)
+  let waiting = null;
+  const stopAsking = () => {
+    if (waiting) window.removeEventListener('click', waiting, true);
+    waiting = null;
+  };
+  const askOnTouch = () => {
+    if (waiting || Notification.permission !== 'default') return;
+    waiting = async () => {
+      stopAsking();
       try {
-        if (await Notification.requestPermission() !== 'granted') {
-          alert('لم يتم السماح بالإشعارات. فعّلها من إعدادات الهاتف.');
-          return;
-        }
-        await register();
-        hide();
-        alert('تم تفعيل إشعارات سلامتك ✅');
-      } catch (error) {
-        alert('تعذّر تفعيل الإشعارات: ' + error.message);
-      }
+        if (await Notification.requestPermission() === 'granted') await register();
+      } catch (_) {}
     };
-    document.body.appendChild(button);
+    window.addEventListener('click', waiting, true);
   };
 
   // ---------- إنذار SOS ----------
@@ -71,7 +63,14 @@
 
   // عنصر الصوت العادي يعمل على الآيفون أكثر من Web Audio. المتصفح يسمح به
   // فقط بعد أن يُشغَّل مرة أثناء لمسة من المستخدم، لذلك نجهّزه مع أول لمسة.
-  const sound = new Audio('/sos-siren.wav');
+  // التجهيز يتم بملف صامت تماماً، لأن كتم الصفارة لا يكفي على الآيفون.
+  const SIREN = '/sos-siren.wav';
+  const SILENCE = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  const sound = new Audio(SIREN);
+  const useSiren = () => {
+    if (sound.getAttribute('src') !== SIREN) sound.src = SIREN;
+  };
+  let unlocking = false;
   sound.loop = true;
   sound.preload = 'auto';
   let unlocked = false;
@@ -82,7 +81,7 @@
 
   const ring = () => {
     audioMode('playback');
-    sound.muted = false;
+    useSiren();
     sound.play().then(() => { unlocked = true; }).catch(() => {});
     if (navigator.vibrate) navigator.vibrate([500, 200, 500]);
   };
@@ -90,13 +89,19 @@
   const unlockAudio = () => {
     if (notSupervisor) return;
     if (overlay) { if (sound.paused) ring(); return; }
-    if (unlocked) return;
-    sound.muted = true;
+    if (unlocked || unlocking) return;
+    unlocking = true;
+    sound.src = SILENCE;
     sound.play().then(() => {
       unlocked = true;
-      if (!overlay) { sound.pause(); sound.currentTime = 0; }
-      sound.muted = false;
-    }).catch(() => {});
+      unlocking = false;
+      if (overlay) return; // وصل نداء أثناء التجهيز
+      sound.pause();
+      useSiren();
+    }).catch(() => {
+      unlocking = false;
+      useSiren();
+    });
   };
   // الآيفون يعتبر نهاية اللمسة (وليس بدايتها) تفاعلاً من المستخدم
   ['touchend', 'pointerup', 'click', 'keydown'].forEach((e) => window.addEventListener(e, unlockAudio, true));
@@ -194,20 +199,20 @@
   const onLogin = async () => {
     const res = await call('key');
     notSupervisor = res.status === 403;
-    if (!res.ok) { stopSos(); return hide(); } // ليس مشرفاً
+    if (!res.ok) { stopSos(); return stopAsking(); } // ليس مشرفاً
     startSos();
     if (!canPush) return;
     publicKey = (await res.json()).publicKey;
     if (Notification.permission === 'granted') {
       await register();
     } else {
-      show();
+      askOnTouch();
     }
   };
 
   const onLogout = async () => {
     notSupervisor = false;
-    hide();
+    stopAsking();
     stopSos();
     if (!canPush) { token = null; checked = null; return; }
     const reg = await navigator.serviceWorker.getRegistration('/push/');

@@ -211,6 +211,8 @@
              // Supervisor: all reports, optional student filter
              else if (req.user.role === 'supervisor') {
                  where.DuplicateOfReportID = null;
+                 // مسودة النداء الصوتي لا تظهر للمشرف قبل تأكيد المستخدم.
+                 where.CurrentStatus = { not: 'PendingReview' };
                  if (studentId) {
                      where.OR = [
                          { StudentID: studentId },

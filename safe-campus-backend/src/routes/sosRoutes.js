@@ -254,6 +254,11 @@
      if (!report) {
        return res.status(404).json({ message: 'Voice SOS draft not found' });
      }
+     // التأكيد لمسودة لم تُرسل بعد، ولصاحبها فقط.
+     if (report.CurrentStatus !== 'PendingReview' ||
+         (report.StudentID && String(report.StudentID) !== String(req.user?.id))) {
+       return res.status(403).json({ message: 'Cannot confirm this report' });
+     }
 
      const finalCategory = (category || 'Security').toString().trim();
      const finalSeverity = (severity || report.RiskLevel || 'High').toString().trim();
@@ -345,6 +350,9 @@
 
      if (!report) {
        return res.status(404).json({ message: 'Draft not found' });
+     }
+     if (report.StudentID && String(report.StudentID) !== String(req.user?.id)) {
+       return res.status(403).json({ message: 'Cannot delete this draft' });
      }
 
      if (report.CurrentStatus !== 'PendingReview') {
