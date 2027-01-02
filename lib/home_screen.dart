@@ -113,10 +113,8 @@ List<Map<String, dynamic>> _reports = [];
     }
   }
 
-  String _normalizeStatus(Map report) => ReportItem.groupStatus(
-        (report['CurrentStatus'] ?? report['currentStatus'] ?? report['status'] ?? 'pending')
-            .toString(),
-      );
+  String _normalizeStatus(Map report) =>
+      ReportItem.groupStatus(ReportItem.rawStatusOf(report));
 
   int get _totalCount => _reports.length;
 
@@ -1040,11 +1038,7 @@ List<Map<String, dynamic>> _reports = [];
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             decoration: BoxDecoration(color: soft, borderRadius: BorderRadius.circular(9)),
             child: Text(
-              ReportItem.displayStatus(
-                (report['CurrentStatus'] ?? report['currentStatus'] ?? report['status'] ?? 'pending')
-                    .toString(),
-                _isAr,
-              ),
+              ReportItem.displayStatus(ReportItem.rawStatusOf(report), _isAr),
               textAlign: TextAlign.center,
               style: TextStyle(color: tone, fontSize: 10.5, fontWeight: FontWeight.w800),
             ),

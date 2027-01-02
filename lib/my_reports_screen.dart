@@ -54,7 +54,7 @@ class ReportItem {
   });
 
   factory ReportItem.fromJson(Map<String, dynamic> json) {
-    final rawStatus = (json['CurrentStatus'] ?? json['currentStatus'] ?? json['status'] ?? 'pending').toString();
+    final rawStatus = rawStatusOf(json);
     final status = groupStatus(rawStatus);
     final history = <ReportStatusEntry>[];
     final rawHistory = json['statusHistory'] ?? json['StatusHistory'];
@@ -135,8 +135,16 @@ class ReportItem {
     );
   }
 
+  /// تقييم المشرف (مكرر أو مستبعد) يتقدم على حالة البلاغ عند الطالب.
+  static String rawStatusOf(Map<dynamic, dynamic> json) => switch (json['ReviewDecision']) {
+        'duplicate' => 'duplicate',
+        'not_worthy' || 'false' => 'dismissed',
+        _ => (json['CurrentStatus'] ?? json['currentStatus'] ?? json['status'] ?? 'pending').toString(),
+      };
+
   static String groupStatus(String raw) {
     final value = raw.trim().toLowerCase().replaceAll('_', ' ');
+    if (value == 'duplicate' || value == 'dismissed') return 'rejected';
     if (value.contains('reject') || value == 'مرفوض') return 'rejected';
     if (value == 'closed' || value.contains('resolv') || value == 'done' ||
         value == 'تم الحل' || value == 'مغلق') return 'resolved';
@@ -150,6 +158,8 @@ class ReportItem {
     final value = raw.trim().toLowerCase().replaceAll('_', ' ');
     String t(String ar, String en) => isArabic ? ar : en;
     return switch (value) {
+      'duplicate' => t('مُبلَّغ عنه مسبقاً', 'Already reported'),
+      'dismissed' => t('لم يُعتمد', 'Not accepted'),
       'pending' => t('قيد المراجعة', 'Pending'),
       'under review' => t('قيد المراجعة', 'Under review'),
       'assigned' => t('تم الإسناد', 'Assigned'),
@@ -437,6 +447,17 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
                       const Divider(height: 13, color: campusBorder),
                       _detailRow(Icons.calendar_today_outlined, t('تاريخ الإرسال', 'Submitted Date'), report.date),
                     ])),
+                    if (report.rawStatus == 'duplicate' || report.rawStatus == 'dismissed') ...[
+                      const SizedBox(height: 12),
+                      CampusCard(child: Text(
+                        report.rawStatus == 'duplicate'
+                            ? t('شكراً لك، هذه المشكلة تم الإبلاغ عنها مسبقاً، لذلك استُبعد بلاغك كبلاغ مكرر.',
+                                'Thank you. This issue was already reported, so your report was excluded as a duplicate.')
+                            : t('راجع مشرف السلامة بلاغك ولم يعتمده.',
+                                'The safety supervisor reviewed your report and did not accept it.'),
+                        style: const TextStyle(color: campusDark, fontSize: 13, height: 1.5),
+                      )),
+                    ],
                     if (report.isGroupedDuplicate) ...[
                       const SizedBox(height: 12),
                       CampusCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -679,7 +700,7 @@ class _MyReportsScreenState extends State<MyReportsScreen> {
       ('in_progress', t('جاري المعالجة', 'In Progress'), Icons.settings_outlined),
       ('resolved', t('تم الحل', 'Resolved'), Icons.check_circle_outline_rounded),
       if (_sourceReports.any((r) => r.status == 'rejected') || _selectedFilter == 'rejected')
-        ('rejected', t('مرفوض', 'Rejected'), Icons.cancel_outlined),
+        ('rejected', t('مستبعدة', 'Excluded'), Icons.cancel_outlined),
     ];
     return CampusCard(
       padding: const EdgeInsets.all(6),
