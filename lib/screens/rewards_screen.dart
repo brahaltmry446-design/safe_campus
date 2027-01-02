@@ -341,24 +341,44 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 }
 
-/// شهادة شكر بالعربية على صفحة A4 أفقية.
+/// شهادة شكر على صفحة A4 أفقية. الزخارف والنصوص الثابتة صورة واحدة
+/// (certificate_background.jpg)، والتطبيق يكتب فوقها الاسم والنقاط والتاريخ.
 Future<Uint8List> _buildCertificate(String name, int points) async {
   final font = pw.Font.ttf(
       await rootBundle.load('assets/fonts/NotoNaskhArabic-Regular.ttf'));
   final fallback = [pw.Font.helvetica()];
-  const green = PdfColor.fromInt(0xFF1A5D3A);
-  const gold = PdfColor.fromInt(0xFFB8860B);
+  final background = pw.MemoryImage(
+      (await rootBundle.load('assets/images/certificate_background.jpg'))
+          .buffer
+          .asUint8List());
+
+  const green = PdfColor.fromInt(0xFF075337);
+  const lightGold = PdfColor.fromInt(0xFFF1DC8F);
   final now = DateTime.now();
 
-  pw.Widget line(String text, double size, [PdfColor color = PdfColors.black]) => pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 7),
-        child: pw.Text(
-          text,
-          textAlign: pw.TextAlign.center,
-          textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(text)
-              ? pw.TextDirection.rtl
-              : pw.TextDirection.ltr,
-          style: pw.TextStyle(font: font, fontFallback: fallback, fontSize: size, color: color),
+  // مربع بمقاس ثابت على الصفحة، والنص في وسطه ويصغر إذا كان طويلاً.
+  pw.Widget place(String text, double size, PdfColor color,
+          {required double left,
+          required double top,
+          required double width,
+          required double height}) =>
+      pw.Positioned(
+        left: left,
+        top: top,
+        child: pw.SizedBox(
+          width: width,
+          height: height,
+          child: pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            child: pw.Text(
+              text,
+              textDirection: RegExp(r'[\u0600-\u06FF]').hasMatch(text)
+                  ? pw.TextDirection.rtl
+                  : pw.TextDirection.ltr,
+              style: pw.TextStyle(
+                  font: font, fontFallback: fallback, fontSize: size, color: color),
+            ),
+          ),
         ),
       );
 
@@ -366,26 +386,15 @@ Future<Uint8List> _buildCertificate(String name, int points) async {
   document.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4.landscape,
-      margin: const pw.EdgeInsets.all(28),
-      build: (_) => pw.Container(
-        width: double.infinity,
-        height: double.infinity,
-        padding: const pw.EdgeInsets.all(30),
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: gold, width: 4)),
-        child: pw.Column(
-          mainAxisAlignment: pw.MainAxisAlignment.center,
-          children: [
-            line('جامعة البلقاء التطبيقية', 18, green),
-            line('شهادة شكر وتقدير', 36, gold),
-            line('يسر نظام «سلامتك» أن يمنح هذه الشهادة إلى', 16),
-            line(name, 28, green),
-            line('تقديراً لمساهمته في إبقاء الحرم الجامعي آمناً', 16),
-            line('سفير السلامة', 22, gold),
-            line('عدد النقاط: $points', 14),
-            line('${now.year}/${now.month}/${now.day}', 12),
-          ],
-        ),
-      ),
+      margin: pw.EdgeInsets.zero,
+      build: (_) => pw.Stack(children: [
+        pw.Positioned.fill(child: pw.Image(background, fit: pw.BoxFit.fill)),
+        place(name, 34, green, left: 121, top: 248, width: 600, height: 52),
+        place('$points', 24, PdfColors.white, left: 371, top: 464, width: 100, height: 30),
+        place('نقطة', 12, lightGold, left: 371, top: 492, width: 100, height: 18),
+        place('${now.year}/${now.month}/${now.day}', 13, PdfColors.black,
+            left: 594, top: 515, width: 170, height: 20),
+      ]),
     ),
   );
   return document.save();
