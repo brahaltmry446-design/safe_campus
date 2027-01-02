@@ -99,6 +99,14 @@ class SupervisorReport {
     return isArabic ? '$base (هاتف: $phone)' : '$base (Phone: $phone)';
   }
 
+  /// عنوان مختصر للبطاقة: نوع البلاغ فقط دون التفاصيل أو الهاتف.
+  String shortTitle(bool isArabic) {
+    final base = (isArabic ? titleAr : titleEn)
+        .replaceFirst(RegExp(r'^\s*\[[^\]]*\]\s*'), '')
+        .replaceAll(RegExp(r'\((?:هاتف|Phone)\s*:[^)]*\)'), '');
+    return base.split(RegExp(r'\s+[-–—]\s+|:\s|\n')).first.trim();
+  }
+
   factory SupervisorReport.fromApiJson(Map<String, dynamic> json) {
     final loc = json['location'] is Map
         ? Map<String, dynamic>.from(json['location'] as Map)
@@ -912,6 +920,17 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       ? t('طوارئ', 'Emergency')
       : (report.categoryName ?? t('بلاغ سلامة', 'Safety report'));
 
+  /// نوع البلاغ على البطاقة، مع تحديد نوع الطوارئ إن عُرف.
+  String _cardType(SupervisorReport report) {
+    final type = _reportType(report);
+    if (!report.isEmergency) return type;
+    final text = report.titleEn.toLowerCase();
+    if (text.contains('fire') || text.contains('حريق')) return '$type - ${t('حريق', 'Fire')}';
+    if (text.contains('medical') || text.contains('طبي')) return '$type - ${t('طبية', 'Medical')}';
+    if (text.contains('security') || text.contains('أمن')) return '$type - ${t('أمنية', 'Security')}';
+    return type;
+  }
+
   IconData _reportIcon(SupervisorReport report) {
     final title = report.titleEn.toLowerCase();
     if (report.isEmergency && (title.contains('medical') || title.contains('طبي'))) {
@@ -1495,6 +1514,9 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         : item.status == 'resolved' ? Icons.check_circle_outline : Icons.handyman_outlined;
     final hasWorker = item.assignedWorker != null;
     final workerColor = hasWorker ? campusGreen : supervisorAmber;
+    final isSos = item.isEmergency || item.backendReportId.startsWith('SOS-');
+    final title = _isAr ? item.titleAr : item.titleEn;
+    final isFire = title.contains('حريق') || title.toLowerCase().contains('fire');
     final actions = <Widget>[
       SupervisorButton(key: ValueKey('supervisor_details_${item.backendReportId}'),
           label: t('بيانات البلاغ', 'Report details'), icon: Icons.info_outline,
@@ -1505,29 +1527,55 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       if (item.canInspect)
         SupervisorButton(label: t('فحص الإصلاح', 'Inspect repair'),
             icon: Icons.fact_check_outlined, onPressed: () => _openInspection(item)),
-      if (item.status == 'resolved')
+      if (item.status == 'resolved' && !isSos)
         SupervisorButton(label: t('تقرير الحادث', 'Incident report'), icon: Icons.description_outlined,
             outlined: true, onPressed: () => _openIncidentModule(1, report: item)),
+      if (isSos)
+        SupervisorButton(label: t('عرض PDF', 'View PDF'), icon: Icons.picture_as_pdf_outlined,
+            outlined: true, color: supervisorPurple,
+            onPressed: () => _openIncidentModule(1, report: item)),
     ];
-    return SupervisorPanel(
+    final card = SupervisorPanel(
       key: ValueKey('supervisor_report_${item.backendReportId}'),
       accent: campusGreen,
       corner: true,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(item.id,
-              maxLines: 2, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
-              textAlign: _isAr ? TextAlign.right : TextAlign.left,
-              style: const TextStyle(color: campusMuted, fontSize: 12, fontWeight: FontWeight.w700))),
-          const SizedBox(width: 8),
-          Flexible(child: _buildSeverityBadge(item.severity)),
-        ]),
+        if (isSos) ...[
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: SupervisorPill(label: t('خطورة طارئة', 'Emergency'),
+                color: Colors.white, background: supervisorRed, icon: Icons.emergency_rounded),
+          ),
+          const SizedBox(height: 10),
+          Row(children: [
+            Container(
+              width: 52, height: 52,
+              decoration: BoxDecoration(color: const Color(0xFFFDE6E6),
+                  borderRadius: BorderRadius.circular(14)),
+              child: Icon(isFire ? Icons.local_fire_department_rounded : _reportIcon(item),
+                  color: supervisorRed, size: 32),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(item.shortTitle(_isAr),
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(
+                fontSize: 18, height: 1.3, fontWeight: FontWeight.w900, color: supervisorRed))),
+          ]),
+        ] else ...[
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _buildSeverityBadge(item.severity),
+          ),
+          const SizedBox(height: 8),
+          Text(item.shortTitle(_isAr), maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
+        ],
         const SizedBox(height: 8),
-        Text(item.displayTitle(_isAr),
-            style: const TextStyle(fontSize: 17, height: 1.3, fontWeight: FontWeight.w900, color: campusDark)),
-        const SizedBox(height: 4),
-        Text('${_isAr ? item.locationAr : item.locationEn} • ${t('المُبلّغ:', 'By:')} ${item.reporterName}',
-          style: const TextStyle(fontSize: 12.5, height: 1.35, color: campusMuted)),
+        Row(children: [
+          const Icon(Icons.category_outlined, size: 18, color: campusMuted),
+          const SizedBox(width: 6),
+          Expanded(child: Text('${t('نوع البلاغ:', 'Report type:')} ${_cardType(item)}',
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: campusDark))),
+        ]),
         if (item.linkedReports.isNotEmpty) ...[
           const SizedBox(height: 8),
           SupervisorPill(
@@ -1586,6 +1634,20 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
           SupervisorActions(children: actions),
       ]),
     );
+    if (!isSos) return card;
+    // بلاغ الطوارئ: إطار أحمر يومض.
+    // بعد الإغلاق يتوقف الوميض ويبقى إطار أحمر ثابت.
+    if (item.status == 'resolved') {
+      return DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: supervisorRed, width: 2),
+        ),
+        child: card,
+      );
+    }
+    return _BlinkingAlert(child: card);
   }
 
   Widget _filterBtn(String value, String label) {
@@ -1646,6 +1708,62 @@ String _partsText(SupervisorReport report, bool arabic) {
     return report.consumedParts!.map((part) => '• $part').join('\n');
   }
   return arabic ? 'لا توجد قطع مسجلة' : 'No logged parts';
+}
+
+/// وميض أحمر حول بطاقة بلاغ الطوارئ.
+class _BlinkingAlert extends StatefulWidget {
+  final Widget child;
+
+  const _BlinkingAlert({required this.child});
+
+  @override
+  State<_BlinkingAlert> createState() => _BlinkingAlertState();
+}
+
+class _BlinkingAlertState extends State<_BlinkingAlert>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _blink = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _blink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _blink,
+    child: RepaintBoundary(child: widget.child),
+    builder: (context, child) {
+      final v = _blink.value;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: supervisorRed.withValues(alpha: 0.15 + 0.75 * v),
+              blurRadius: 6 + 18 * v,
+              spreadRadius: 4 * v,
+            ),
+          ],
+        ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: supervisorRed.withValues(alpha: 0.25 + 0.75 * v),
+              width: 3,
+            ),
+          ),
+          child: child,
+        ),
+      );
+    },
+  );
 }
 
 class _SupervisorInspectionPage extends StatefulWidget {

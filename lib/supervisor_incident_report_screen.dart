@@ -18,6 +18,7 @@ class IncidentReportData {
   String id;
   String backendId;
   String hazardType;
+  String reporterName;
   String location;
   String closingDate;
   String rootCause;
@@ -41,6 +42,7 @@ class IncidentReportData {
     required this.id,
     this.backendId = '',
     required this.hazardType,
+    this.reporterName = '',
     required this.location,
     required this.closingDate,
     required this.rootCause,
@@ -220,6 +222,7 @@ class IncidentReportData {
       id: '#$cleanId',
       backendId: cleanId,
       hazardType: rawHazardType.isEmpty ? 'بلاغ سلامة' : rawHazardType,
+      reporterName: _reporterNameOf(json, rep),
       location: locText.isEmpty ? 'الموقع الجامعي' : locText,
       closingDate: _formatDateOnly(rawClosingDate),
       rootCause: (inc['RootCause'] ??
@@ -258,6 +261,13 @@ class IncidentReportData {
       technicianSignatureBase64: techSig.isEmpty ? null : techSig,
       supervisorSignatureBase64: supSig.isEmpty ? null : supSig,
     );
+  }
+
+  static String _reporterNameOf(
+    Map<String, dynamic> json, Map<String, dynamic> report,
+  ) {
+    final student = report['student'] ?? json['student'];
+    return student is Map ? (student['FullName'] ?? '').toString().trim() : '';
   }
 
   static String _resolveHazardStatus(
@@ -413,6 +423,9 @@ class SupervisorIncidentReportMainScreenState
         if (saved != null) {
           if (draft.hazardStatus != 'unknown') {
             saved.hazardStatus = draft.hazardStatus;
+          }
+          if (saved.reporterName.isEmpty) {
+            saved.reporterName = draft.reporterName;
           }
           if (saved.problemDescription.isEmpty) {
             saved.problemDescription = draft.problemDescription;
@@ -1023,7 +1036,9 @@ class _CreateIncidentReportScreenState
             color: supervisorMint, accent: campusGreen,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               SupervisorInfoRow(icon: Icons.description_outlined, label: t('رقم البلاغ:', 'Report ID:'), value: r.id, strong: true),
-              SupervisorInfoRow(icon: Icons.warning_amber_rounded, label: t('نوع الخطر:', 'Hazard Type:'), value: r.hazardType),
+              SupervisorInfoRow(icon: Icons.warning_amber_rounded, label: t('نوع البلاغ:', 'Report Type:'), value: r.hazardType),
+              SupervisorInfoRow(icon: Icons.person_outline_rounded, label: t('المبلّغ:', 'Reporter:'),
+                  value: r.reporterName.isEmpty ? '—' : r.reporterName),
               SupervisorInfoRow(icon: Icons.location_on_outlined, label: t('الموقع:', 'Location:'), value: r.location),
               SupervisorInfoRow(icon: Icons.calendar_month_outlined, label: t('تاريخ البلاغ:', 'Report Date:'), value: r.reportDate),
               SupervisorInfoRow(icon: Icons.check_circle_outline, label: t('تاريخ الإغلاق:', 'Closing Date:'), value: r.closingDate),
@@ -1108,6 +1123,7 @@ class _CreateIncidentReportScreenState
                       id: widget.reportData.id,
                       backendId: widget.reportData.backendId,
                       hazardType: widget.reportData.hazardType,
+                      reporterName: widget.reportData.reporterName,
                       location: widget.reportData.location,
                       closingDate: widget.reportData.closingDate,
                       rootCause: rootCause,
@@ -1648,7 +1664,8 @@ class _PreviewIncidentReportScreenState
 
       final summary = <String, dynamic>{
         'رقم البلاغ': _formatReportId(data.id),
-        'نوع الخطر': hazardLabel,
+        'نوع البلاغ': hazardLabel,
+        if (data.reporterName.isNotEmpty) 'المُبلّغ': data.reporterName,
         'الموقع': data.location.trim().isEmpty ? '-' : data.location,
         'تاريخ البلاغ': reportDate == '—' ? effectiveDate : reportDate,
         'تاريخ الإغلاق': closingDate,
@@ -1798,8 +1815,13 @@ class _PreviewIncidentReportScreenState
                         _formatReportId(report.id), Icons.description_outlined,
                         ltr: true, strong: true),
                       _line(),
-                      _infoRow(t('نوع الخطر', 'Hazard type'), hazard,
+                      _infoRow(t('نوع البلاغ', 'Report type'), hazard,
                         Icons.warning_amber_rounded),
+                      if (report.reporterName.isNotEmpty) ...[
+                        _line(),
+                        _infoRow(t('المبلّغ', 'Reporter'), report.reporterName,
+                          Icons.person_outline_rounded),
+                      ],
                       _line(),
                       _infoRow(t('الموقع', 'Location'), report.location,
                         Icons.location_on_outlined),
