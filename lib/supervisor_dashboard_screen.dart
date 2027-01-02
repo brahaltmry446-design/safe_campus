@@ -1550,7 +1550,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
       if (item.status == 'resolved' && !isSos)
         SupervisorButton(label: t('تقرير الحادث', 'Incident report'), icon: Icons.description_outlined,
             outlined: true, onPressed: () => _openIncidentModule(1, report: item)),
-      if (isSos)
+      if (isSos && item.status == 'resolved')
         SupervisorButton(label: t('عرض PDF', 'View PDF'), icon: Icons.picture_as_pdf_outlined,
             outlined: true, color: supervisorPurple,
             onPressed: () => _openIncidentModule(1, report: item)),

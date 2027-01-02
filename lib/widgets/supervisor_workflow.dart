@@ -84,7 +84,10 @@ class SupervisorTechnicianPicker extends StatelessWidget {
     required this.onEmployeeChanged,
     this.enabled = true,
     this.reassignment = false,
+    this.busyEmployeeIds = const <String>{},
   });
+  /// فنيون لديهم مهمة لم تنتهِ، فلا يظهرون في القائمة.
+  final Set<String> busyEmployeeIds;
   final List<SupervisorWorkerOption> workers;
   final bool isArabic, enabled, reassignment;
   final String? department, employeeId;
@@ -119,7 +122,8 @@ class SupervisorTechnicianPicker extends StatelessWidget {
       nameCounts.update(team.value, (v) => v+1, ifAbsent: () => 1);
     }
     final active = departments.containsKey(department) ? department : null;
-    final filtered = unique.where((w) => w.teamKey == active).toList()
+    final filtered = unique.where((w) => w.teamKey == active &&
+        !busyEmployeeIds.contains(w.employeeId)).toList()
       ..sort((a,b) => a.technicianLabel(isArabic).compareTo(b.technicianLabel(isArabic)));
     final selected = filtered.any((w) => w.employeeId == employeeId) ? employeeId : null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -156,7 +160,9 @@ class SupervisorTechnicianPicker extends StatelessWidget {
             : t('الفني المسؤول', 'Responsible technician'),
         hint: active == null
             ? t('اختر القسم أولاً', 'Select a department first')
-            : t('اختر الفني', 'Select technician'),
+            : filtered.isEmpty
+                ? t('كل فنيي القسم مشغولون', 'All technicians are busy')
+                : t('اختر الفني', 'Select technician'),
         value: selected,
         items: [
           for (final worker in filtered)
