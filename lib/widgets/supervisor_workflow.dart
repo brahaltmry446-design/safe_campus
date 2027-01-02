@@ -84,10 +84,11 @@ class SupervisorTechnicianPicker extends StatelessWidget {
     required this.onEmployeeChanged,
     this.enabled = true,
     this.reassignment = false,
-    this.busyEmployeeIds = const <String>{},
+    this.busyEmployeeIds,
   });
   /// فنيون لديهم مهمة لم تنتهِ: يظهرون «مشغول» ولا يمكن اختيارهم.
-  final Set<String> busyEmployeeIds;
+  /// عند تمريرها تظهر قائمة بشارات «متاح / مشغول»، وبدونها قائمة منسدلة عادية.
+  final Set<String>? busyEmployeeIds;
   final List<SupervisorWorkerOption> workers;
   final bool isArabic, enabled, reassignment;
   final String? department, employeeId;
@@ -124,7 +125,7 @@ class SupervisorTechnicianPicker extends StatelessWidget {
     final active = departments.containsKey(department) ? department : null;
     // المتاحون أولاً ثم المشغولون.
     int busyRank(SupervisorWorkerOption w) =>
-        busyEmployeeIds.contains(w.employeeId) ? 1 : 0;
+        (busyEmployeeIds?.contains(w.employeeId) ?? false) ? 1 : 0;
     final filtered = unique.where((w) => w.teamKey == active).toList()
       ..sort((a,b) => busyRank(a) != busyRank(b)
           ? busyRank(a) - busyRank(b)
@@ -157,6 +158,25 @@ class SupervisorTechnicianPicker extends StatelessWidget {
         } : null,
       ),
       const SizedBox(height: 12),
+      if (busyEmployeeIds != null)
+        _AvailabilityList(
+          key: ValueKey('availability_$active'),
+          workers: filtered,
+          busyIds: busyEmployeeIds!,
+          selected: selected,
+          isArabic: isArabic,
+          label: reassignment
+              ? t('الفني لإعادة الإسناد', 'Reassign technician')
+              : t('الفني المسؤول', 'Responsible technician'),
+          hint: active == null
+              ? t('اختر القسم أولاً', 'Select a department first')
+              : allBusy
+                  ? t('كل فنيي القسم مشغولون', 'All technicians are busy')
+                  : t('اختر الفني', 'Select technician'),
+          onChanged: enabled && active != null && filtered.isNotEmpty
+              ? onEmployeeChanged : null,
+        )
+      else
       _dropdown(
         keyValue: const ValueKey('supervisor_technician_picker'),
         icon: Icons.engineering_outlined,
@@ -223,6 +243,137 @@ class SupervisorTechnicianPicker extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// قائمة الفنيين المفتوحة داخل النافذة مع حالة كل فني.
+class _AvailabilityList extends StatefulWidget {
+  const _AvailabilityList({
+    super.key,
+    required this.workers,
+    required this.busyIds,
+    required this.selected,
+    required this.isArabic,
+    required this.label,
+    required this.hint,
+    required this.onChanged,
+  });
+  final List<SupervisorWorkerOption> workers;
+  final Set<String> busyIds;
+  final String? selected;
+  final bool isArabic;
+  final String label, hint;
+  final ValueChanged<String?>? onChanged;
+
+  @override
+  State<_AvailabilityList> createState() => _AvailabilityListState();
+}
+
+class _AvailabilityListState extends State<_AvailabilityList> {
+  bool _open = false;
+
+  // الاسم فقط، ونضيف الرقم إذا تكرر الاسم.
+  String _name(SupervisorWorkerOption worker) {
+    final name = worker.displayName;
+    if (name == null ||
+        widget.workers.where((w) => w.displayName == name).length > 1) {
+      return worker.technicianLabel(widget.isArabic);
+    }
+    return name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onChanged != null;
+    String? selectedName;
+    for (final worker in widget.workers) {
+      if (worker.employeeId == widget.selected) selectedName = _name(worker);
+    }
+    return InputDecorator(
+      decoration: workflowInputDecoration(
+        label: widget.label, icon: Icons.engineering_outlined, enabled: enabled,
+      ).copyWith(floatingLabelBehavior: FloatingLabelBehavior.always),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          key: const ValueKey('supervisor_technician_picker'),
+          onTap: enabled ? () => setState(() => _open = !_open) : null,
+          child: Row(children: [
+            Expanded(child: Text(selectedName ?? widget.hint,
+                style: TextStyle(
+                  fontSize: selectedName == null ? 13 : 14,
+                  fontWeight: FontWeight.w600,
+                  color: selectedName == null ? campusMuted : campusDark,
+                ))),
+            Icon(_open ? Icons.expand_less : Icons.expand_more,
+                color: enabled ? campusGreen : campusMuted),
+          ]),
+        ),
+        if (_open && enabled) ...[
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: SingleChildScrollView(
+              child: Column(children: [
+                for (final worker in widget.workers) _row(worker),
+              ]),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _row(SupervisorWorkerOption worker) {
+    final busy = widget.busyIds.contains(worker.employeeId);
+    final selected = worker.employeeId == widget.selected;
+    final color = busy ? supervisorAmber : campusGreen;
+    return InkWell(
+      key: ValueKey('technician_option_${worker.employeeId}'),
+      onTap: busy
+          ? null
+          : () {
+              setState(() => _open = false);
+              widget.onChanged?.call(worker.employeeId);
+            },
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+        decoration: BoxDecoration(
+          color: busy ? supervisorAmberLight.withValues(alpha: 0.4) : null,
+          border: const Border(top: BorderSide(color: campusBorder)),
+        ),
+        child: Row(children: [
+          Icon(selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+              color: busy ? campusBorder : campusGreen, size: 24),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: busy ? supervisorAmberLight : supervisorMint,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(busy ? Icons.schedule_rounded : Icons.circle,
+                  size: busy ? 14 : 9, color: color),
+              const SizedBox(width: 5),
+              Text(
+                  busy
+                      ? (widget.isArabic ? 'مشغول' : 'Busy')
+                      : (widget.isArabic ? 'متاح' : 'Available'),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(_name(worker),
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 13.5, fontWeight: FontWeight.w600, color: campusDark))),
+          const SizedBox(width: 6),
+          const Icon(Icons.engineering_outlined, color: campusGreen, size: 20),
+        ]),
+      ),
+    );
+  }
 }
 
 InputDecoration workflowInputDecoration({
