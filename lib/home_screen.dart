@@ -8,6 +8,7 @@ import 'safety_guide_screen.dart';
 import 'widgets/sos_warning_dialog.dart';
 import 'widgets/campus_design.dart';
 import 'screens/voice_sos_screen.dart';
+import 'screens/rewards_screen.dart';
 import 'screens/campus_notifications_screen.dart';
 import 'widgets/campus_role_navigation.dart';
 
@@ -704,6 +705,8 @@ List<Map<String, dynamic>> _reports = [];
                         ),
                       ],
                     ),
+                    const SizedBox(height: 10),
+                    RewardsCard(isArabic: _isAr),
                     const SizedBox(height: 15),
                     CampusSectionTitle(title: t('آخر التحديثات', 'Recent Updates'), color: campusDark),
                     const SizedBox(height: 9),

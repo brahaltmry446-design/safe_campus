@@ -373,6 +373,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
   final _workspaceKey = GlobalKey<SupervisorIncidentReportMainScreenState>();
   int _activeTab = 0;
   String _filterStatus = 'all';
+  bool _showClosed = false; // قسم البلاغات المغلقة مطوي افتراضياً
   bool _isLoading = false;
   bool _isUsingFallback = false;
   bool _isLoggingOut = false;
@@ -1380,6 +1381,60 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
     );
   }
 
+  /// في «الكل» تُقسم البلاغات حسب الأولوية، والأحدث أولاً داخل كل قسم.
+  List<Object> _dashboardRows(List<SupervisorReport> reports) {
+    final sorted = [...reports]..sort(
+        (a, b) => (b.submissionDate ?? '').compareTo(a.submissionDate ?? ''));
+    if (_filterStatus != 'all') return sorted;
+    int group(SupervisorReport r) {
+      if (r.status == 'resolved') return 4;
+      if (r.isEmergency || r.backendReportId.startsWith('SOS-')) return 0;
+      if (r.canInspect) return 1;
+      if (r.canAssign) return 2;
+      return 3;
+    }
+
+    final titles = [
+      t('طوارئ نشطة', 'Active emergencies'),
+      t('بانتظار الفحص', 'Awaiting inspection'),
+      t('بانتظار الإسناد', 'Awaiting assignment'),
+      t('قيد العمل', 'In progress'),
+      t('مغلقة ومعتمدة', 'Closed'),
+    ];
+    final rows = <Object>[];
+    for (var i = 0; i < titles.length; i++) {
+      final items = sorted.where((r) => group(r) == i).toList();
+      if (items.isEmpty) continue;
+      rows.add(_SectionRow(titles[i], items.length,
+          i == 0 ? supervisorRed : campusGreen, collapsible: i == 4));
+      if (i != 4 || _showClosed) rows.addAll(items);
+    }
+    return rows;
+  }
+
+  Widget _sectionHeader(_SectionRow section) => InkWell(
+    onTap: section.collapsible
+        ? () => setState(() => _showClosed = !_showClosed)
+        : null,
+    borderRadius: BorderRadius.circular(12),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+      child: Row(children: [
+        Container(width: 5, height: 22,
+            decoration: BoxDecoration(color: section.color,
+                borderRadius: BorderRadius.circular(3))),
+        const SizedBox(width: 8),
+        Expanded(child: Text('${section.title} (${section.count})',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: section.color))),
+        if (section.collapsible) ...[
+          Text(_showClosed ? t('إخفاء', 'Hide') : t('عرض', 'Show'),
+              style: const TextStyle(fontSize: 13, color: campusMuted)),
+          Icon(_showClosed ? Icons.expand_less : Icons.expand_more, color: campusMuted),
+        ],
+      ]),
+    ),
+  );
+
   Widget _buildDashboard(BuildContext context) {
     final totalCount = _reports.length;
     final pendingCount = _reports.where((r) => r.canAssign).length;
@@ -1388,6 +1443,7 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
         .length;
     final inspectionCount = _reports.where((r) => r.canInspect).length;
     final reports = _filteredList;
+    final rows = _dashboardRows(reports);
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
@@ -1511,9 +1567,13 @@ class _SupervisorDashboardScreenState extends State<SupervisorDashboardScreen> {
                     sliver: SliverList(delegate: SliverChildBuilderDelegate(
                           (context, index) => Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: _reportCard(reports[index]),
+                        child: switch (rows[index]) {
+                          final SupervisorReport report => _reportCard(report),
+                          final _SectionRow section => _sectionHeader(section),
+                          _ => const SizedBox.shrink(),
+                        },
                       ),
-                      childCount: reports.length,
+                      childCount: rows.length,
                     )),
                   ),
                 const SupervisorFooterSliver(),
@@ -1784,6 +1844,16 @@ class _BlinkingAlertState extends State<_BlinkingAlert>
       );
     },
   );
+}
+
+/// عنوان قسم في قائمة البلاغات.
+class _SectionRow {
+  final String title;
+  final int count;
+  final Color color;
+  final bool collapsible;
+
+  const _SectionRow(this.title, this.count, this.color, {required this.collapsible});
 }
 
 class _SupervisorInspectionPage extends StatefulWidget {

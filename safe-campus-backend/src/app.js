@@ -143,6 +143,9 @@ app.use("/api/admin", authenticateToken, adminRoutes);
 // Reports
 app.use("/api/reports", authenticateToken, reportRoutes);
 
+// نقاط المُبلّغين ولوحة الشرف
+app.use("/api/rewards", authenticateToken, require("./routes/rewardsRoutes"));
+
 // Maintenance
 app.use("/api/maintenance", authenticateToken, maintenanceRoutes);
 

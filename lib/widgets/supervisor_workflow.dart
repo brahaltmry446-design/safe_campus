@@ -86,7 +86,7 @@ class SupervisorTechnicianPicker extends StatelessWidget {
     this.reassignment = false,
     this.busyEmployeeIds = const <String>{},
   });
-  /// فنيون لديهم مهمة لم تنتهِ، فلا يظهرون في القائمة.
+  /// فنيون لديهم مهمة لم تنتهِ: يظهرون «مشغول» ولا يمكن اختيارهم.
   final Set<String> busyEmployeeIds;
   final List<SupervisorWorkerOption> workers;
   final bool isArabic, enabled, reassignment;
@@ -122,9 +122,14 @@ class SupervisorTechnicianPicker extends StatelessWidget {
       nameCounts.update(team.value, (v) => v+1, ifAbsent: () => 1);
     }
     final active = departments.containsKey(department) ? department : null;
-    final filtered = unique.where((w) => w.teamKey == active &&
-        !busyEmployeeIds.contains(w.employeeId)).toList()
-      ..sort((a,b) => a.technicianLabel(isArabic).compareTo(b.technicianLabel(isArabic)));
+    // المتاحون أولاً ثم المشغولون.
+    int busyRank(SupervisorWorkerOption w) =>
+        busyEmployeeIds.contains(w.employeeId) ? 1 : 0;
+    final filtered = unique.where((w) => w.teamKey == active).toList()
+      ..sort((a,b) => busyRank(a) != busyRank(b)
+          ? busyRank(a) - busyRank(b)
+          : a.technicianLabel(isArabic).compareTo(b.technicianLabel(isArabic)));
+    final allBusy = filtered.isNotEmpty && filtered.every((w) => busyRank(w) == 1);
     final selected = filtered.any((w) => w.employeeId == employeeId) ? employeeId : null;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _dropdown(
@@ -160,7 +165,7 @@ class SupervisorTechnicianPicker extends StatelessWidget {
             : t('الفني المسؤول', 'Responsible technician'),
         hint: active == null
             ? t('اختر القسم أولاً', 'Select a department first')
-            : filtered.isEmpty
+            : allBusy
                 ? t('كل فنيي القسم مشغولون', 'All technicians are busy')
                 : t('اختر الفني', 'Select technician'),
         value: selected,
@@ -168,8 +173,13 @@ class SupervisorTechnicianPicker extends StatelessWidget {
           for (final worker in filtered)
             DropdownMenuItem<String>(
               value: worker.employeeId,
-              child: Text(worker.technicianLabel(isArabic),
-                maxLines: 2, overflow: TextOverflow.ellipsis),
+              enabled: busyRank(worker) == 0,
+              child: busyRank(worker) == 0
+                  ? Text(worker.technicianLabel(isArabic),
+                      maxLines: 2, overflow: TextOverflow.ellipsis)
+                  : Text('${worker.technicianLabel(isArabic)} • ${t('مشغول', 'Busy')}',
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: campusMuted)),
             ),
         ],
         onChanged: enabled && active != null && filtered.isNotEmpty
